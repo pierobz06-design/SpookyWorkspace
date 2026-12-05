@@ -1,0 +1,81 @@
+import type { Db } from './db/database.ts';
+import { TaskQueue, type Task } from './queue/taskQueue.ts';
+import { isEmergencyStopped } from './system.ts';
+
+/**
+ * Resumen de la pantalla de Inicio (§30), calculado SOLO con datos reales.
+ * Si no hay nada, las listas vienen vacías y la interfaz muestra estados vacíos útiles.
+ */
+
+export interface AttentionItem {
+  id: string;
+  type: 'emergency_stop' | 'task_review' | 'task_failed';
+  title: string;
+  detail: string | null;
+  taskId?: string;
+  at: string;
+}
+
+export interface WorkItem {
+  taskId: string;
+  title: string;
+  worker: string | null;
+  state: 'running' | 'stopping' | 'waiting';
+  detail: string | null;
+}
+
+export interface ResultItem {
+  taskId: string;
+  title: string;
+  finishedAt: string;
+}
+
+export interface HomeSummary {
+  attention: AttentionItem[];
+  inProgress: WorkItem[];
+  pendingCount: number;
+  recent: ResultItem[];
+}
+
+export function taskTitle(task: Task): string {
+  const p = task.payload as { title?: unknown } | null;
+  return p && typeof p === 'object' && typeof p.title === 'string' && p.title.trim() ? p.title.trim().slice(0, 200) : task.kind;
+}
+
+const FAILED_WINDOW_MS = 7 * 24 * 3600_000;
+
+export function homeSummary(db: Db, now = new Date()): HomeSummary {
+  const queue = new TaskQueue(db);
+  const attention: AttentionItem[] = [];
+
+  if (isEmergencyStopped(db)) {
+    attention.push({
+      id: 'emergency-stop',
+      type: 'emergency_stop',
+      title: 'Parada de emergencia activa',
+      detail: 'Ninguna tarea se ejecutará hasta que la reanudes en Configuración.',
+      at: now.toISOString(),
+    });
+  }
+  for (const t of queue.list({ status: 'needs_review', limit: 20 })) {
+    attention.push({ id: `review-${t.id}`, type: 'task_review', title: taskTitle(t), detail: t.lastError, taskId: t.id, at: t.updatedAt });
+  }
+  const since = new Date(now.getTime() - FAILED_WINDOW_MS).toISOString();
+  for (const t of queue.list({ status: 'failed', limit: 10 }).filter((t) => (t.finishedAt ?? t.updatedAt) >= since)) {
+    attention.push({ id: `failed-${t.id}`, type: 'task_failed', title: taskTitle(t), detail: t.lastError, taskId: t.id, at: t.finishedAt ?? t.updatedAt });
+  }
+
+  const inProgress: WorkItem[] = queue.list({ status: 'running', limit: 20 }).map((t) => ({
+    taskId: t.id,
+    title: taskTitle(t),
+    worker: t.leaseOwner,
+    state: t.cancelRequested ? 'stopping' : 'running',
+    detail: null,
+  }));
+
+  const recent: ResultItem[] = queue
+    .list({ status: 'succeeded', limit: 10 })
+    .map((t) => ({ taskId: t.id, title: taskTitle(t), finishedAt: t.finishedAt ?? t.updatedAt }));
+
+  return { attention, inProgress, pendingCount: queue.counts().pending, recent };
+}

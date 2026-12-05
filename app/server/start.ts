@@ -7,6 +7,7 @@ import { openDatabase, type Db } from '../core/db/database.ts';
 import { migrate, pendingMigrations, schemaVersion } from '../core/db/migrations.ts';
 import { TaskQueue } from '../core/queue/taskQueue.ts';
 import { audit } from '../core/security/audit.ts';
+import { getSetting } from '../core/settings.ts';
 import { buildApp } from './app.ts';
 import { activeInstance, removeRuntime, writeRuntime, type RuntimeInfo } from './runtime.ts';
 
@@ -31,6 +32,17 @@ export class AlreadyRunningError extends Error {
   }
 }
 
+/** ¿Debe cerrarse el servidor para liberar memoria? Nunca con tareas en curso. */
+export function shouldIdleShutdown(input: { lastActivityMs: number; nowMs: number; idleMinutes: number; runningTasks: number }): boolean {
+  if (input.idleMinutes <= 0 || input.runningTasks > 0) return false;
+  return input.nowMs - input.lastActivityMs >= input.idleMinutes * 60_000;
+}
+
+export interface StartOptions {
+  /** Se llama cuando el servidor terminó de cerrarse (por señal, interfaz o inactividad). */
+  onStopped?: (reason: string) => void;
+}
+
 /**
  * Secuencia de arranque:
  * 1. Comprobar que no hay otra instancia (evita duplicar trabajos).
@@ -38,7 +50,7 @@ export class AlreadyRunningError extends Error {
  * 3. Migrar, recuperar tareas interrumpidas y registrar el arranque.
  * 4. Escuchar SOLO en 127.0.0.1 y escribir el archivo de ejecución.
  */
-export async function startServer(config: AppConfig): Promise<RunningServer> {
+export async function startServer(config: AppConfig, options: StartOptions = {}): Promise<RunningServer> {
   const t0 = performance.now();
   ensureDirectories(config);
 
@@ -57,10 +69,23 @@ export async function startServer(config: AppConfig): Promise<RunningServer> {
     throw error;
   }
 
-  const recovered = new TaskQueue(db).recoverExpired();
+  const queue = new TaskQueue(db);
+  const recovered = queue.recoverExpired();
   const token = randomBytes(32).toString('base64url');
   const startedAt = new Date();
-  const app = buildApp({ config, db, token, startedAt });
+  let lastActivityMs = Date.now();
+  // Se asigna más abajo, cuando el servidor ya escucha.
+  let stop: (reason?: string) => Promise<void>;
+  const app = buildApp({
+    config,
+    db,
+    token,
+    startedAt,
+    onActivity: () => {
+      lastActivityMs = Date.now();
+    },
+    onShutdownRequest: () => void stop('cierre desde la interfaz'),
+  });
 
   try {
     await app.listen({ host: config.host, port: config.port });
@@ -75,10 +100,19 @@ export async function startServer(config: AppConfig): Promise<RunningServer> {
   const startupMs = Math.round(performance.now() - t0);
   audit(db, { actor: 'sistema', action: 'system.start', outcome: 'ok', details: { env: config.env, port, startupMs, recovered } });
 
+  // Cierre por inactividad (§28): libera RAM cuando la ventana lleva tiempo cerrada.
+  const idleTimer = setInterval(() => {
+    if (config.env === 'test') return;
+    const idle = shouldIdleShutdown({ lastActivityMs, nowMs: Date.now(), idleMinutes: getSetting(db, 'system.idleShutdownMinutes'), runningTasks: queue.counts().running });
+    if (idle) void stop('inactividad');
+  }, 60_000);
+  idleTimer.unref();
+
   let stopped = false;
-  const stop = async (reason = 'cierre normal') => {
+  stop = async (reason = 'cierre normal') => {
     if (stopped) return;
     stopped = true;
+    clearInterval(idleTimer);
     try {
       await app.close();
     } finally {
@@ -87,6 +121,7 @@ export async function startServer(config: AppConfig): Promise<RunningServer> {
       } finally {
         db.close();
         removeRuntime(config.dataDir);
+        options.onStopped?.(reason);
       }
     }
   };

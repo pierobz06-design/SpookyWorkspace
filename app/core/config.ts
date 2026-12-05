@@ -25,6 +25,8 @@ export interface AppConfig {
   readonly dbPath: string;
   readonly backupsDir: string;
   readonly tmpDir: string;
+  /** Interfaz compilada por Vite (`npm run build`). */
+  readonly webDir: string;
 }
 
 export interface ConfigInput {
@@ -74,6 +76,7 @@ export function loadConfig(input: ConfigInput = {}): AppConfig {
     dbPath: path.join(dataDir, 'spooky.db'),
     backupsDir: path.join(base, 'backups', envName),
     tmpDir: path.join(base, 'tmp'),
+    webDir: path.join(ROOT_DIR, 'dist', 'web'),
   };
 }
 

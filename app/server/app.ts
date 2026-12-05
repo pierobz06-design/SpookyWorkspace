@@ -5,10 +5,13 @@ import type { AppConfig } from '../core/config.ts';
 import { createBackup, listBackups } from '../core/db/backup.ts';
 import type { Db } from '../core/db/database.ts';
 import { schemaVersion } from '../core/db/migrations.ts';
-import { TaskQueue } from '../core/queue/taskQueue.ts';
+import { homeSummary } from '../core/home.ts';
+import { TaskQueue, TaskQueueError } from '../core/queue/taskQueue.ts';
+import { search } from '../core/search.ts';
 import { audit } from '../core/security/audit.ts';
-import { getSetting } from '../core/settings.ts';
+import { getSetting, setSetting, SETTINGS } from '../core/settings.ts';
 import { isEmergencyStopped, setEmergencyStop } from '../core/system.ts';
+import { StaticFiles } from './static.ts';
 
 export const SESSION_COOKIE = 'sw_session';
 export const TOKEN_HEADER = 'x-spooky-token';
@@ -19,9 +22,15 @@ export interface AppDeps {
   /** Token de sesión local, generado en cada arranque. */
   token: string;
   startedAt?: Date;
+  /** Se llama en cada petición autenticada (para el cierre por inactividad). */
+  onActivity?: () => void;
+  /** Cierre ordenado solicitado desde la interfaz. */
+  onShutdownRequest?: () => void;
+  /** Carpeta de la interfaz compilada; por defecto config.webDir. */
+  webDir?: string;
 }
 
-const PUBLIC_ROUTES = new Set(['/api/health', '/auth/session']);
+const PUBLIC_EXACT = new Set(['/api/health', '/auth/session', '/theme-init.js', '/favicon.svg']);
 const LOOPBACK_HOSTNAMES = new Set(['127.0.0.1', 'localhost']);
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -35,6 +44,10 @@ const SECURITY_HEADERS: Record<string, string> = {
   'cross-origin-resource-policy': 'same-origin',
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
 };
+
+const UNAUTHORIZED_PAGE = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>SpookyWorkspace</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body><main><h1>Sesión no válida</h1><p>Abre SpookyWorkspace desde su acceso directo para iniciar una sesión segura.</p></main></body></html>`;
 
 function safeEqual(a: string, b: string): boolean {
   const ab = Buffer.from(a);
@@ -60,13 +73,50 @@ function hostnameOf(value: string | undefined): string | null {
   }
 }
 
+function pathOf(url: string): string {
+  const raw = url.split('?')[0] ?? '';
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+function isPublic(route: string): boolean {
+  return PUBLIC_EXACT.has(route) || route.startsWith('/assets/');
+}
+
 const emergencyBody = z.object({ reason: z.string().trim().max(500).optional() }).strict();
 const backupBody = z.object({ label: z.string().trim().max(40).optional() }).strict();
+const settingsPatch = z
+  .object({
+    theme: SETTINGS['appearance.theme'].removeDefault(),
+    sidebarCollapsed: SETTINGS['appearance.sidebarCollapsed'].removeDefault(),
+    idleShutdownMinutes: SETTINGS['system.idleShutdownMinutes'].removeDefault(),
+    backupsRetention: SETTINGS['backups.retention'].removeDefault(),
+  })
+  .partial()
+  .strict();
+const searchQuery = z.object({ q: z.string().max(200).default(''), limit: z.coerce.number().int().min(1).max(50).default(20) });
+const taskParams = z.object({ id: z.uuid() });
+const reviewBody = z.object({ decision: z.enum(['retry', 'cancel', 'mark_succeeded']) }).strict();
+
+function readSettings(db: Db) {
+  return {
+    theme: getSetting(db, 'appearance.theme'),
+    sidebarCollapsed: getSetting(db, 'appearance.sidebarCollapsed'),
+    idleShutdownMinutes: getSetting(db, 'system.idleShutdownMinutes'),
+    backupsRetention: getSetting(db, 'backups.retention'),
+    maxConcurrency: getSetting(db, 'agents.maxConcurrency'),
+    projectsDefaultRoot: getSetting(db, 'projects.defaultRoot'),
+  };
+}
 
 export function buildApp(deps: AppDeps): FastifyInstance {
   const { config, db, token } = deps;
   const startedAt = deps.startedAt ?? new Date();
   const queue = new TaskQueue(db);
+  const web = new StaticFiles(deps.webDir ?? config.webDir, { cache: config.env === 'production' });
 
   const app = Fastify({
     logger: config.env === 'test' ? false : { level: config.env === 'production' ? 'warn' : 'info' },
@@ -74,7 +124,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   });
 
   const deny = (req: FastifyRequest, reply: FastifyReply, status: number, message: string) => {
-    audit(db, { actor: 'http', action: 'http.denied', target: `${req.method} ${req.url.split('?')[0]}`, outcome: 'denied', details: { status, message } });
+    audit(db, { actor: 'http', action: 'http.denied', target: `${req.method} ${pathOf(req.url)}`, outcome: 'denied', details: { status, message } });
+    const wantsHtml = req.method === 'GET' && !pathOf(req.url).startsWith('/api/') && (req.headers.accept ?? '').includes('text/html');
+    if (status === 401 && wantsHtml) return reply.code(401).type('text/html; charset=utf-8').send(UNAUTHORIZED_PAGE);
     return reply.code(status).send({ error: message });
   };
 
@@ -92,11 +144,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     }
 
     // 3. Autenticación con el token local (cookie de sesión o cabecera).
-    const route = req.url.split('?')[0] ?? '';
-    if (PUBLIC_ROUTES.has(route)) return;
+    const route = pathOf(req.url);
+    if (isPublic(route)) return;
     const header = req.headers[TOKEN_HEADER];
     const provided = (typeof header === 'string' ? header : undefined) ?? readCookie(req.headers.cookie, SESSION_COOKIE);
     if (!provided || !safeEqual(provided, token)) return deny(req, reply, 401, 'Sesión no válida. Abre SpookyWorkspace desde su acceso directo.');
+    deps.onActivity?.();
   });
 
   app.addHook('onSend', async (req, reply, payload) => {
@@ -109,6 +162,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     if (error instanceof ZodError) {
       return reply.code(400).send({ error: 'Datos no válidos.', issues: error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
     }
+    if (error instanceof TaskQueueError) return reply.code(409).send({ error: error.message });
     const status = (error as { statusCode?: number }).statusCode ?? 500;
     if (status >= 500) {
       req.log.error(error);
@@ -128,13 +182,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return reply.redirect('/', 303);
   });
 
-  // --- Rutas protegidas ---
-  app.get('/', async (_req, reply) =>
-    reply
-      .type('text/plain; charset=utf-8')
-      .send('SpookyWorkspace está en ejecución. La interfaz gráfica se construye en la Fase 2.'),
-  );
-
+  // --- Sistema ---
   app.get('/api/system/status', async () => ({
     env: config.env,
     version: config.version,
@@ -156,6 +204,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return { emergencyStop: false };
   });
 
+  app.post('/api/system/shutdown', async (_req, reply) => {
+    if (!deps.onShutdownRequest) return reply.code(501).send({ error: 'El cierre no está disponible en este modo.' });
+    audit(db, { actor: 'usuario', action: 'system.shutdown_request', outcome: 'ok' });
+    reply.raw.once('finish', () => setTimeout(() => deps.onShutdownRequest?.(), 50));
+    return { closing: true };
+  });
+
   app.get('/api/system/backups', async () => ({
     backups: listBackups(config.backupsDir).map(({ name, sizeBytes, createdAt }) => ({ name, sizeBytes, createdAt })),
   }));
@@ -168,6 +223,69 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     });
     audit(db, { actor: 'usuario', action: 'db.backup', target: info.name, outcome: 'ok' });
     return reply.code(201).send({ name: info.name, sizeBytes: info.sizeBytes, createdAt: info.createdAt });
+  });
+
+  // --- Ajustes ---
+  app.get('/api/settings', async () => readSettings(db));
+
+  app.patch('/api/settings', async (req) => {
+    const patch = settingsPatch.parse(req.body ?? {});
+    const changed: Record<string, unknown> = {};
+    if (patch.theme !== undefined) changed['appearance.theme'] = setSetting(db, 'appearance.theme', patch.theme);
+    if (patch.sidebarCollapsed !== undefined) changed['appearance.sidebarCollapsed'] = setSetting(db, 'appearance.sidebarCollapsed', patch.sidebarCollapsed);
+    if (patch.idleShutdownMinutes !== undefined) changed['system.idleShutdownMinutes'] = setSetting(db, 'system.idleShutdownMinutes', patch.idleShutdownMinutes);
+    if (patch.backupsRetention !== undefined) changed['backups.retention'] = setSetting(db, 'backups.retention', patch.backupsRetention);
+    // Cambios de apariencia no se auditan (son frecuentes y no afectan a la seguridad).
+    const relevant = Object.keys(changed).filter((k) => !k.startsWith('appearance.'));
+    if (relevant.length) audit(db, { actor: 'usuario', action: 'settings.update', outcome: 'ok', details: Object.fromEntries(relevant.map((k) => [k, changed[k]])) });
+    return readSettings(db);
+  });
+
+  // --- Inicio, búsqueda y tareas ---
+  app.get('/api/home', async () => homeSummary(db));
+
+  app.get('/api/search', async (req) => {
+    const { q, limit } = searchQuery.parse(req.query ?? {});
+    return { query: q, results: search(db, q, limit) };
+  });
+
+  app.post('/api/tasks/:id/review', async (req) => {
+    const { id } = taskParams.parse(req.params);
+    const { decision } = reviewBody.parse(req.body ?? {});
+    const task = queue.resolveReview(id, decision);
+    audit(db, { actor: 'usuario', action: 'task.review', target: id, outcome: 'ok', details: { decision } });
+    return { id: task.id, status: task.status };
+  });
+
+  app.post('/api/tasks/:id/cancel', async (req) => {
+    const { id } = taskParams.parse(req.params);
+    const task = queue.requestCancel(id);
+    audit(db, { actor: 'usuario', action: 'task.cancel', target: id, outcome: 'ok' });
+    return { id: task.id, status: task.status, cancelRequested: task.cancelRequested };
+  });
+
+  // --- Interfaz (archivos compilados + rutas de la aplicación de una sola página) ---
+  app.setNotFoundHandler(async (req, reply) => {
+    const route = pathOf(req.url);
+    if (req.method !== 'GET' && req.method !== 'HEAD') return reply.code(404).send({ error: 'No encontrado.' });
+    if (route.startsWith('/api/')) return reply.code(404).send({ error: 'No encontrado.' });
+
+    const file = web.get(route);
+    if (file) {
+      reply.header('cache-control', file.immutable ? 'public, max-age=31536000, immutable' : 'no-cache');
+      return reply.type(file.type).send(file.body);
+    }
+    // Rutas de la aplicación (/proyectos, /configuracion…) devuelven index.html; archivos inexistentes, 404.
+    if (route.startsWith('/assets/') || /\.[a-z0-9]+$/i.test(route)) return reply.code(404).send({ error: 'No encontrado.' });
+    const index = web.index();
+    if (!index) {
+      return reply
+        .code(503)
+        .type('text/plain; charset=utf-8')
+        .send('La interfaz no está compilada. Ejecuta "npm run build" en C:\\SpookyWorkspace.');
+    }
+    reply.header('cache-control', 'no-cache');
+    return reply.type(index.type).send(index.body);
   });
 
   return app;

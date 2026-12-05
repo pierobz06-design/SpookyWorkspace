@@ -7,6 +7,9 @@ import { getRow, run, type Db } from './db/database.ts';
  */
 export const SETTINGS = {
   'appearance.theme': z.enum(['system', 'light', 'dark', 'mixed']).default('system'),
+  'appearance.sidebarCollapsed': z.boolean().default(false),
+  /** Minutos sin actividad (ventana cerrada y sin tareas en curso) antes de liberar el servidor. 0 = nunca. */
+  'system.idleShutdownMinutes': z.number().int().min(0).max(1440).default(30),
   'agents.maxConcurrency': z.number().int().min(1).max(4).default(1),
   'projects.defaultRoot': z.string().min(3).default('C:\\SpookyProjects'),
   'backups.retention': z.number().int().min(1).max(100).default(10),
