@@ -1,0 +1,43 @@
+import { z } from 'zod';
+import { getRow, run, type Db } from './db/database.ts';
+
+/**
+ * Ajustes con valor por defecto en código: la base solo guarda lo que el usuario cambia.
+ * Así la base de producción arranca sin filas inventadas (§57).
+ */
+export const SETTINGS = {
+  'appearance.theme': z.enum(['system', 'light', 'dark', 'mixed']).default('system'),
+  'agents.maxConcurrency': z.number().int().min(1).max(4).default(1),
+  'projects.defaultRoot': z.string().min(3).default('C:\\SpookyProjects'),
+  'backups.retention': z.number().int().min(1).max(100).default(10),
+  'system.emergencyStop': z.boolean().default(false),
+} as const;
+
+export type SettingKey = keyof typeof SETTINGS;
+export type SettingValue<K extends SettingKey> = z.output<(typeof SETTINGS)[K]>;
+
+export function isSettingKey(key: string): key is SettingKey {
+  return Object.hasOwn(SETTINGS, key);
+}
+
+export function getSetting<K extends SettingKey>(db: Db, key: K): SettingValue<K> {
+  const row = getRow<{ value: string }>(db, 'SELECT value FROM settings WHERE key = ?', key);
+  const schema = SETTINGS[key];
+  if (!row) return schema.parse(undefined) as SettingValue<K>;
+  const parsed = schema.safeParse(JSON.parse(row.value));
+  // Un valor guardado inválido (p. ej. tras cambiar reglas) vuelve al valor por defecto.
+  return (parsed.success ? parsed.data : schema.parse(undefined)) as SettingValue<K>;
+}
+
+export function setSetting<K extends SettingKey>(db: Db, key: K, value: SettingValue<K>): SettingValue<K> {
+  const parsed = SETTINGS[key].parse(value) as SettingValue<K>;
+  run(
+    db,
+    `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    key,
+    JSON.stringify(parsed),
+    new Date().toISOString(),
+  );
+  return parsed;
+}
