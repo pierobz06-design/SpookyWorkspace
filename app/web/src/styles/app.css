@@ -1360,3 +1360,13 @@ code,
   font-size: var(--text-sm);
   white-space: pre-wrap;
 }
+
+.code-search {
+  margin-bottom: 12px;
+}
+.code-search .input-search {
+  width: 100%;
+}
+.code-search .field-help {
+  margin: 6px 4px 0;
+}

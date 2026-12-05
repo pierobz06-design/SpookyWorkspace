@@ -183,6 +183,13 @@ export interface GitStatus {
   error?: string;
 }
 
+export interface IndexStatus {
+  files: number;
+  lines: number;
+  languages: { lang: string; files: number }[];
+  indexedAt: string | null;
+}
+
 export interface ProjectEvent {
   id: number;
   at: string;
@@ -293,6 +300,9 @@ export const api = {
   files: (id: string, path: string) => request<{ path: string; entries: DirEntry[]; truncated: boolean }>('GET', `/api/projects/${id}/files?path=${encodeURIComponent(path)}`),
   file: (id: string, path: string) => request<FileView>('GET', `/api/projects/${id}/file?path=${encodeURIComponent(path)}`),
   git: (id: string) => request<GitStatus>('GET', `/api/projects/${id}/git`),
+  indexStatus: (id: string) => request<IndexStatus>('GET', `/api/projects/${id}/index`),
+  reindex: (id: string) => request<{ updated: number; ms: number; status: IndexStatus }>('POST', `/api/projects/${id}/index`, {}),
+  codeSearch: (id: string, q: string) => request<{ results: { path: string; snippet: string; line: number | null }[] }>('GET', `/api/projects/${id}/code-search?q=${encodeURIComponent(q)}`),
   gitDiff: (id: string, path: string) => request<{ path: string; diff: string; truncated: boolean }>('GET', `/api/projects/${id}/git/diff?path=${encodeURIComponent(path)}`),
   events: (id: string, before?: number) => request<{ events: ProjectEvent[] }>('GET', `/api/projects/${id}/events?limit=50${before ? `&before=${before}` : ''}`),
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { IconBranch, IconCode, IconExternal, IconFile, IconFolder } from '../../components/icons';
 import { EmptyState } from '../../components/ui';
-import { api, type DirEntry, type FileView, type GitStatus, type Integrations, type Project } from '../../lib/api';
+import { api, type DirEntry, type FileView, type GitStatus, type IndexStatus, type Integrations, type Project } from '../../lib/api';
 import { formatBytes, timeAgo } from '../../lib/format';
 
 const MAX_LINES = 5000;
@@ -25,6 +25,38 @@ export default function FilesTab({ project, integrations }: { project: Project; 
   const [git, setGit] = useState<GitStatus | null>(null);
   const [viewing, setViewing] = useState<Viewing>(null);
   const [error, setError] = useState<string | null>(null);
+  const [index, setIndex] = useState<IndexStatus | null>(null);
+  const [query, setQuery] = useState('');
+  const [hits, setHits] = useState<{ path: string; snippet: string; line: number | null }[] | null>(null);
+  const [reindexing, setReindexing] = useState(false);
+
+  useEffect(() => {
+    api.indexStatus(project.id).then(setIndex, () => undefined);
+  }, [project.id]);
+
+  // Búsqueda en el código del proyecto con el índice local (sin IA, sin gastar tokens).
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) {
+      setHits(null);
+      return;
+    }
+    const t = window.setTimeout(() => {
+      api.codeSearch(project.id, q).then((r) => setHits(r.results), (e: Error) => setError(e.message));
+    }, 200);
+    return () => window.clearTimeout(t);
+  }, [query, project.id]);
+
+  const reindex = async () => {
+    setReindexing(true);
+    try {
+      setIndex((await api.reindex(project.id)).status);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setReindexing(false);
+    }
+  };
 
   const loadDir = useCallback(
     async (path: string) => {
@@ -107,6 +139,36 @@ export default function FilesTab({ project, integrations }: { project: Project; 
                   <span className="tag">{STATUS_LABEL[c.status] ?? c.code}</span>
                 </button>
               ))}
+            </div>
+          )}
+
+          <div className="code-search">
+            <input className="input input-search" type="search" placeholder="Buscar en el código" aria-label="Buscar en el código" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <p className="field-help">
+              {index ? (index.files ? `Índice: ${index.files} archivos · ${index.languages.map((l) => l.lang).slice(0, 3).join(', ')}` : 'Índice vacío') : 'Comprobando índice…'}
+              {' · '}
+              <button type="button" className="btn-plain btn btn-sm" disabled={reindexing} onClick={() => void reindex()}>
+                {reindexing ? 'Actualizando…' : 'Actualizar índice'}
+              </button>
+            </p>
+          </div>
+          {hits && (
+            <div className="group" style={{ marginBottom: 16 }} aria-label="Resultados en el código">
+              {hits.length === 0 ? (
+                <p className="row-empty">Sin coincidencias en el código.</p>
+              ) : (
+                hits.map((h) => (
+                  <button key={h.path} type="button" className="row row-link" style={{ width: '100%', border: 0, background: 'none', textAlign: 'left', font: 'inherit', color: 'inherit', display: 'block' }} onClick={() => void openFile(h.path)}>
+                    <span className="row-title mono small" style={{ display: 'block' }}>
+                      {h.path}
+                      {h.line ? `:${h.line}` : ''}
+                    </span>
+                    <span className="row-subtitle" style={{ display: 'block' }}>
+                      {h.snippet}
+                    </span>
+                  </button>
+                ))
+              )}
             </div>
           )}
 

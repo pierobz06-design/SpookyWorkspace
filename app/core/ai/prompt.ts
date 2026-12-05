@@ -50,6 +50,8 @@ export interface PromptInput {
   economy?: boolean;
   /** La IA anterior no pudo responder y esta continúa (relevo). */
   takeoverFrom?: string | null;
+  /** Mapa compacto del proyecto (índice local). Solo al empezar una sesión nueva. */
+  repoMap?: string | null;
 }
 
 const MODE_LABEL: Record<SupervisionMode, string> = {
@@ -110,6 +112,8 @@ export function buildPrompt(p: PromptInput): string {
     `Reglas:\n${rules.map((r) => `- ${r}`).join('\n')}`,
   ];
   if (p.project.instructions.trim()) parts.push(`Instrucciones del proyecto:\n${p.project.instructions.trim()}`);
+  if (p.repoMap) parts.push(`Mapa del proyecto (índice local de SpookyWorkspace; úsalo para orientarte y abre solo los archivos necesarios):
+${p.repoMap}`);
   if (p.attachments.length) parts.push(`Archivos adjuntos a este mensaje (léelos si hacen falta):\n${p.attachments.map((a) => `- ${a.name}: ${a.path}`).join('\n')}`);
 
   if (p.history.length) {

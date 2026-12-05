@@ -42,3 +42,6 @@ Solo las **aprobadas** por el usuario son vinculantes.
 | D-035 | 2026-12-05 | Revisión independiente opcional por proyecto: una IA distinta revisa en solo lectura lo que otra aplicó | §11: sin autoaprobación | Aplicada |
 | D-036 | 2026-12-05 | Presupuesto preventivo: 60 respuestas de IA al día por defecto (configurable, por proyecto opcional); al llegar al límite las tareas esperan en la cola, no fallan | §52 | Aplicada; revisable |
 | D-037 | 2026-12-05 | Modo económico por proyecto: menos razonamiento (`--effort low`, `model_reasoning_effort=low`) e historial de 6 mensajes | §16 | Aplicada |
+| D-038 | 2026-12-05 | Índice de repositorios propio (SQLite + FTS5) con extracción por expresiones regulares por lenguaje, incremental por tamaño, fecha y SHA-1; sin dependencias ni IA | §18–19; un AST completo para 20 lenguajes sería sobreingeniería ahora | Aplicada (continuación autorizada) |
+| D-039 | 2026-12-05 | El mapa del proyecto (≤ 6000 caracteres; 3000 en modo económico) se entrega solo al empezar una sesión de IA; con la sesión retomada no se reenvía | Ahorro de tokens sin perder contexto | Aplicada |
+| D-040 | 2026-12-05 | Nunca se indexan `.env`, claves ni certificados, ni se siguen enlaces o junctions; tampoco se recorren `node_modules` ni compilados | §53 | Aplicada |

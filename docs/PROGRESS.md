@@ -8,7 +8,7 @@
 | 3 | Proyectos y VS Code | Aprobada | 2026-12-04 | Apertura real en VS Code verificada (sin ventanas repetidas) |
 | 4 | IA inicial | Aprobada | 2026-12-05 | |
 | 5 | Orquestación | Completada, pendiente de aprobación | 2026-12-05 | 96 + 20 E2E; relevo y revisión independiente probados con IA reales |
-| 6 | Repositorios y contexto | No iniciada | — | |
+| 6 | Repositorios y contexto | Completada, pendiente de aprobación | 2026-12-05 | Índice incremental, búsqueda en el código, mapa para la IA, actualización con VS Code; 102 + 20 E2E |
 | 7 | Memoria y aprendizaje | No iniciada | — | |
 | 8 | Validación Workspace | No iniciada | — | |
 | 9 | Negocios y CRM mínimo | No iniciada | — | |

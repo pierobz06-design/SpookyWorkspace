@@ -13,6 +13,7 @@ import { getSetting } from '../core/settings.ts';
 import { messageAttachmentFiles } from './conversations.ts';
 import { addEvent } from './events.ts';
 import { getProject, type Project } from './projects.ts';
+import { indexProject, repoMap } from './repoIndex.ts';
 
 /**
  * Trabajador de respuestas del chat (Fases 4 y 5).
@@ -180,6 +181,12 @@ export class ReplyWorker {
             payload.messageId,
           );
       const attachments = messageAttachmentFiles(this.#db, payload.messageId, this.#attachmentsDir);
+      // Sesión nueva en un proyecto con carpeta: se actualiza el índice (incremental) y se entrega el mapa (§18).
+      let map: string | null = null;
+      if (!session && hasFolder) {
+        indexProject(this.#db, project);
+        map = repoMap(this.#db, project.id, project.options.economy ? 3000 : 6000);
+      }
       const prompt = buildPrompt({
         agent,
         project: { name: project.name, kind: project.kind, instructions: project.instructions, hasFolder },
@@ -192,6 +199,7 @@ export class ReplyWorker {
         history,
         economy: project.options.economy,
         takeoverFrom: payload.failoverFrom?.length ? payload.failoverFrom.map((a) => AGENT_INFO[a].name).join(' y ') : null,
+        repoMap: map,
       });
 
       // Mensaje del asistente que se va llenando en vivo.

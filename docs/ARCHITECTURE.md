@@ -53,6 +53,12 @@ app/server/routes/agents.ts  API de agentes y aprobación de propuestas
 ```
 Módulo futuro: `app/business` (Fase 9+).
 
+## Repositorios y contexto (Fase 6, `app/workspace/repoIndex.ts`)
+- `repo_files` (ruta, tamaño, fecha, SHA-1, lenguaje, líneas, símbolos, importaciones) + `repo_fts` (búsqueda de texto completo del código).
+- Indexación completa en segundo plano al crear o importar y al arrancar si falta; luego incremental: el vigilante reindexa solo los archivos cambiados.
+- `repoMap()`: resumen del proyecto (lenguajes, dependencias externas, archivos con sus símbolos) dentro de un presupuesto de caracteres, entregado a la IA al iniciar sesión.
+- API: `GET/POST /api/projects/:id/index`, `GET /api/projects/:id/code-search?q=`. Interfaz: búsqueda en el código y estado del índice en Archivos.
+
 ## Orquestación (Fase 5, `app/core/ai/router.ts`)
 - **Auto**: tipo de petición (desarrollo, investigación o pregunta, por palabras clave y tipo de proyecto) → orden de preferencia → se descartan las IA no disponibles (desactivadas, sin sesión, en pausa o sin cuota) → en preguntas, la más rápida según la mediana medida. El motivo se guarda en el mensaje y se ve en el chat.
 - **Relevo**: ante `quota`, `auth`, `not_installed`, `network` o `timeout`, la tarea se cierra y se reencola con otra IA (`failoverFrom`), como máximo 2 veces. La nueva IA recibe el historial e instrucciones de revisar el estado real.

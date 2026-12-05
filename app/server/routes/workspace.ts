@@ -18,6 +18,7 @@ import { openInExplorer, openInVSCode, pickFolder, vscodeInfo } from '../../work
 import { addEvent, listEvents } from '../../workspace/events.ts';
 import { listDir, readProjectFile, readProjectImage, resolveInProject } from '../../workspace/files.ts';
 import { detectGit, gitDiff, gitStatus } from '../../workspace/git.ts';
+import { indexProject, indexStatus, searchCode } from '../../workspace/repoIndex.ts';
 import {
   createProject,
   exportProject,
@@ -117,6 +118,7 @@ export function registerWorkspaceRoutes(app: FastifyInstance, db: Db, workspace:
       ...(body.instructions !== undefined ? { instructions: body.instructions } : {}),
     });
     workspace.syncWatchers();
+    if (created.path) workspace.scheduleIndex(created.id);
     maybeAutoOpen(db, created);
     return reply.code(201).send(created);
   });
@@ -130,6 +132,7 @@ export function registerWorkspaceRoutes(app: FastifyInstance, db: Db, workspace:
       ...(body.description !== undefined ? { description: body.description } : {}),
     });
     workspace.syncWatchers();
+    workspace.scheduleIndex(imported.id);
     maybeAutoOpen(db, imported);
     return reply.code(201).send(imported);
   });
@@ -196,6 +199,19 @@ export function registerWorkspaceRoutes(app: FastifyInstance, db: Db, workspace:
     return reply.type(img.mime).send(img.data);
   });
   app.get('/api/projects/:id/git', async (req) => gitStatus(project(req.params)));
+  app.get('/api/projects/:id/index', async (req) => indexStatus(db, project(req.params).id));
+  app.post('/api/projects/:id/index', async (req) => {
+    const p = project(req.params);
+    projectGuard(p);
+    const result = indexProject(db, p);
+    addEvent(db, p.id, 'index.rebuilt', `Índice del proyecto actualizado (${result.updated} archivos procesados en ${result.ms} ms)`);
+    return { ...result, status: indexStatus(db, p.id) };
+  });
+  app.get('/api/projects/:id/code-search', async (req) => {
+    const p = project(req.params);
+    const { q } = z.object({ q: z.string().max(200).default('') }).parse(req.query ?? {});
+    return { results: searchCode(db, p.id, q) };
+  });
   app.get('/api/projects/:id/git/diff', async (req) => gitDiff(project(req.params), relPath.parse(req.query ?? {}).path));
   app.get('/api/projects/:id/events', async (req) => {
     const p = project(req.params);

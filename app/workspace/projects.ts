@@ -354,6 +354,7 @@ export function removeProject(db: Db, id: string, confirmName: string, attachmen
       id,
     );
     run(db, "DELETE FROM search_index WHERE entity_type = 'message' AND entity_id LIKE ?", `${id}:%`);
+    run(db, 'DELETE FROM repo_fts WHERE project_id = ?', id);
     removeEntity(db, 'project', id);
     if (project.origin === 'imported' && project.path) {
       const root = getRow<{ id: string }>(db, 'SELECT id FROM authorized_roots WHERE path_key = ? AND revoked_at IS NULL', pathKey(project.path));

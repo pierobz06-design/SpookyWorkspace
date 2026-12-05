@@ -234,6 +234,33 @@ CREATE TABLE agent_health (
 ) STRICT;
 `,
   },
+  {
+    version: 5,
+    name: 'indice_de_repositorios',
+    sql: `
+CREATE TABLE repo_files (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  path       TEXT NOT NULL,
+  size       INTEGER NOT NULL,
+  mtime_ms   INTEGER NOT NULL,
+  sha1       TEXT NOT NULL,
+  lang       TEXT,
+  lines      INTEGER NOT NULL DEFAULT 0,
+  symbols    TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(symbols)),
+  imports    TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(imports)),
+  indexed_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, path)
+) STRICT;
+
+CREATE VIRTUAL TABLE repo_fts USING fts5(
+  project_id UNINDEXED,
+  path,
+  symbols,
+  content,
+  tokenize = 'unicode61 remove_diacritics 2'
+);
+`,
+  },
 ];
 
 export class MigrationError extends Error {

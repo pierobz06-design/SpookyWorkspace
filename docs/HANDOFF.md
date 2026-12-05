@@ -1,9 +1,12 @@
 # HANDOFF — estado actual (se reemplaza en cada sesión, no se acumula)
 
 **Actualizado:** 2026-12-04 · **Agente:** Claude Code (Opus 5.5)
-**Fase actual:** 5 — Orquestación · **Estado:** completada (2026-12-05), pendiente de aprobación. Siguiente: Fase 6 — Repositorios y contexto.
+**Fase actual:** 6 — Repositorios y contexto · **Estado:** completada (2026-12-05), pendiente de aprobación. Las Fases 5 y 6 se hicieron seguidas por pedido del usuario ("continúa hasta casi el límite"). Siguiente: Fase 7 — Memoria y aprendizaje.
 **Medidor de límite:** `node tools/claude-usage.ts` (consulta mínima con haiku). Pausar cerca del 98 % de la ventana de 5 h y dejar este archivo al día.
 **Repositorio:** https://github.com/pierobz06-design/SpookyWorkspace (público, `main`). Identidad de commits solo de este repositorio: `pierobz06-design <249880928+pierobz06-design@users.noreply.github.com>`.
+
+## Fase 6 (2026-12-05)
+- `app/workspace/repoIndex.ts`, migración 5 (`repo_files`, `repo_fts`), runtime con indexación en segundo plano e incremental por vigilante, mapa en las instrucciones al iniciar sesión, búsqueda en el código en Archivos. Pruebas: 102/102 y 20/20 E2E.
 
 ## Fase 5 (2026-12-05)
 - `app/core/ai/router.ts` (Auto, disponibilidad, disyuntor y presupuesto), `ReplyWorker` reescrito (relevo, revisión, económico, aplazar), migración 4 (`projects.options`, `agent_health`), `TaskQueue.defer`, interfaz (Auto en el chat, motivo visible, Agentes IA con pausas, relevo y presupuesto, ajustes de orquestación por proyecto).

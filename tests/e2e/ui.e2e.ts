@@ -308,6 +308,10 @@ test('archivos: se ven los cambios hechos fuera de la app (como guardar en VS Co
   await settle();
   await page.screenshot(path.join(SHOTS, '13-archivos.png'));
 
+  // Búsqueda en el código: el índice se actualizó solo al guardarse los archivos.
+  await page.type('input[aria-label="Buscar en el código"]', 'Tienda');
+  await page.waitFor(`[...document.querySelectorAll('[aria-label="Resultados en el código"] .row-title')].some((e) => e.textContent.startsWith('src/index.html'))`, 10_000);
+
   await new Promise((r) => setTimeout(r, 1800)); // el vigilante agrupa los cambios cada 1,5 s
   await page.click('.segmented button', 'Historial');
   await page.waitFor(bodyHas('fuera de SpookyWorkspace'), 6000);
