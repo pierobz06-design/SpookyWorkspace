@@ -8,6 +8,8 @@ import { usePolling } from './lib/usePolling';
 import { findNav } from './nav';
 import Home from './pages/Home';
 import Pending, { NotFound } from './pages/Pending';
+import MessagesPage from './pages/Messages';
+import MeetingsPage from './pages/Meetings';
 
 // Carga bajo demanda (§28): cada módulo se descarga solo al abrirlo.
 const SettingsPage = lazy(() => import('./pages/Settings'));
@@ -108,6 +110,8 @@ export function App() {
   else if (path === '/memoria') page = <MemoryPage />;
   else if (path === '/negocios') page = <BusinessesPage />;
   else if (path === '/clientes') page = <ClientsPage />;
+  else if (path === '/mensajes') page = <MessagesPage />;
+  else if (path === '/reuniones') page = <MeetingsPage />;
   else if (nav && nav.availableInPhase !== null) page = <Pending item={nav} />;
   else page = <NotFound />;
 

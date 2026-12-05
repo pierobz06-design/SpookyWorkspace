@@ -413,3 +413,49 @@ export async function draftWithAi(
   );
   return getMessage(db, id);
 }
+
+// ---------- Bandeja (página Mensajes) ----------
+
+export interface InboxItem {
+  opportunityId: string;
+  opportunityTitle: string;
+  companyName: string;
+  lastBody: string;
+  lastDirection: 'in' | 'out';
+  lastAt: string;
+  drafts: number;
+  escalations: number;
+  awaitingReply: boolean;
+}
+
+export function inbox(db: Db): InboxItem[] {
+  return getRows<{
+    opportunity_id: string;
+    title: string;
+    company: string;
+    body: string;
+    direction: 'in' | 'out';
+    at: string;
+    drafts: number;
+    escalations: number;
+  }>(
+    db,
+    `SELECT m.opportunity_id, o.title, c.name AS company, m.body, m.direction, coalesce(m.sent_at, m.created_at) AS at,
+            (SELECT count(*) FROM crm_messages d WHERE d.opportunity_id = m.opportunity_id AND d.status = 'draft') AS drafts,
+            (SELECT count(*) FROM crm_messages e WHERE e.opportunity_id = m.opportunity_id AND e.escalate = 1 AND e.status IN ('draft', 'received')) AS escalations
+       FROM crm_messages m JOIN opportunities o ON o.id = m.opportunity_id JOIN companies c ON c.id = m.company_id
+      WHERE m.status IN ('received', 'sent')
+        AND m.rowid = (SELECT x.rowid FROM crm_messages x WHERE x.opportunity_id = m.opportunity_id AND x.status IN ('received', 'sent') ORDER BY coalesce(x.sent_at, x.created_at) DESC, x.rowid DESC LIMIT 1)
+      ORDER BY at DESC LIMIT 300`,
+  ).map((r) => ({
+    opportunityId: r.opportunity_id,
+    opportunityTitle: r.title,
+    companyName: r.company,
+    lastBody: r.body.slice(0, 240),
+    lastDirection: r.direction,
+    lastAt: r.at,
+    drafts: r.drafts,
+    escalations: r.escalations,
+    awaitingReply: r.direction === 'in',
+  }));
+}

@@ -52,7 +52,7 @@ Una fila por sección del documento maestro. Estados: Pendiente · En curso · P
 | 45 | Cumplimiento comercial y privacidad | 9–11 | Parcial | Verificación con fuentes oficiales (Ley 29733, D. S. 016-2024-JUS, Ley 29571 art. 58 modificada por la Ley 32323); política comercial obligatoria; bloqueo sin consentimiento, con baja, tras rechazo, por frecuencia y horario; detección de bajas; retención y borrado | crm.test, comms.test, e2e | No se declara cumplimiento legal; revisión con abogado recomendada (docs/fase-11/PLAN.md) |
 | 46 | Fábrica de proyectos | 10 | Parcial | Demo privada como proyecto con carpeta vinculado a la oportunidad y al negocio, con instrucciones de no publicar | quotes.test, e2e | Plantillas de soluciones pendientes |
 | 47 | Precios y rentabilidad | 10, 13 | Parcial | Motor determinista en céntimos: costo, contingencia, margen, mínimo, recomendado, IGV, mantenimiento; aprobación auditada bajo el mínimo | quotes.test, e2e | Rentabilidad real (cobros y costos) en F13 |
-| 48 | Reuniones y presentaciones | 12 | Pendiente | — | — | |
+| 48 | Reuniones y presentaciones | 12 | Parcial | PPTX editable, guion DOCX por diapositiva, cotización PDF, preguntas y respuestas, explicación técnica, resumen del cliente, estrategia privada, capturas reales de la demo, propuestas futuras marcadas, ensayo con IA como cliente | meetings.test (7), e2e, Office real, prueba real con Gemini | Sin notas del orador dentro del PPTX; la IA se basa en el README de la demo |
 | 49 | Finanzas | 13 | Pendiente | — | — | |
 | 50 | Autonomía nocturna | 14 | Pendiente | — | — | |
 | 51 | PC apagada | 15 | Pendiente | — | — | Requiere infraestructura remota |

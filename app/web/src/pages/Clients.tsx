@@ -493,9 +493,15 @@ function OpportunitySheet({
     if (id) void load(id).catch((e: Error) => setError(e.message));
     else if (creating) {
       setData(null);
-      setForm({ title: '', need: '', stage: 'identified', value: '', nextAction: '', nextActionAt: '', lostReason: '', companyId: companies[0]?.id ?? '', businessId: companies[0]?.businessId ?? '' });
+      setForm({ title: '', need: '', stage: 'identified', value: '', nextAction: '', nextActionAt: '', lostReason: '', companyId: '', businessId: '' });
     }
-  }, [id, creating, load, companies]);
+  }, [id, creating, load]);
+
+  // Si la lista de empresas llega después de abrir la hoja, solo se completa la empresa: no se borra lo escrito.
+  const firstCompany = companies[0];
+  useEffect(() => {
+    if (creating && firstCompany) setForm((f) => (f['companyId'] ? f : { ...f, companyId: firstCompany.id, businessId: firstCompany.businessId ?? '' }));
+  }, [creating, firstCompany]);
 
   const run = async (fn: () => Promise<unknown>) => {
     setError(null);

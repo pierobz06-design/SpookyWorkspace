@@ -22,7 +22,9 @@ import {
 import { createDemoProject, proposalHtml, saveProposalToProject } from '../../business/flow.ts';
 import { defaultQuoteInput, deleteQuote, getQuote, listQuotes, saveQuote, setQuoteStatus } from '../../business/quotes.ts';
 import fs from 'node:fs';
-import { CHANNELS, canContact, discardMessage, draftWithAi, getPolicy, listMessages, markSent, purgeExpired, recordInbound, saveDraft, savePolicy } from '../../business/comms.ts';
+import { buildPackage, deleteMeeting, getMeeting, listMeetings, prepareWithAi, rehearse, saveMeeting } from '../../business/meetings.ts';
+import { openInExplorer } from '../../workspace/desktop.ts';
+import { CHANNELS, inbox, canContact, discardMessage, draftWithAi, getPolicy, listMessages, markSent, purgeExpired, recordInbound, saveDraft, savePolicy } from '../../business/comms.ts';
 import type { AgentRunner } from '../../core/ai/adapters.ts';
 import { AGENT_IDS } from '../../core/ai/agents.ts';
 import { ProjectError } from '../../workspace/projects.ts';
@@ -219,6 +221,49 @@ export function registerBusinessRoutes(app: FastifyInstance, db: Db, options: { 
   app.delete('/api/messages/:id', async (req) => {
     discardMessage(db, id.parse(req.params).id);
     return { removed: true };
+  });
+
+  app.get('/api/inbox', async () => ({ items: inbox(db) }));
+
+  // ---------- Reuniones (Fase 12) ----------
+  const meetingBody = z
+    .object({
+      opportunityId: z.uuid(),
+      scheduledAt: isoDate,
+      objective: z.string().max(2000),
+      demoUrl: z.string().max(300),
+      status: z.enum(['planned', 'done', 'cancelled']),
+      outcome: z.string().max(4000),
+    })
+    .partial()
+    .strict();
+  const needRunner = () => options.runner ?? (() => { throw new ProjectError(503, 'La ayuda de IA no está disponible en este entorno.'); })();
+  const workDir = () => (fs.mkdirSync(options.workDir, { recursive: true }), options.workDir);
+  app.get('/api/meetings', async (req) => {
+    const q = z.object({ opportunityId: z.uuid().optional() }).parse(req.query ?? {});
+    return { meetings: listMeetings(db, strip(q)) };
+  });
+  app.get('/api/meetings/:id', async (req) => getMeeting(db, id.parse(req.params).id));
+  app.post('/api/meetings', async (req, reply) => reply.code(201).send(saveMeeting(db, strip(meetingBody.extend({ opportunityId: z.uuid() }).parse(req.body ?? {})))));
+  app.patch('/api/meetings/:id', async (req) => saveMeeting(db, { ...strip(meetingBody.omit({ opportunityId: true }).parse(req.body ?? {})), id: id.parse(req.params).id }));
+  app.delete('/api/meetings/:id', async (req) => {
+    deleteMeeting(db, id.parse(req.params).id);
+    return { removed: true };
+  });
+  app.post('/api/meetings/:id/prepare', async (req) => prepareWithAi(db, needRunner(), id.parse(req.params).id, workDir()));
+  app.post('/api/meetings/:id/package', async (req) => {
+    const body = z.object({ capture: z.boolean().optional() }).strict().parse(req.body ?? {});
+    return buildPackage(db, id.parse(req.params).id, strip(body));
+  });
+  app.post('/api/meetings/:id/open', async (req) => {
+    const m = getMeeting(db, id.parse(req.params).id);
+    if (!m.packageDir || !fs.existsSync(m.packageDir)) throw new ProjectError(404, 'Aún no se generó el paquete de esta reunión.');
+    openInExplorer(m.packageDir);
+    return { opened: true };
+  });
+  app.post('/api/meetings/:id/rehearse', async (req) => {
+    const body = z.object({ history: z.array(z.object({ role: z.enum(['client', 'me']), text: z.string().min(1).max(4000) }).strict()).max(40) }).strict().parse(req.body ?? {});
+    return rehearse(db, needRunner(), id.parse(req.params).id, body.history, workDir());
   });
 
   app.post('/api/activities', async (req, reply) => {

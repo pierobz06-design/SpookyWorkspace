@@ -383,6 +383,44 @@ export interface CrmMessage {
   sentAt: string | null;
 }
 
+export interface InboxItem {
+  opportunityId: string;
+  opportunityTitle: string;
+  companyName: string;
+  lastBody: string;
+  lastDirection: 'in' | 'out';
+  lastAt: string;
+  drafts: number;
+  escalations: number;
+  awaitingReply: boolean;
+}
+
+export interface MeetingPrep {
+  slides: { title: string; bullets: string[]; future?: boolean; speech?: string }[];
+  qa: { question: string; answer: string; difficult?: boolean }[];
+  technical: string;
+  clientSummary: string;
+  negotiation: { concessions: string[]; redLines: string[]; tactics: string[] };
+  risks: string[];
+}
+
+export interface Meeting {
+  id: string;
+  opportunityId: string;
+  opportunityTitle: string;
+  companyName: string;
+  scheduledAt: string | null;
+  objective: string;
+  demoUrl: string;
+  status: 'planned' | 'done' | 'cancelled';
+  prep: MeetingPrep | null;
+  prepAgent: string | null;
+  packageDir: string | null;
+  files: string[];
+  outcome: string;
+  warnings?: string[];
+}
+
 export interface Activity {
   id: number;
   type: string;
@@ -559,6 +597,14 @@ export const api = {
   updateDraft: (id: string, m: { contactId: string | null; channel: Channel; body: string }) => request<CrmMessage>('PATCH', `/api/messages/${id}`, m),
   markSent: (id: string) => request<CrmMessage>('POST', `/api/messages/${id}/sent`, {}),
   discardDraft: (id: string) => request<{ removed: boolean }>('DELETE', `/api/messages/${id}`),
+  inbox: () => request<{ items: InboxItem[] }>('GET', '/api/inbox'),
+  meetings: (opportunityId?: string) => request<{ meetings: Meeting[] }>('GET', `/api/meetings${opportunityId ? `?opportunityId=${opportunityId}` : ''}`),
+  saveMeeting: (m: Partial<Pick<Meeting, 'opportunityId' | 'scheduledAt' | 'objective' | 'demoUrl' | 'status' | 'outcome'>>, id?: string) => request<Meeting>(id ? 'PATCH' : 'POST', id ? `/api/meetings/${id}` : '/api/meetings', m),
+  deleteMeeting: (id: string) => request<{ removed: boolean }>('DELETE', `/api/meetings/${id}`),
+  prepareMeeting: (id: string) => request<Meeting>('POST', `/api/meetings/${id}/prepare`, {}),
+  meetingPackage: (id: string) => request<Meeting>('POST', `/api/meetings/${id}/package`, {}),
+  openMeeting: (id: string) => request<{ opened: boolean }>('POST', `/api/meetings/${id}/open`, {}),
+  rehearse: (id: string, history: { role: 'client' | 'me'; text: string }[]) => request<{ reply: string; feedback: string; agent: string }>('POST', `/api/meetings/${id}/rehearse`, { history }),
   completeActivity: (id: number) => request<{ done: boolean }>('POST', `/api/activities/${id}/done`, {}),
   resumeAgent: (id: AgentId) => request<{ resumed: boolean }>('POST', `/api/agents/${id}/resume`, {}),
   extendBudget: (runs: number) => request<BudgetState>('POST', '/api/budget/extend', { runs }),

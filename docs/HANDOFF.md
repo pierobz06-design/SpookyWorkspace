@@ -1,9 +1,13 @@
 # HANDOFF — estado actual (se reemplaza en cada sesión, no se acumula)
 
 **Actualizado:** 2026-12-04 · **Agente:** Claude Code (Opus 5.5)
-**Fase actual:** 11 — Comunicación · **Estado:** completada (2026-12-05), pendiente de aprobación. Las Fases 5 a 11 se hicieron seguidas por pedido del usuario. Siguiente: Fase 12 — Reuniones (PPTX, DOCX, PDF, explicación técnica, preguntas y preparación).
+**Fase actual:** 12 — Reuniones · **Estado:** completada (2026-12-05), pendiente de aprobación. Las Fases 5 a 12 se hicieron seguidas por pedido del usuario. Siguiente: Fase 13 — Finanzas (§49).
 **Medidor de límite:** `node tools/claude-usage.ts` (consulta mínima con haiku). Pausar cerca del 98 % de la ventana de 5 h y dejar este archivo al día.
 **Repositorio:** https://github.com/pierobz06-design/SpookyWorkspace (público, `main`). Identidad de commits solo de este repositorio: `pierobz06-design <249880928+pierobz06-design@users.noreply.github.com>`.
+
+## Fase 12 (2026-12-05)
+- `app/core/docs/{zip,docx,pptx,edge}.ts` (sin dependencias), `app/business/meetings.ts`, migración 10 (`meetings`), bandeja `inbox()` en `comms.ts`, rutas `/api/meetings*` y `/api/inbox`, páginas **Reuniones** y **Mensajes** (ya no pendientes). Plan: `docs/fase-12/PLAN.md`. Pruebas: 141/141, 25/25 E2E, Office real y Gemini real.
+- Se corrigió un fallo de la hoja «Nueva oportunidad»: si las empresas cargaban tarde, se borraba lo escrito.
 
 ## Fase 11 (2026-12-05)
 - `app/business/comms.ts`, migración 9 (`crm_messages`), ajuste `commercial.policy`, rutas en `routes/business.ts` (el ejecutor de IA llega por `AppDeps.agentRunner`; en pruebas solo simulado), `pages/clients/{Conversation,PolicySheet}.tsx`. Verificación legal y diseño: `docs/fase-11/PLAN.md`. Pruebas: 134/134, 24/24 E2E y una prueba real con Gemini.

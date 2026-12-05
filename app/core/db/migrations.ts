@@ -449,6 +449,29 @@ CREATE INDEX idx_messages_opp ON crm_messages(opportunity_id, created_at);
 CREATE INDEX idx_messages_sent ON crm_messages(company_id, direction, sent_at);
 `,
   },
+  {
+    version: 10,
+    name: 'reuniones',
+    sql: `
+CREATE TABLE meetings (
+  id             TEXT PRIMARY KEY,
+  opportunity_id TEXT NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+  scheduled_at   TEXT,
+  objective      TEXT NOT NULL DEFAULT '',
+  demo_url       TEXT NOT NULL DEFAULT '',
+  status         TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('planned', 'done', 'cancelled')),
+  prep           TEXT CHECK (prep IS NULL OR json_valid(prep)),
+  prep_agent     TEXT,
+  package_dir    TEXT,
+  files          TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(files)),
+  outcome        TEXT NOT NULL DEFAULT '',
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+) STRICT;
+CREATE INDEX idx_meetings_opp ON meetings(opportunity_id, scheduled_at);
+CREATE INDEX idx_meetings_when ON meetings(status, scheduled_at);
+`,
+  },
 ];
 
 export class MigrationError extends Error {

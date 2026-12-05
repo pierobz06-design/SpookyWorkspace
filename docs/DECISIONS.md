@@ -63,3 +63,6 @@ Solo las **aprobadas** por el usuario son vinculantes.
 | D-056 | 2026-12-05 | Sin "primer contacto" en frío: solo se registra envío a contactos con consentimiento previo (prudencia ante la Ley 32323) | §45 | Aplicada |
 | D-057 | 2026-12-05 | Política comercial obligatoria (firma, aviso de privacidad, frecuencia, horario, retención, aviso de IA) antes de comunicar o usar IA comercial | §45 | Aplicada |
 | D-058 | 2026-12-05 | Borradores comerciales de IA con límites de la cotización y controles deterministas posteriores; escalan al usuario | §44, §47 | Aplicada |
+| D-059 | 2026-12-05 | PPTX/DOCX con generador propio (ZIP + OOXML) y PDF/capturas con Edge instalado: sin dependencias nuevas | §48, §54 | Aplicada |
+| D-060 | 2026-12-05 | El paquete de reunión se guarda en la carpeta de la demo; la preparación privada (mínimo, estrategia) va en un archivo aparte marcado «NO COMPARTIR» y nunca en la presentación | §47, §48 | Aplicada |
+| D-061 | 2026-12-05 | Lo que no está en el README de la demo se presenta como «propuesta futura» | §48 (no inventar ventajas) | Aplicada |

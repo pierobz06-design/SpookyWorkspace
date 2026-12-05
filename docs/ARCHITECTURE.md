@@ -170,3 +170,7 @@ Instancia única → base y migraciones → recuperación de tareas → servidor
 - Tabla `crm_messages` (migración 9): recibidos, borradores, enviados y descartados por oportunidad, con canal, autor (cliente, usuario, IA), notas extraídas y escalado. Ajuste `commercial.policy` (null = sin configurar).
 - `canContact` concentra los bloqueos (política, consentimiento, baja, rechazo, límite semanal, horario). `draftWithAi` usa el `AgentRunner` recibido por `AppDeps.agentRunner` (en pruebas, solo simulado), registra la ejecución en `agent_runs` y respeta presupuesto y parada de emergencia.
 - API: `/api/commercial/policy` (GET, PUT), `/api/commercial/purge`, `/api/opportunities/:id/messages`, `…/messages/inbound`, `…/messages/draft`, `…/messages/ai-draft`, `…/can-contact`, `/api/messages/:id` (PATCH, DELETE), `/api/messages/:id/sent`.
+
+## Reuniones y documentos (Fase 12)
+- `app/core/docs`: `zip.ts` (ZIP propio), `docx.ts`, `pptx.ts` (OOXML mínimo y editable), `edge.ts` (PDF con `--print-to-pdf` y capturas con `--screenshot`, solo URL locales).
+- `app/business/meetings.ts`: tabla `meetings` (migración 10) con preparación JSON de la IA (`prepareWithAi`), paquete de archivos (`buildPackage`) en `<demo>/reuniones/…` y ensayo (`rehearse`). API: `/api/meetings*`, `/api/inbox`.

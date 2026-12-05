@@ -191,14 +191,14 @@ test('el menú se contrae y lo recuerda', { skip }, async () => {
 
 test('navegación sin recargar y módulos pendientes identificados', { skip }, async () => {
   await page.eval('window.__sinRecarga = true');
-  await page.click('.nav-link', 'Mensajes');
-  await page.waitFor(`document.querySelector('h1')?.textContent === 'Mensajes'`);
+  await page.click('.nav-link', 'Finanzas');
+  await page.waitFor(`document.querySelector('h1')?.textContent === 'Finanzas'`);
   await page.waitFor(`document.activeElement.tagName === 'H1'`);
   assert.equal(await page.eval('window.__sinRecarga'), true);
-  assert.equal(await page.eval('location.pathname'), '/mensajes');
-  assert.equal(await page.eval('document.title'), 'SpookyWorkspace · Mensajes', 'el título empieza por el nombre de la app');
+  assert.equal(await page.eval('location.pathname'), '/finanzas');
+  assert.equal(await page.eval('document.title'), 'SpookyWorkspace · Finanzas', 'el título empieza por el nombre de la app');
   assert.equal(await page.eval(`document.activeElement.tagName`), 'H1', 'el foco va al encabezado');
-  assert.match(await page.eval<string>('document.querySelector("main").innerText'), /Fase 11/);
+  assert.match(await page.eval<string>('document.querySelector("main").innerText'), /Fase 13/);
   assert.equal(await page.eval(`document.querySelectorAll('main button').length`), 0, 'sin botones falsos');
   await page.eval('history.back()');
   await page.waitFor(`location.pathname === '/'`);
@@ -496,6 +496,28 @@ test('comunicación: política obligatoria, mensaje recibido, borrador y bloqueo
   await page.screenshot(path.join(SHOTS, '22-conversacion.png'));
   await page.click('dialog[open] .btn', 'Cerrar');
   await page.waitFor(`!document.querySelector('dialog[open]')`);
+});
+
+test('mensajes y reuniones: bandeja real y paquete de archivos (PPTX, DOCX, PDF) en la carpeta de la demo', { skip }, async () => {
+  await page.click('.nav-link', 'Mensajes');
+  await page.waitFor(bodyHas('Espera respuesta'));
+  await page.click('.nav-link', 'Reuniones');
+  await page.waitFor(bodyHas('Aún no hay reuniones'));
+  await page.waitFor(`[...document.querySelectorAll('.empty-actions .btn-primary')].some((b) => b.textContent.includes('Nueva reunión'))`);
+  await page.click('.empty-actions .btn-primary', 'Nueva reunión');
+  await page.waitFor(`document.querySelector('dialog[open] #mt-obj')`);
+  await page.type('#mt-obj', 'Presentar la demo');
+  await page.click('dialog[open] .btn-primary', 'Crear');
+  await page.waitFor(bodyHas('Generar archivos'));
+  await page.click('dialog[open] .btn-primary', 'Generar archivos');
+  await page.waitFor(bodyHas('presentacion.pptx'), 30000);
+  assert.ok(await page.eval<boolean>(`['guion.docx', 'preparacion-PRIVADA.docx', 'cotizacion-COT-', '.pdf'].every((t) => document.body.innerText.includes(t))`));
+  const dir = fs.readdirSync(path.join(projectsRoot), { recursive: true }).map(String).filter((f) => f.includes('reuniones'));
+  assert.ok(dir.some((f) => f.endsWith('presentacion.pptx')), 'el archivo existe de verdad en la carpeta de la demo');
+  await settle();
+  await page.screenshot(path.join(SHOTS, '23-reunion.png'));
+  await page.click('dialog[open] .btn', 'Cerrar');
+  await page.waitFor(bodyHas('1 archivos listos') + ' || ' + bodyHas('archivos listos'));
 });
 
 test('memoria: guardar un recuerdo validado y rechazar secretos', { skip }, async () => {

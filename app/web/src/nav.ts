@@ -52,14 +52,14 @@ export const NAV_MAIN: NavItem[] = [
     path: '/mensajes',
     label: 'Mensajes',
     icon: IconMail,
-    availableInPhase: 11,
+    availableInPhase: null,
     description: 'Conversaciones con clientes por canales oficiales y autorizados, con registro de acuerdos, objeciones y consentimiento.',
   },
   {
     path: '/reuniones',
     label: 'Reuniones',
     icon: IconCalendar,
-    availableInPhase: 12,
+    availableInPhase: null,
     description: 'Preparación de reuniones: presentación PPTX, guion DOCX, cotización PDF, preguntas difíciles y ensayo.',
   },
   {
