@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { PageHeader, SectionHeader } from '../components/ui';
-import { api, type BackupInfo, type Integrations, type Settings as SettingsData, type SystemStatus, type Theme } from '../lib/api';
+import { api, type ApiError, type BackupInfo, type Integrations, type Settings as SettingsData, type SystemStatus, type Theme } from '../lib/api';
 import { formatBytes, formatDateTime, formatDuration } from '../lib/format';
 import { THEME_OPTIONS } from '../lib/theme';
 
@@ -26,6 +26,7 @@ export default function Settings({ settings, onUpdate, onHomeChanged, onClosed }
   const [integrations, setIntegrations] = useState<Integrations | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
+  const [closeError, setCloseError] = useState<string | null>(null);
   const [root, setRoot] = useState('');
 
   const load = useCallback(async () => {
@@ -280,15 +281,24 @@ export default function Settings({ settings, onUpdate, onHomeChanged, onClosed }
               disabled={busy !== null}
               onClick={() => {
                 setBusy('shutdown');
-                api.shutdown().then(onClosed, (e: Error) => {
+                api.shutdown().then(onClosed, (e: ApiError) => {
                   setBusy(null);
-                  setMessage({ tone: 'danger', text: e.message });
+                  // El servidor ya se había apagado (p. ej. por inactividad): no hay nada que cerrar.
+                  if (e.status === 0) return onClosed();
+                  const text = e.status === 401 ? 'Esta ventana es de una sesión anterior: ciérrala y abre SpookyWorkspace desde su acceso directo.' : e.message;
+                  setMessage({ tone: 'danger', text });
+                  setCloseError(text);
                 });
               }}
             >
               Cerrar
             </button>
           </div>
+          {closeError && (
+            <div className="notice" data-tone="danger" role="alert" style={{ margin: 12 }}>
+              {closeError}
+            </div>
+          )}
         </div>
       </section>
     </>
