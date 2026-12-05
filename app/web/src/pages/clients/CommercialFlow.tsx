@@ -168,6 +168,11 @@ export function CommercialFlow({ opportunity, onChanged }: { opportunity: Opport
                   </button>
                 </>
               )}
+              {q.status === 'accepted' && (
+                <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void act(() => api.receivableFromQuote(q.id, null), 'Cobro pendiente registrado en Finanzas: pasará a ingreso cuando lo cobres.')}>
+                  Registrar cobro pendiente
+                </button>
+              )}
               <a className="btn btn-sm" href={`/api/quotes/${q.id}/proposal`} download>
                 Descargar propuesta
               </a>

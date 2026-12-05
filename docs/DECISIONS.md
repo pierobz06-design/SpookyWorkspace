@@ -66,3 +66,6 @@ Solo las **aprobadas** por el usuario son vinculantes.
 | D-059 | 2026-12-05 | PPTX/DOCX con generador propio (ZIP + OOXML) y PDF/capturas con Edge instalado: sin dependencias nuevas | §48, §54 | Aplicada |
 | D-060 | 2026-12-05 | El paquete de reunión se guarda en la carpeta de la demo; la preparación privada (mínimo, estrategia) va en un archivo aparte marcado «NO COMPARTIR» y nunca en la presentación | §47, §48 | Aplicada |
 | D-061 | 2026-12-05 | Lo que no está en el README de la demo se presenta como «propuesta futura» | §48 (no inventar ventajas) | Aplicada |
+| D-062 | 2026-12-05 | Cotización aceptada → cobro pendiente; solo es ingreso al marcarlo cobrado | §49 | Aplicada |
+| D-063 | 2026-12-05 | Totales separados por moneda, sin conversión automática | §49 (no inventar datos) | Aplicada |
+| D-064 | 2026-12-05 | Costo de IA: se muestra el uso y el equivalente de API como estimación; el gasto real son las suscripciones, registradas como recurrentes | §49, §52 | Aplicada |

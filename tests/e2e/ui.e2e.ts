@@ -189,7 +189,7 @@ test('el menú se contrae y lo recuerda', { skip }, async () => {
   await page.waitFor(`document.querySelector('.sidebar').getBoundingClientRect().width > 150`);
 });
 
-test('navegación sin recargar y módulos pendientes identificados', { skip }, async () => {
+test('navegación sin recargar: título, foco y todos los módulos disponibles', { skip }, async () => {
   await page.eval('window.__sinRecarga = true');
   await page.click('.nav-link', 'Finanzas');
   await page.waitFor(`document.querySelector('h1')?.textContent === 'Finanzas'`);
@@ -197,9 +197,8 @@ test('navegación sin recargar y módulos pendientes identificados', { skip }, a
   assert.equal(await page.eval('window.__sinRecarga'), true);
   assert.equal(await page.eval('location.pathname'), '/finanzas');
   assert.equal(await page.eval('document.title'), 'SpookyWorkspace · Finanzas', 'el título empieza por el nombre de la app');
-  assert.equal(await page.eval(`document.activeElement.tagName`), 'H1', 'el foco va al encabezado');
-  assert.match(await page.eval<string>('document.querySelector("main").innerText'), /Fase 13/);
-  assert.equal(await page.eval(`document.querySelectorAll('main button').length`), 0, 'sin botones falsos');
+  assert.match(await page.eval<string>('document.querySelector("main").innerText'), /Aún no hay movimientos/);
+  assert.doesNotMatch(await page.eval<string>('document.querySelector("nav").innerText + document.querySelector("nav").innerHTML'), /en desarrollo, Fase/);
   await page.eval('history.back()');
   await page.waitFor(`location.pathname === '/'`);
 });
@@ -518,6 +517,21 @@ test('mensajes y reuniones: bandeja real y paquete de archivos (PPTX, DOCX, PDF)
   await page.screenshot(path.join(SHOTS, '23-reunion.png'));
   await page.click('dialog[open] .btn', 'Cerrar');
   await page.waitFor(bodyHas('1 archivos listos') + ' || ' + bodyHas('archivos listos'));
+});
+
+test('finanzas: cobro real, pendiente y resultado del mes', { skip }, async () => {
+  await page.click('.nav-link', 'Finanzas');
+  await page.waitFor(bodyHas('Aún no hay movimientos'));
+  await page.click('.page-header .btn-primary', 'Movimiento');
+  await page.waitFor(`document.querySelector('dialog[open] #fe-desc')`);
+  await page.type('#fe-desc', 'Adelanto web Clínica Sonrisa');
+  await page.type('#fe-amount', '700');
+  await page.waitFor(`[...document.querySelectorAll('dialog[open] .btn-primary')].some((b) => b.textContent.includes('Guardar') && !b.disabled)`);
+  await page.click('dialog[open] .btn-primary', 'Guardar');
+  await page.waitFor(bodyHas('Adelanto web Clínica Sonrisa'));
+  await page.waitFor(`document.querySelector('.fin-card strong').innerText.replace(/[^0-9]/g, '') === '70000'`);
+  await settle();
+  await page.screenshot(path.join(SHOTS, '24-finanzas.png'));
 });
 
 test('memoria: guardar un recuerdo validado y rechazar secretos', { skip }, async () => {

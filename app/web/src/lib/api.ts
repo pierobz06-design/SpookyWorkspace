@@ -421,6 +421,53 @@ export interface Meeting {
   warnings?: string[];
 }
 
+export interface FinEntry {
+  id: string;
+  kind: 'income' | 'expense';
+  status: 'pending' | 'paid';
+  amountCents: number;
+  currency: string;
+  description: string;
+  category: string;
+  businessId: string | null;
+  businessName: string | null;
+  projectId: string | null;
+  projectName: string | null;
+  opportunityId: string | null;
+  dueDate: string | null;
+  paidAt: string | null;
+  recurringId: string | null;
+}
+
+export interface FinRecurring {
+  id: string;
+  kind: 'income' | 'expense';
+  amountCents: number;
+  currency: string;
+  description: string;
+  category: string;
+  businessId: string | null;
+  every: 'monthly' | 'yearly';
+  nextDate: string;
+  active: boolean;
+}
+
+export type MoneyByCurrency = Record<string, number>;
+
+export interface FinanceSummary {
+  month: string;
+  income: MoneyByCurrency;
+  expense: MoneyByCurrency;
+  net: MoneyByCurrency;
+  receivable: MoneyByCurrency;
+  payable: MoneyByCurrency;
+  overdue: FinEntry[];
+  upcoming: FinEntry[];
+  projects: { projectId: string; name: string; income: number; expense: number; profit: number; currency: string }[];
+  budgets: { businessId: string; name: string; budgetCents: number; spentCents: number }[];
+  ai: { runs: number; estimatedUsd: number };
+}
+
 export interface Activity {
   id: number;
   type: string;
@@ -605,6 +652,15 @@ export const api = {
   meetingPackage: (id: string) => request<Meeting>('POST', `/api/meetings/${id}/package`, {}),
   openMeeting: (id: string) => request<{ opened: boolean }>('POST', `/api/meetings/${id}/open`, {}),
   rehearse: (id: string, history: { role: 'client' | 'me'; text: string }[]) => request<{ reply: string; feedback: string; agent: string }>('POST', `/api/meetings/${id}/rehearse`, { history }),
+  financeSummary: (month: string) => request<FinanceSummary>('GET', `/api/finances/summary?month=${month}`),
+  finEntries: (month: string) => request<{ entries: FinEntry[] }>('GET', `/api/finances/entries?month=${month}`),
+  saveFinEntry: (e: Partial<FinEntry>, id?: string) => request<FinEntry>(id ? 'PATCH' : 'POST', id ? `/api/finances/entries/${id}` : '/api/finances/entries', e),
+  markFinPaid: (id: string, paidAt?: string) => request<FinEntry>('POST', `/api/finances/entries/${id}/paid`, paidAt ? { paidAt } : {}),
+  deleteFinEntry: (id: string) => request<{ removed: boolean }>('DELETE', `/api/finances/entries/${id}`),
+  finRecurring: () => request<{ recurring: FinRecurring[] }>('GET', '/api/finances/recurring'),
+  saveFinRecurring: (r: Omit<FinRecurring, 'id' | 'active'>) => request<FinRecurring>('POST', '/api/finances/recurring', r),
+  deleteFinRecurring: (id: string) => request<{ removed: boolean }>('DELETE', `/api/finances/recurring/${id}`),
+  receivableFromQuote: (quoteId: string, dueDate: string | null) => request<FinEntry>('POST', `/api/quotes/${quoteId}/receivable`, { dueDate }),
   completeActivity: (id: number) => request<{ done: boolean }>('POST', `/api/activities/${id}/done`, {}),
   resumeAgent: (id: AgentId) => request<{ resumed: boolean }>('POST', `/api/agents/${id}/resume`, {}),
   extendBudget: (runs: number) => request<BudgetState>('POST', '/api/budget/extend', { runs }),

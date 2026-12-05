@@ -12,7 +12,7 @@ import { isEmergencyStopped } from './system.ts';
 
 export interface AttentionItem {
   id: string;
-  type: 'emergency_stop' | 'task_review' | 'task_failed' | 'budget_exceeded' | 'follow_up';
+  type: 'emergency_stop' | 'task_review' | 'task_failed' | 'budget_exceeded' | 'follow_up' | 'finance_overdue';
   /** Para seguimientos del CRM: actividad y oportunidad. */
   activityId?: number;
   opportunityId?: string | null;
@@ -91,6 +91,21 @@ export function homeSummary(db: Db, now = new Date()): HomeSummary {
       opportunityId: f.opportunityId,
       companyId: f.companyId,
       at: f.dueAt,
+    });
+  }
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  for (const e of getRows<{ id: string; kind: string; amount_cents: number; currency: string; description: string; due_date: string }>(
+    db,
+    "SELECT id, kind, amount_cents, currency, description, due_date FROM fin_entries WHERE status = 'pending' AND due_date <= ? ORDER BY due_date LIMIT 10",
+    today,
+  )) {
+    const amount = new Intl.NumberFormat('es-PE', { style: 'currency', currency: e.currency }).format(e.amount_cents / 100);
+    attention.push({
+      id: `fin-${e.id}`,
+      type: 'finance_overdue',
+      title: `${e.kind === 'income' ? 'Cobro' : 'Pago'} ${e.due_date < today ? 'vencido' : 'para hoy'}: ${e.description}`,
+      detail: `${amount} · vence el ${e.due_date}`,
+      at: `${e.due_date}T00:00:00.000Z`,
     });
   }
   for (const t of queue.list({ status: 'needs_review', limit: 20 })) {

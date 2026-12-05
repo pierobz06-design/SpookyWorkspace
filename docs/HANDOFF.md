@@ -1,9 +1,12 @@
 # HANDOFF — estado actual (se reemplaza en cada sesión, no se acumula)
 
 **Actualizado:** 2026-12-04 · **Agente:** Claude Code (Opus 5.5)
-**Fase actual:** 12 — Reuniones · **Estado:** completada (2026-12-05), pendiente de aprobación. Las Fases 5 a 12 se hicieron seguidas por pedido del usuario. Siguiente: Fase 13 — Finanzas (§49).
+**Fase actual:** 13 — Finanzas · **Estado:** completada (2026-12-05), pendiente de aprobación. Las Fases 5 a 13 se hicieron seguidas por pedido del usuario. Siguiente: Fase 14 — Autonomía (§50, §52): trabajo nocturno con objetivos, presupuestos y límites.
 **Medidor de límite:** `node tools/claude-usage.ts` (consulta mínima con haiku). Pausar cerca del 98 % de la ventana de 5 h y dejar este archivo al día.
 **Repositorio:** https://github.com/pierobz06-design/SpookyWorkspace (público, `main`). Identidad de commits solo de este repositorio: `pierobz06-design <249880928+pierobz06-design@users.noreply.github.com>`.
+
+## Fase 13 (2026-12-05)
+- `app/business/finances.ts`, migración 11 (`fin_entries`, `fin_recurring`), rutas `/api/finances*` y `/api/quotes/:id/receivable`, página **Finanzas**, vencidos en Inicio, botón «Registrar cobro pendiente» en cotizaciones aceptadas. Plan: `docs/fase-13/PLAN.md`. Pruebas: 147/147 y 26/26 E2E. Ya no queda ningún módulo «pendiente» en el menú.
 
 ## Fase 12 (2026-12-05)
 - `app/core/docs/{zip,docx,pptx,edge}.ts` (sin dependencias), `app/business/meetings.ts`, migración 10 (`meetings`), bandeja `inbox()` en `comms.ts`, rutas `/api/meetings*` y `/api/inbox`, páginas **Reuniones** y **Mensajes** (ya no pendientes). Plan: `docs/fase-12/PLAN.md`. Pruebas: 141/141, 25/25 E2E, Office real y Gemini real.

@@ -174,3 +174,7 @@ Instancia única → base y migraciones → recuperación de tareas → servidor
 ## Reuniones y documentos (Fase 12)
 - `app/core/docs`: `zip.ts` (ZIP propio), `docx.ts`, `pptx.ts` (OOXML mínimo y editable), `edge.ts` (PDF con `--print-to-pdf` y capturas con `--screenshot`, solo URL locales).
 - `app/business/meetings.ts`: tabla `meetings` (migración 10) con preparación JSON de la IA (`prepareWithAi`), paquete de archivos (`buildPackage`) en `<demo>/reuniones/…` y ensayo (`rehearse`). API: `/api/meetings*`, `/api/inbox`.
+
+## Finanzas (Fase 13, `app/business/finances.ts`)
+- Tablas `fin_entries` (ingreso/gasto, pendiente/pagado con fecha obligatoria si está pagado, vínculos a negocio, proyecto y oportunidad) y `fin_recurring` (mensual/anual con día original). `financeSummary` materializa recurrentes vencidos y agrega por moneda.
+- API: `/api/finances/summary|entries|recurring|export`, `/api/quotes/:id/receivable`. Inicio muestra vencidos (`finance_overdue`).

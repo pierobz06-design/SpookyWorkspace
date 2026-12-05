@@ -472,6 +472,50 @@ CREATE INDEX idx_meetings_opp ON meetings(opportunity_id, scheduled_at);
 CREATE INDEX idx_meetings_when ON meetings(status, scheduled_at);
 `,
   },
+  {
+    version: 11,
+    name: 'finanzas',
+    sql: `
+CREATE TABLE fin_recurring (
+  id           TEXT PRIMARY KEY,
+  kind         TEXT NOT NULL CHECK (kind IN ('income', 'expense')),
+  amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+  currency     TEXT NOT NULL DEFAULT 'PEN',
+  description  TEXT NOT NULL,
+  category     TEXT NOT NULL DEFAULT '',
+  business_id  TEXT REFERENCES businesses(id) ON DELETE SET NULL,
+  every        TEXT NOT NULL CHECK (every IN ('monthly', 'yearly')),
+  next_date    TEXT NOT NULL,
+  day          INTEGER NOT NULL CHECK (day BETWEEN 1 AND 31),
+  active       INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE fin_entries (
+  id             TEXT PRIMARY KEY,
+  kind           TEXT NOT NULL CHECK (kind IN ('income', 'expense')),
+  status         TEXT NOT NULL CHECK (status IN ('pending', 'paid')),
+  amount_cents   INTEGER NOT NULL CHECK (amount_cents > 0),
+  currency       TEXT NOT NULL DEFAULT 'PEN',
+  description    TEXT NOT NULL,
+  category       TEXT NOT NULL DEFAULT '',
+  business_id    TEXT REFERENCES businesses(id) ON DELETE SET NULL,
+  project_id     TEXT REFERENCES projects(id) ON DELETE SET NULL,
+  opportunity_id TEXT REFERENCES opportunities(id) ON DELETE SET NULL,
+  due_date       TEXT,
+  paid_at        TEXT,
+  recurring_id   TEXT REFERENCES fin_recurring(id) ON DELETE SET NULL,
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL,
+  CHECK ((status = 'paid') = (paid_at IS NOT NULL))
+) STRICT;
+CREATE INDEX idx_fin_paid ON fin_entries(status, paid_at);
+CREATE INDEX idx_fin_due ON fin_entries(status, due_date);
+CREATE INDEX idx_fin_project ON fin_entries(project_id);
+CREATE UNIQUE INDEX idx_fin_recurring_due ON fin_entries(recurring_id, due_date) WHERE recurring_id IS NOT NULL;
+`,
+  },
 ];
 
 export class MigrationError extends Error {

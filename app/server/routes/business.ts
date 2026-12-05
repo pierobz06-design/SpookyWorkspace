@@ -24,6 +24,7 @@ import { defaultQuoteInput, deleteQuote, getQuote, listQuotes, saveQuote, setQuo
 import fs from 'node:fs';
 import { buildPackage, deleteMeeting, getMeeting, listMeetings, prepareWithAi, rehearse, saveMeeting } from '../../business/meetings.ts';
 import { openInExplorer } from '../../workspace/desktop.ts';
+import { deleteEntry, deleteRecurring, exportEntriesCsv, financeSummary, listEntries, listRecurring, markPaid, receivableFromQuote, saveEntry, saveRecurring } from '../../business/finances.ts';
 import { CHANNELS, inbox, canContact, discardMessage, draftWithAi, getPolicy, listMessages, markSent, purgeExpired, recordInbound, saveDraft, savePolicy } from '../../business/comms.ts';
 import type { AgentRunner } from '../../core/ai/adapters.ts';
 import { AGENT_IDS } from '../../core/ai/agents.ts';
@@ -264,6 +265,70 @@ export function registerBusinessRoutes(app: FastifyInstance, db: Db, options: { 
   app.post('/api/meetings/:id/rehearse', async (req) => {
     const body = z.object({ history: z.array(z.object({ role: z.enum(['client', 'me']), text: z.string().min(1).max(4000) }).strict()).max(40) }).strict().parse(req.body ?? {});
     return rehearse(db, needRunner(), id.parse(req.params).id, body.history, workDir());
+  });
+
+  // ---------- Finanzas (Fase 13) ----------
+  const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+  const entryBody = z
+    .object({
+      kind: z.enum(['income', 'expense']),
+      status: z.enum(['pending', 'paid']),
+      amountCents: z.number().int().min(1).max(100_000_000_00),
+      currency: z.string().regex(/^[A-Za-z]{3}$/),
+      description: z.string().min(1).max(300),
+      category: z.string().max(80),
+      businessId: z.uuid().nullable(),
+      projectId: z.uuid().nullable(),
+      opportunityId: z.uuid().nullable(),
+      dueDate: ymd.nullable(),
+      paidAt: ymd.nullable(),
+    })
+    .partial()
+    .strict();
+  app.get('/api/finances/summary', async (req) => {
+    const q = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional() }).parse(req.query ?? {});
+    return financeSummary(db, q.month);
+  });
+  app.get('/api/finances/entries', async (req) => {
+    const q = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional(), businessId: z.uuid().optional(), status: z.enum(['pending', 'paid']).optional(), kind: z.enum(['income', 'expense']).optional() }).parse(req.query ?? {});
+    return { entries: listEntries(db, strip(q)) };
+  });
+  app.post('/api/finances/entries', async (req, reply) => reply.code(201).send(saveEntry(db, strip(entryBody.parse(req.body ?? {})))));
+  app.patch('/api/finances/entries/:id', async (req) => saveEntry(db, { ...strip(entryBody.parse(req.body ?? {})), id: id.parse(req.params).id }));
+  app.post('/api/finances/entries/:id/paid', async (req) => {
+    const b = z.object({ paidAt: ymd.optional() }).strict().parse(req.body ?? {});
+    return markPaid(db, id.parse(req.params).id, b.paidAt);
+  });
+  app.delete('/api/finances/entries/:id', async (req) => {
+    deleteEntry(db, id.parse(req.params).id);
+    return { removed: true };
+  });
+  app.get('/api/finances/recurring', async () => ({ recurring: listRecurring(db) }));
+  const recurringBody = z
+    .object({
+      kind: z.enum(['income', 'expense']),
+      amountCents: z.number().int().min(1).max(100_000_000_00),
+      currency: z.string().regex(/^[A-Za-z]{3}$/),
+      description: z.string().min(1).max(300),
+      category: z.string().max(80),
+      businessId: z.uuid().nullable(),
+      every: z.enum(['monthly', 'yearly']),
+      nextDate: ymd,
+      active: z.boolean().optional(),
+    })
+    .strict();
+  app.post('/api/finances/recurring', async (req, reply) => reply.code(201).send(saveRecurring(db, strip(recurringBody.parse(req.body ?? {})))));
+  app.delete('/api/finances/recurring/:id', async (req) => {
+    deleteRecurring(db, id.parse(req.params).id);
+    return { removed: true };
+  });
+  app.post('/api/quotes/:id/receivable', async (req, reply) => {
+    const b = z.object({ dueDate: ymd.nullable().optional() }).strict().parse(req.body ?? {});
+    return reply.code(201).send(receivableFromQuote(db, id.parse(req.params).id, b.dueDate ?? null));
+  });
+  app.get('/api/finances/export', async (_req, reply) => {
+    reply.header('content-disposition', 'attachment; filename="finanzas-spookyworkspace.csv"');
+    return reply.type('text/csv; charset=utf-8').send(exportEntriesCsv(db));
   });
 
   app.post('/api/activities', async (req, reply) => {

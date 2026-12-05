@@ -73,7 +73,7 @@ export const NAV_MAIN: NavItem[] = [
     path: '/finanzas',
     label: 'Finanzas',
     icon: IconWallet,
-    availableInPhase: 13,
+    availableInPhase: null,
     description: 'Ingresos y gastos reales, pagos pendientes, rentabilidad por proyecto, presupuestos y costo de IA, en soles por defecto.',
   },
   {

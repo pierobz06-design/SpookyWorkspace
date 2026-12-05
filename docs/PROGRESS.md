@@ -15,7 +15,7 @@
 | 10 | Primer flujo comercial | Completada, pendiente de aprobación | 2026-12-05 | Demo privada desde la oportunidad, motor de precios en céntimos con mínimo y aprobación, propuesta sin costos internos; 126 + 23 E2E |
 | 11 | Comunicación | Completada, pendiente de aprobación | 2026-12-05 | Política comercial obligatoria, conversación por oportunidad, envío solo por canales oficiales del usuario con bloqueos de consentimiento, frecuencia y horario, borradores con IA con límites; 134 + 24 E2E |
 | 12 | Reuniones | Completada, pendiente de aprobación | 2026-12-05 | PPTX, DOCX y PDF reales sin dependencias (validados con Office), preparación con IA, ensayo con IA como cliente, bandeja de Mensajes; 141 + 25 E2E |
-| 13 | Finanzas y clientes | No iniciada | — | |
+| 13 | Finanzas | Completada, pendiente de aprobación | 2026-12-05 | Movimientos reales, por cobrar/pagar, recurrentes, rentabilidad por proyecto, presupuesto por negocio, vencidos en Inicio, CSV; 147 + 26 E2E |
 | 14 | Autonomía | No iniciada | — | |
 | 15 | Remoto | No iniciada | — | |
 | 16 | Auditoría final | No iniciada | — | |
