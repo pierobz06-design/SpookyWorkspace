@@ -52,6 +52,10 @@ export interface PromptInput {
   takeoverFrom?: string | null;
   /** Mapa compacto del proyecto (índice local). Solo al empezar una sesión nueva. */
   repoMap?: string | null;
+  /** Recuerdos validados relevantes (memoria compartida, §20). */
+  memories?: string | null;
+  /** Habilidades activas que coinciden con la petición (§22). */
+  skills?: string | null;
 }
 
 const MODE_LABEL: Record<SupervisionMode, string> = {
@@ -79,6 +83,9 @@ export function buildPrompt(p: PromptInput): string {
       'Puedes inspeccionar el proyecto: listar carpetas, buscar y leer archivos, y usar comandos de solo lectura. En esta etapa no crees, modifiques ni borres nada.',
       'Para inspeccionar usa comandos simples (por ejemplo Get-ChildItem, Get-Content o git status), sin redirecciones ni bloques de código.',
     );
+  }
+  if (p.phase === 'answer') {
+    rules.push('Si descubres una preferencia del usuario o un dato duradero del proyecto que convenga recordar (nunca secretos), añade al final una línea [[RECUERDO: texto breve]]. Solo se guardará si el usuario lo valida.');
   }
   if (p.takeoverFrom) rules.push(`Continúas una tarea que ${p.takeoverFrom} no pudo terminar. Revisa el estado real de los archivos antes de actuar para no repetir trabajo.`);
   if (p.phase === 'review') {
@@ -112,6 +119,10 @@ export function buildPrompt(p: PromptInput): string {
     `Reglas:\n${rules.map((r) => `- ${r}`).join('\n')}`,
   ];
   if (p.project.instructions.trim()) parts.push(`Instrucciones del proyecto:\n${p.project.instructions.trim()}`);
+  if (p.memories) parts.push(`Lo que ya sabes de este usuario y proyecto (memoria validada por el usuario):
+${p.memories}`);
+  if (p.skills) parts.push(`Habilidades validadas que aplican a esta petición (síguelas):
+${p.skills}`);
   if (p.repoMap) parts.push(`Mapa del proyecto (índice local de SpookyWorkspace; úsalo para orientarte y abre solo los archivos necesarios):
 ${p.repoMap}`);
   if (p.attachments.length) parts.push(`Archivos adjuntos a este mensaje (léelos si hacen falta):\n${p.attachments.map((a) => `- ${a.name}: ${a.path}`).join('\n')}`);

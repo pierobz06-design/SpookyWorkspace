@@ -14,6 +14,7 @@ import { messageAttachmentFiles } from './conversations.ts';
 import { addEvent } from './events.ts';
 import { getProject, type Project } from './projects.ts';
 import { indexProject, repoMap } from './repoIndex.ts';
+import { createMemory, extractMemoryProposals, memoriesForPrompt, skillsForPrompt } from './memory.ts';
 
 /**
  * Trabajador de respuestas del chat (Fases 4 y 5).
@@ -200,6 +201,8 @@ export class ReplyWorker {
         economy: project.options.economy,
         takeoverFrom: payload.failoverFrom?.length ? payload.failoverFrom.map((a) => AGENT_INFO[a].name).join(' y ') : null,
         repoMap: map,
+        memories: session ? null : memoriesForPrompt(this.#db, project.id, message.content, project.options.economy ? 1000 : 2000),
+        skills: skillsForPrompt(this.#db, message.content),
       });
 
       // Mensaje del asistente que se va llenando en vivo.
@@ -246,7 +249,7 @@ export class ReplyWorker {
           economy: project.options.economy,
         },
         {
-          onText: (text) => (pending = extractProposal(text).text),
+          onText: (text) => (pending = extractMemoryProposals(extractProposal(text).text).text),
           onSession: (id) => this.#saveSession(payload.conversationId, currentAgent, id),
           onQuota: (windows) => saveQuota(this.#db, currentAgent, windows, 'última respuesta'),
         },
@@ -289,7 +292,21 @@ export class ReplyWorker {
       }
 
       recordSuccess(this.#db, agent);
-      const { text, proposal } = extractProposal(result.text);
+      const proposalParts = extractProposal(result.text);
+      const proposal = proposalParts.proposal;
+      const memoryParts = extractMemoryProposals(proposalParts.text);
+      const text = memoryParts.text;
+      // Aprendizaje supervisado (§21): lo que la IA propone recordar queda pendiente de validación.
+      let learned = 0;
+      for (const content of memoryParts.proposals) {
+        try {
+          createMemory(this.#db, { scope: 'project', projectId: project.id, kind: 'project', content, source: 'agent', sourceAgent: AGENT_INFO[agent].name, sourceMessageId: replyId, evidence: `Propuesto por ${AGENT_INFO[agent].name} en el chat del proyecto` }, AGENT_INFO[agent].name);
+          learned++;
+        } catch {
+          /* p. ej. parecía un secreto: se descarta */
+        }
+      }
+      if (learned) run(this.#db, "UPDATE messages SET meta = json_set(meta, '$.memoryProposals', ?) WHERE id = ?", learned, replyId);
       const status = proposal && needsApproval(project.supervisionMode) && phase === 'answer' && hasFolder ? 'proposal' : 'complete';
       run(this.#db, 'UPDATE messages SET content = ?, status = ? WHERE id = ?', text, status, replyId);
       run(

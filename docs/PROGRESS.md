@@ -9,7 +9,7 @@
 | 4 | IA inicial | Aprobada | 2026-12-05 | |
 | 5 | Orquestación | Completada, pendiente de aprobación | 2026-12-05 | 96 + 20 E2E; relevo y revisión independiente probados con IA reales |
 | 6 | Repositorios y contexto | Completada, pendiente de aprobación | 2026-12-05 | Índice incremental, búsqueda en el código, mapa para la IA, actualización con VS Code; 102 + 20 E2E |
-| 7 | Memoria y aprendizaje | No iniciada | — | |
+| 7 | Memoria y aprendizaje | Completada, pendiente de aprobación | 2026-12-05 | Memoria validada y aislada, propuestas de las IA, habilidades, evaluación; 109 + 21 E2E |
 | 8 | Validación Workspace | No iniciada | — | |
 | 9 | Negocios y CRM mínimo | No iniciada | — | |
 | 10 | Primer flujo comercial | No iniciada | — | |

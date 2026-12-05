@@ -261,6 +261,59 @@ CREATE VIRTUAL TABLE repo_fts USING fts5(
 );
 `,
   },
+  {
+    version: 6,
+    name: 'memoria_y_aprendizaje',
+    sql: `
+CREATE TABLE memories (
+  id                TEXT PRIMARY KEY,
+  scope             TEXT NOT NULL CHECK (scope IN ('global', 'project')),
+  project_id        TEXT REFERENCES projects(id) ON DELETE CASCADE,
+  kind              TEXT NOT NULL CHECK (kind IN ('preference', 'technical', 'project', 'business', 'skill_note')),
+  content           TEXT NOT NULL CHECK (length(content) BETWEEN 3 AND 2000),
+  status            TEXT NOT NULL CHECK (status IN ('observation', 'hypothesis', 'proposal', 'validated', 'obsolete', 'rejected')),
+  source            TEXT NOT NULL CHECK (source IN ('user', 'agent', 'system')),
+  source_agent      TEXT,
+  source_message_id TEXT,
+  evidence          TEXT NOT NULL DEFAULT '' CHECK (length(evidence) <= 2000),
+  confidence        TEXT NOT NULL DEFAULT 'media' CHECK (confidence IN ('baja', 'media', 'alta')),
+  valid_until       TEXT,
+  version           INTEGER NOT NULL DEFAULT 1,
+  created_at        TEXT NOT NULL,
+  updated_at        TEXT NOT NULL,
+  last_used_at      TEXT,
+  CHECK ((scope = 'project') = (project_id IS NOT NULL))
+) STRICT;
+CREATE INDEX idx_memories_status ON memories(status, scope, project_id);
+
+CREATE VIRTUAL TABLE memory_fts USING fts5(
+  memory_id UNINDEXED,
+  content,
+  tokenize = 'unicode61 remove_diacritics 2'
+);
+
+CREATE TABLE skills (
+  id            TEXT PRIMARY KEY,
+  name          TEXT NOT NULL UNIQUE CHECK (length(name) BETWEEN 3 AND 80),
+  goal          TEXT NOT NULL CHECK (length(goal) BETWEEN 3 AND 500),
+  trigger_words TEXT NOT NULL CHECK (length(trigger_words) BETWEEN 2 AND 300),
+  procedure     TEXT NOT NULL CHECK (length(procedure) BETWEEN 10 AND 4000),
+  constraints   TEXT NOT NULL DEFAULT '' CHECK (length(constraints) <= 1000),
+  evidence      TEXT NOT NULL DEFAULT '' CHECK (length(evidence) <= 2000),
+  status        TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'active', 'retired')),
+  version       INTEGER NOT NULL DEFAULT 1,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE message_feedback (
+  message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+  rating     INTEGER NOT NULL CHECK (rating IN (-1, 1)),
+  note       TEXT CHECK (note IS NULL OR length(note) <= 500),
+  created_at TEXT NOT NULL
+) STRICT;
+`,
+  },
 ];
 
 export class MigrationError extends Error {

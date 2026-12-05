@@ -80,7 +80,7 @@ export const NAV_MAIN: NavItem[] = [
     path: '/memoria',
     label: 'Memoria',
     icon: IconDatabase,
-    availableInPhase: 7,
+    availableInPhase: null,
     description: 'Conocimiento validado de proyectos, técnicas y preferencias, con origen, vigencia y opción de editar, exportar o eliminar.',
   },
 ];

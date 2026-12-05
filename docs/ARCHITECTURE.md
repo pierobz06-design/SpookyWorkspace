@@ -53,6 +53,12 @@ app/server/routes/agents.ts  API de agentes y aprobación de propuestas
 ```
 Módulo futuro: `app/business` (Fase 9+).
 
+## Memoria y aprendizaje (Fase 7, `app/workspace/memory.ts`)
+- `memories` + `memory_fts`: global o por proyecto; solo `validated` y vigente llega a las instrucciones (≤ 2000 caracteres, por relevancia con el mensaje y preferencias), y solo al iniciar sesión.
+- Las IA proponen con `[[RECUERDO: …]]` → recuerdo `proposal` (confianza baja) que el usuario valida o rechaza en **Memoria**; al validar se avisa de posibles duplicados o contradicciones.
+- `skills`: procedimientos activables por palabras clave, solo con evidencia. `message_feedback`: "Útil" / "No útil" en cada respuesta; `agentStats()` en Agentes IA.
+- API: `/api/memories*`, `/api/memories-export`, `/api/messages/:id/remember`, `/api/messages/:id/feedback`, `/api/skills*`.
+
 ## Repositorios y contexto (Fase 6, `app/workspace/repoIndex.ts`)
 - `repo_files` (ruta, tamaño, fecha, SHA-1, lenguaje, líneas, símbolos, importaciones) + `repo_fts` (búsqueda de texto completo del código).
 - Indexación completa en segundo plano al crear o importar y al arrancar si falta; luego incremental: el vigilante reindexa solo los archivos cambiados.

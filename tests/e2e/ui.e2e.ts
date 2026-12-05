@@ -388,12 +388,28 @@ test('pantalla estrecha: menú deslizable y contenido legible', { skip }, async 
   await page.screenshot(path.join(SHOTS, '08-movil-menu.png'));
   await page.click('.nav-link', 'Memoria');
   await page.waitFor(`getComputedStyle(document.querySelector('.sidebar')).visibility === 'hidden'`);
-  assert.equal(await page.eval(`document.querySelector('h1').textContent`), 'Memoria');
+  await page.waitFor(`document.querySelector('h1')?.textContent === 'Memoria'`);
   await page.viewport(1280, 800);
 });
 
+test('memoria: guardar un recuerdo validado y rechazar secretos', { skip }, async () => {
+  await page.click('.nav-link', 'Memoria');
+  await page.waitFor(`document.querySelector('h1')?.textContent === 'Memoria'`);
+  await page.type('textarea[aria-label="Recuerdo"]', 'contraseña: gatito1234');
+  await page.click('button.btn-primary', 'Guardar recuerdo');
+  await page.waitFor(bodyHas('nunca guarda secretos'));
+  await page.eval(`(() => { const t = document.querySelector('textarea[aria-label="Recuerdo"]'); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(t, ''); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await page.type('textarea[aria-label="Recuerdo"]', 'Prefiero explicaciones paso a paso con ejemplos en soles');
+  await page.click('button.btn-primary', 'Guardar recuerdo');
+  await page.waitFor(bodyHas('Prefiero explicaciones paso a paso'));
+  assert.match(await page.eval<string>('document.querySelector("main").innerText'), /Validado/);
+  await settle();
+  await page.screenshot(path.join(SHOTS, '18-memoria.png'));
+});
+
 test('sin errores de consola ni violaciones de seguridad (CSP)', { skip }, () => {
-  const relevant = page.errors.filter((e) => !e.includes('401') && !e.includes('Unauthorized'));
+  // Esperados: 401 (prueba sin sesión) y 400 (secreto rechazado a propósito en la prueba de memoria).
+  const relevant = page.errors.filter((e) => !/status of 40[01]|Unauthorized|Bad Request/.test(e));
   assert.deepEqual(relevant, []);
 });
 

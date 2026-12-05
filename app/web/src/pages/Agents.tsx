@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { IconAgent } from '../components/icons';
 import { EmptyState, PageHeader, SectionHeader, StatusDot } from '../components/ui';
-import { api, type AgentId, type AgentRun, type AgentStatus, type BudgetState, type Settings } from '../lib/api';
+import { api, type AgentId, type AgentRun, type AgentStats, type AgentStatus, type BudgetState, type Settings } from '../lib/api';
 import { formatDateTime, timeAgo } from '../lib/format';
 import { onLinkClick } from '../lib/router';
 
@@ -36,6 +36,7 @@ export default function Agents({ settings, onUpdate }: { settings: Settings | nu
   const [agents, setAgents] = useState<AgentStatus[] | null>(null);
   const [runs, setRuns] = useState<AgentRun[]>([]);
   const [budget, setBudget] = useState<BudgetState | null>(null);
+  const [stats, setStats] = useState<AgentStats[]>([]);
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -46,6 +47,7 @@ export default function Agents({ settings, onUpdate }: { settings: Settings | nu
       setAgents(r.agents);
       setRuns(r.runs);
       setBudget(r.budget);
+      setStats(r.stats);
     } catch (e) {
       setMessage((e as Error).message);
     } finally {
@@ -204,6 +206,24 @@ export default function Agents({ settings, onUpdate }: { settings: Settings | nu
               </button>
             </div>
           )}
+        </div>
+      </section>
+
+      <section className="section" aria-labelledby="ag-eval">
+        <SectionHeader title="Evaluación" id="ag-eval" note="Datos reales; con pocas respuestas, las conclusiones son poco fiables" />
+        <div className="group">
+          {stats.map((s) => (
+            <div key={s.agent} className="row">
+              <div className="row-main">
+                <div className="row-title">{NAMES[s.agent]}</div>
+                <div className="row-subtitle">
+                  {s.runs === 0
+                    ? 'Sin respuestas todavía.'
+                    : `${s.runs} respuestas · ${s.succeeded} correctas · ${s.failed} con error · ${s.writes} con cambios${s.medianSeconds !== null ? ` · mediana ${s.medianSeconds} s` : ''} · valoradas: ${s.useful} útiles, ${s.notUseful} no útiles`}
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
       </section>
 

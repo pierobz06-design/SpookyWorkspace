@@ -9,6 +9,7 @@ import { audit } from '../../core/security/audit.ts';
 import { getSetting } from '../../core/settings.ts';
 import { approveProposal } from '../../workspace/conversations.ts';
 import { ProjectError } from '../../workspace/projects.ts';
+import { agentStats } from '../../workspace/memory.ts';
 import { recentAgentRuns } from '../../workspace/replies.ts';
 
 export function registerAgentRoutes(app: FastifyInstance, db: Db): void {
@@ -25,6 +26,7 @@ export function registerAgentRoutes(app: FastifyInstance, db: Db): void {
       default: getSetting(db, 'agents.default'),
       maxConcurrency: getSetting(db, 'agents.maxConcurrency'),
       runs: recentAgentRuns(db),
+      stats: agentStats(db),
     };
   });
 

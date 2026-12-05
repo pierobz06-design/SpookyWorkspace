@@ -50,6 +50,10 @@ export interface Message {
   agent: AgentChoice | null;
   /** Motivo de la elección automática o del relevo entre IA. */
   route: string | null;
+  /** Valoración del usuario (1 útil, -1 no útil). */
+  rating: 1 | -1 | null;
+  /** Recuerdos que la IA propuso en esta respuesta (pendientes de validar). */
+  memoryProposals: number;
   attachments: Attachment[];
   /** Estado de la respuesta en cola (solo mensajes del usuario). */
   reply: { taskId: string; status: TaskStatus } | null;
@@ -149,11 +153,12 @@ export function listMessages(db: Db, conversationId: string, options: { before?:
     task_status: TaskStatus | null;
     status: MessageStatus;
     meta: string | null;
+    rating: 1 | -1 | null;
   }>(
     db,
     `SELECT * FROM (
-       SELECT m.id, m.role, m.content, m.author, m.created_at, m.task_id, m.status, m.meta, m.rowid AS seq, t.status AS task_status
-         FROM messages m LEFT JOIN tasks t ON t.id = m.task_id
+       SELECT m.id, m.role, m.content, m.author, m.created_at, m.task_id, m.status, m.meta, m.rowid AS seq, t.status AS task_status, f.rating
+         FROM messages m LEFT JOIN tasks t ON t.id = m.task_id LEFT JOIN message_feedback f ON f.message_id = m.id
         WHERE m.conversation_id = ? ${options.before ? 'AND m.created_at < ?' : ''}
         ORDER BY m.created_at DESC, m.rowid DESC LIMIT ?)
      ORDER BY created_at ASC, seq ASC`,
@@ -180,6 +185,8 @@ export function listMessages(db: Db, conversationId: string, options: { before?:
     status: r.status,
     agent: (r.meta ? ((JSON.parse(r.meta) as { agent?: AgentChoice }).agent ?? null) : null),
     route: (r.meta ? ((JSON.parse(r.meta) as { route?: string }).route ?? null) : null),
+    rating: r.rating ?? null,
+    memoryProposals: (r.meta ? ((JSON.parse(r.meta) as { memoryProposals?: number }).memoryProposals ?? 0) : 0),
     attachments: attachments.get(r.id) ?? [],
     reply: r.task_id && r.task_status ? { taskId: r.task_id, status: r.task_status } : null,
   }));

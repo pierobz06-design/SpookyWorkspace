@@ -258,6 +258,24 @@ export default function ChatTab({ project, initialConversation }: { project: Pro
                       </div>
                     )}
                   </div>
+                  {m.role === 'assistant' && (m.status === 'complete' || m.status === 'proposal' || m.status === 'applied') && (
+                    <div className="msg-tools">
+                      <button type="button" className={`btn-plain btn btn-sm${m.rating === 1 ? ' is-on' : ''}`} aria-pressed={m.rating === 1} onClick={() => void act(() => api.feedback(m.id, m.rating === 1 ? 0 : 1))}>
+                        Útil
+                      </button>
+                      <button type="button" className={`btn-plain btn btn-sm${m.rating === -1 ? ' is-on' : ''}`} aria-pressed={m.rating === -1} onClick={() => void act(() => api.feedback(m.id, m.rating === -1 ? 0 : -1))}>
+                        No útil
+                      </button>
+                      <button type="button" className="btn-plain btn btn-sm" onClick={() => void act(() => api.remember(m.id))} title="Se guarda como propuesta para que la revises en Memoria">
+                        Guardar en memoria
+                      </button>
+                      {m.memoryProposals > 0 && (
+                        <a className="small" href="/memoria" onClick={(e) => onLinkClick(e, '/memoria')}>
+                          Propuso {m.memoryProposals === 1 ? 'un recuerdo' : `${m.memoryProposals} recuerdos`}: revísalo en Memoria
+                        </a>
+                      )}
+                    </div>
+                  )}
                   {m.status === 'proposal' && (
                     <div className="msg-actions">
                       <button type="button" className="btn btn-primary btn-sm" onClick={() => void act(() => api.approveProposal(m.id))}>

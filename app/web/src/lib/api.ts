@@ -157,6 +157,8 @@ export interface Message {
   status: 'streaming' | 'complete' | 'error' | 'proposal' | 'applied' | 'cancelled';
   agent: AgentChoice | null;
   route: string | null;
+  rating: 1 | -1 | null;
+  memoryProposals: number;
   attachments: { id: string; name: string; mime: string; size: number }[];
   reply: { taskId: string; status: string } | null;
 }
@@ -188,6 +190,52 @@ export interface IndexStatus {
   lines: number;
   languages: { lang: string; files: number }[];
   indexedAt: string | null;
+}
+
+export type MemoryKind = 'preference' | 'technical' | 'project' | 'business' | 'skill_note';
+export type MemoryStatus = 'observation' | 'hypothesis' | 'proposal' | 'validated' | 'obsolete' | 'rejected';
+
+export interface Memory {
+  id: string;
+  scope: 'global' | 'project';
+  projectId: string | null;
+  projectName: string | null;
+  kind: MemoryKind;
+  content: string;
+  status: MemoryStatus;
+  source: 'user' | 'agent' | 'system';
+  sourceAgent: string | null;
+  evidence: string;
+  confidence: 'baja' | 'media' | 'alta';
+  validUntil: string | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  lastUsedAt: string | null;
+}
+
+export interface Skill {
+  id: string;
+  name: string;
+  goal: string;
+  triggerWords: string;
+  procedure: string;
+  constraints: string;
+  evidence: string;
+  status: 'draft' | 'active' | 'retired';
+  version: number;
+  updatedAt: string;
+}
+
+export interface AgentStats {
+  agent: AgentId;
+  runs: number;
+  succeeded: number;
+  failed: number;
+  writes: number;
+  medianSeconds: number | null;
+  useful: number;
+  notUseful: number;
 }
 
 export interface ProjectEvent {
@@ -314,7 +362,18 @@ export const api = {
     request<Message>('POST', `/api/conversations/${conversationId}/messages`, attachments.length ? { content, attachments, agent } : { content, agent }),
   approveProposal: (messageId: string) => request<Message>('POST', `/api/messages/${messageId}/approve`, {}),
   agents: (refresh = false) =>
-    request<{ agents: AgentStatus[]; default: AgentId; maxConcurrency: number; runs: AgentRun[]; failover: boolean; budget: BudgetState }>('GET', `/api/agents${refresh ? '?refresh=1' : ''}`),
+    request<{ agents: AgentStatus[]; default: AgentId; maxConcurrency: number; runs: AgentRun[]; failover: boolean; budget: BudgetState; stats: AgentStats[] }>('GET', `/api/agents${refresh ? '?refresh=1' : ''}`),
+  memories: (status?: string, q?: string) => request<{ memories: Memory[] }>('GET', `/api/memories?${new URLSearchParams({ ...(status ? { status } : {}), ...(q ? { q } : {}) })}`),
+  createMemory: (body: { scope: 'global' | 'project'; projectId?: string; kind: MemoryKind; content: string; evidence?: string; confidence?: Memory['confidence'] }) => request<Memory>('POST', '/api/memories', body),
+  updateMemory: (id: string, patch: Partial<Pick<Memory, 'content' | 'kind' | 'status' | 'evidence' | 'confidence' | 'validUntil' | 'scope'>>) => request<Memory>('PATCH', `/api/memories/${id}`, patch),
+  deleteMemory: (id: string) => request<{ removed: boolean }>('DELETE', `/api/memories/${id}`),
+  similarMemories: (id: string) => request<{ similar: Memory[] }>('GET', `/api/memories/${id}/similar`),
+  remember: (messageId: string) => request<Memory>('POST', `/api/messages/${messageId}/remember`, {}),
+  feedback: (messageId: string, rating: 1 | -1 | 0) => request<{ saved: boolean }>('POST', `/api/messages/${messageId}/feedback`, { rating }),
+  skills: () => request<{ skills: Skill[] }>('GET', '/api/skills'),
+  saveSkill: (body: { id?: string; name: string; goal: string; triggerWords: string; procedure: string; constraints?: string; evidence?: string }) => request<Skill>('POST', '/api/skills', body),
+  skillStatus: (id: string, status: Skill['status']) => request<Skill>('POST', `/api/skills/${id}/status`, { status }),
+  deleteSkill: (id: string) => request<{ removed: boolean }>('DELETE', `/api/skills/${id}`),
   resumeAgent: (id: AgentId) => request<{ resumed: boolean }>('POST', `/api/agents/${id}/resume`, {}),
   extendBudget: (runs: number) => request<BudgetState>('POST', '/api/budget/extend', { runs }),
   geminiSignIn: () => request<{ opened: boolean }>('POST', '/api/agents/gemini/sign-in', {}),

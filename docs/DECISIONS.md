@@ -45,3 +45,8 @@ Solo las **aprobadas** por el usuario son vinculantes.
 | D-038 | 2026-12-05 | Índice de repositorios propio (SQLite + FTS5) con extracción por expresiones regulares por lenguaje, incremental por tamaño, fecha y SHA-1; sin dependencias ni IA | §18–19; un AST completo para 20 lenguajes sería sobreingeniería ahora | Aplicada (continuación autorizada) |
 | D-039 | 2026-12-05 | El mapa del proyecto (≤ 6000 caracteres; 3000 en modo económico) se entrega solo al empezar una sesión de IA; con la sesión retomada no se reenvía | Ahorro de tokens sin perder contexto | Aplicada |
 | D-040 | 2026-12-05 | Nunca se indexan `.env`, claves ni certificados, ni se siguen enlaces o junctions; tampoco se recorren `node_modules` ni compilados | §53 | Aplicada |
+| D-041 | 2026-12-05 | Memoria propia (SQLite + FTS5) con ámbito global o por proyecto; lo que escribe el usuario queda validado, lo que propone una IA queda como propuesta; solo lo validado y vigente se entrega a la IA | §20–21: no es reentrenar modelos; el usuario decide | Aplicada (continuación autorizada) |
+| D-042 | 2026-12-05 | Los recuerdos de un proyecto nunca se entregan a otro; pasar uno a "general" es una acción explícita con aviso | Aislamiento de datos de clientes (§20) | Aplicada |
+| D-043 | 2026-12-05 | Se rechazan recuerdos y habilidades que parezcan contener secretos (claves, tokens, contraseñas escritas) | §20, §53 | Aplicada |
+| D-044 | 2026-12-05 | Habilidades: borrador → activa solo con evidencia; editar una habilidad la devuelve a borrador; se aplican por palabras de activación | §22 | Aplicada |
+| D-045 | 2026-12-05 | Evaluación con recuentos y medianas reales y valoraciones del usuario ("Útil" / "No útil"), sin puntuaciones ni porcentajes inventados | §24 | Aplicada |
