@@ -1,9 +1,13 @@
 # HANDOFF — estado actual (se reemplaza en cada sesión, no se acumula)
 
 **Actualizado:** 2026-12-05 · **Agente:** Claude Code (Opus 5.5)
-**Fase actual:** 14 — Autonomía · **Estado:** completada (2026-12-05), pendiente de aprobación. Las Fases 5 a 14 se hicieron seguidas por pedido del usuario. Siguiente: Fase 15 — Remoto (§51): solo evaluación y plan comparando costos; **no activar facturación ni crear cuentas sin permiso**.
+**Fase actual:** 14 — Autonomía · **Estado:** completada (2026-12-05), pendiente de aprobación. Las Fases 5 a 14 se hicieron seguidas por pedido del usuario. Fase 15: evaluación hecha (`docs/fase-15/EVALUACION.md`); la implementación espera autorización. **No activar facturación ni crear cuentas sin permiso**.
 **Medidor de límite:** `node tools/claude-usage.ts` (consulta mínima con haiku). Pausar cerca del 98 % de la ventana de 5 h y dejar este archivo al día.
 **Repositorio:** https://github.com/pierobz06-design/SpookyWorkspace (público, `main`). Identidad de commits solo de este repositorio: `pierobz06-design <249880928+pierobz06-design@users.noreply.github.com>`.
+
+## Prueba real de punta a punta (2026-12-05, autorizada por el usuario)
+- En producción: negocio → empresa → bloqueo sin consentimiento → contacto → demo → cotización → propuesta → política → mensaje recibido → borrador real de Gemini (18 s, escalado) → envío → paquete de reunión (PPTX, DOCX, PDF) → aceptada → por cobrar → cobrado → Mensajes → objetivo nocturno → búsqueda. 16/16 correctas en 20 s. Después se borró todo (verificado en la base); quedan solo la auditoría (inmutable) y el registro de esa llamada a Gemini.
+- Nuevo: eliminar negocios vacíos y desactivar la política comercial (rutas, interfaz y pruebas).
 
 ## Fase 14 (2026-12-05)
 - `app/workspace/autonomy.ts` (programador, informe), migración 12 (`night_jobs`, `night_runs`), ajustes `autonomy.enabled` / `autonomy.window`, ciclo por minuto en `start.ts` (suspende el cierre por inactividad si está activa), rutas `/api/autonomy*`, sección **Trabajo nocturno** en Agentes IA, informe en Inicio. Plan: `docs/fase-14/PLAN.md`. Pruebas: 151/151 y 27/27 E2E.
@@ -57,11 +61,12 @@
 
 ## Pendientes del usuario
 1. Revisar y aprobar las Fases 5 a 14 (hechas seguidas por su pedido). Probar en la app real: Clientes → empresa → oportunidad → demo privada → cotización → propuesta; Política comercial; Reuniones → Generar archivos; Finanzas; Agentes IA → Trabajo nocturno.
-2. Decidir sobre la Fase 15 (remoto): requiere permiso explícito porque implica cuentas en la nube, posibles costos y cambio de arquitectura.
+2. Leer `docs/fase-15/EVALUACION.md` y decidir si se implementa el Paso 1 (agentes en la nube oficiales + GitHub privado, sin costo extra).
 3. Recomendado: revisión legal de la política comercial antes de usar la comunicación a escala (docs/fase-11/PLAN.md).
 
 ## Siguiente paso exacto (cuando se apruebe)
-Fase 15 — Funcionamiento con la PC apagada (§51), **solo evaluación**: comparar opciones (Firebase/Google Cloud, una VPS pequeña, ejecución remota de los CLI oficiales y sus términos), costos estimados en soles, restricciones de las suscripciones (no se puede prometer 24/7 con la PC apagada usando la suscripción local), y un plan de migración progresiva que conserve la opción local. No crear cuentas, no activar facturación, no desplegar sin autorización. Después: Fase 16 (auditoría final: seguridad, dependencias, accesibilidad, rendimiento, instalación) y Fase 17 (expansión).
+- Si el usuario aprueba el Paso 1 de la Fase 15: opción «Enviar a la nube» en los objetivos nocturnos (sesión oficial en la nube del proveedor sobre un repositorio privado de GitHub) y detección de la rama o PR resultante en el informe de Inicio. Verificar antes los términos vigentes de cada proveedor.
+- Si no: Fase 16 — auditoría final (seguridad, dependencias, accesibilidad, rendimiento, instalación y actualización asistida).
 
 ## Rutas útiles (se detectan solas: `app/core/ai/agents.ts`)
 - Claude: `%USERPROFILE%\.vscode\extensions\anthropic.claude-code-*\resources\native-binary\claude.exe`

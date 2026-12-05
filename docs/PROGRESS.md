@@ -17,6 +17,6 @@
 | 12 | Reuniones | Completada, pendiente de aprobación | 2026-12-05 | PPTX, DOCX y PDF reales sin dependencias (validados con Office), preparación con IA, ensayo con IA como cliente, bandeja de Mensajes; 141 + 25 E2E |
 | 13 | Finanzas | Completada, pendiente de aprobación | 2026-12-05 | Movimientos reales, por cobrar/pagar, recurrentes, rentabilidad por proyecto, presupuesto por negocio, vencidos en Inicio, CSV; 147 + 26 E2E |
 | 14 | Autonomía | Completada, pendiente de aprobación | 2026-12-05 | Objetivos nocturnos por proyecto con horario, presupuesto, cuota, pausa por errores, cancelación al amanecer e informe en Inicio; 151 + 27 E2E |
-| 15 | Remoto | No iniciada | — | |
+| 15 | Remoto | Evaluación hecha, implementación pendiente de autorización | 2026-12-05 | docs/fase-15/EVALUACION.md: agentes en la nube oficiales (S/ 0 extra) como primer paso; sin cuentas ni gastos |
 | 16 | Auditoría final | No iniciada | — | |
 | 17 | Expansión | No iniciada | — | |
