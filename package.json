@@ -19,7 +19,8 @@
     "shortcut": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/create-shortcut.ps1",
     "db:backup": "node app/core/db/cli.ts backup",
     "db:restore": "node app/core/db/cli.ts restore",
-    "db:list-backups": "node app/core/db/cli.ts list"
+    "db:list-backups": "node app/core/db/cli.ts list",
+    "update": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/update.ps1"
   },
   "dependencies": {
     "fastify": "5.12.8",

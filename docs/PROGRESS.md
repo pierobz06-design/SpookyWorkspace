@@ -17,6 +17,6 @@
 | 12 | Reuniones | Completada, pendiente de aprobación | 2026-12-05 | PPTX, DOCX y PDF reales sin dependencias (validados con Office), preparación con IA, ensayo con IA como cliente, bandeja de Mensajes; 141 + 25 E2E |
 | 13 | Finanzas | Completada, pendiente de aprobación | 2026-12-05 | Movimientos reales, por cobrar/pagar, recurrentes, rentabilidad por proyecto, presupuesto por negocio, vencidos en Inicio, CSV; 147 + 26 E2E |
 | 14 | Autonomía | Completada, pendiente de aprobación | 2026-12-05 | Objetivos nocturnos por proyecto con horario, presupuesto, cuota, pausa por errores, cancelación al amanecer e informe en Inicio; 151 + 27 E2E |
-| 15 | Remoto | Paso 1 completado, pendiente de aprobación | 2026-12-05 | «Enviar a la nube» (Claude y Codex oficiales), detección de ramas y aviso en Inicio; 158 + 27 E2E; prueba real con Claude correcta. Plan: docs/fase-15/PLAN.md |
-| 16 | Auditoría final | No iniciada | — | |
+| 15 | Remoto | Paso 1 completado y aprobado | 2026-12-05 | «Enviar a la nube» (Claude y Codex oficiales), detección de ramas y aviso en Inicio; 158 + 27 E2E; prueba real con Claude correcta. Plan: docs/fase-15/PLAN.md |
+| 16 | Auditoría final | Completada, pendiente de aprobación | 2026-12-05 | docs/fase-16/AUDITORIA.md: 0 vulnerabilidades, BD real limpia, accesibilidad, turno por proyecto y aviso de ediciones, actualizador asistido, README al día; 161 + 28 E2E |
 | 17 | Expansión | No iniciada | — | |

@@ -577,6 +577,41 @@ test('memoria: guardar un recuerdo validado y rechazar secretos', { skip }, asyn
   await page.screenshot(path.join(SHOTS, '18-memoria.png'));
 });
 
+/** Auditoría de accesibilidad (Fase 16): todo control visible tiene nombre, un solo h1 por página e idioma español. */
+const A11Y_AUDIT = `(() => {
+  const issues = [];
+  const named = (el) => {
+    if (el.getAttribute('aria-label')?.trim()) return true;
+    const by = el.getAttribute('aria-labelledby');
+    if (by && by.split(' ').some((id) => document.getElementById(id)?.textContent.trim())) return true;
+    if (el.id && document.querySelector('label[for="' + CSS.escape(el.id) + '"]')) return true;
+    if (el.closest('label') || el.title?.trim()) return true;
+    if ((el.tagName === 'BUTTON' || el.tagName === 'A') && el.textContent.trim()) return true;
+    return el.tagName === 'IMG' && el.hasAttribute('alt');
+  };
+  for (const el of document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, img')) {
+    if (el.closest('[aria-hidden="true"]') || (el.tagName !== 'IMG' && el.getClientRects().length === 0)) continue;
+    if (!named(el)) issues.push(el.outerHTML.slice(0, 140));
+  }
+  const h1 = document.querySelectorAll('h1').length;
+  if (h1 !== 1) issues.push('h1 en la página: ' + h1);
+  if (document.documentElement.lang !== 'es') issues.push('idioma: ' + document.documentElement.lang);
+  return issues;
+})()`;
+
+test('accesibilidad: controles con nombre, un título por página e idioma en todas las secciones', { skip }, async () => {
+  const problems: Record<string, string[]> = {};
+  for (const section of EXPECTED_NAV) {
+    await page.click('.nav-link', section);
+    await page.waitFor(`document.querySelector('h1')?.textContent.length > 0`);
+    await settle();
+    await settle();
+    const issues = await page.eval<string[]>(A11Y_AUDIT);
+    if (issues.length) problems[section] = issues;
+  }
+  assert.deepEqual(problems, {});
+});
+
 test('sin errores de consola ni violaciones de seguridad (CSP)', { skip }, () => {
   // Esperados: 401 (sin sesión), 400 (secreto rechazado a propósito) y 409 (contacto sin consentimiento, bloqueado a propósito).
   const relevant = page.errors.filter((e) => !/status of 40[019]|Unauthorized|Bad Request|Conflict/.test(e));

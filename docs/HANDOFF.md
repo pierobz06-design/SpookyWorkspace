@@ -1,9 +1,17 @@
 # HANDOFF — estado actual (se reemplaza en cada sesión, no se acumula)
 
 **Actualizado:** 2026-12-05 · **Agente:** Claude Code (Opus 5.5)
-**Fase actual:** 15 — Remoto · **Estado:** Paso 1 completado (2026-12-05), pendiente de aprobación. Fases 5–14 aprobadas por el usuario al pedir la Fase 15. **No activar facturación ni crear cuentas sin permiso**.
+**Fase actual:** 16 — Auditoría final · **Estado:** completada (2026-12-05), pendiente de aprobación. Fases 5–15 aprobadas. **No activar facturación ni crear cuentas sin permiso**.
 **Medidor de límite:** `node tools/claude-usage.ts` (consulta mínima con haiku). Pausar cerca del 98 % de la ventana de 5 h y dejar este archivo al día.
 **Repositorio:** https://github.com/pierobz06-design/SpookyWorkspace (público, `main`). Identidad de commits solo de este repositorio: `pierobz06-design <249880928+pierobz06-design@users.noreply.github.com>`.
+
+## Fase 16 — Auditoría final (2026-12-05)
+- Informe: `docs/fase-16/AUDITORIA.md`. 0 vulnerabilidades; licencias de producción permisivas; base real limpia; rendimiento igual o mejor que en F8; 104 MB de temporales de pruebas borrados.
+- Hueco corregido (§55): `app/workspace/editGuard.ts` + `replies.ts`: turno por proyecto (una IA con escritura a la vez; las demás esperan 30 s) y aviso en el chat y el Historial si una IA modifica archivos que el usuario editó en las últimas 2 h. Pruebas: `tests/editGuard.test.ts`.
+- Accesibilidad: prueba E2E por las 10 secciones (controles con nombre, un h1, idioma). Espera por defecto de las E2E: 10 s (había fallos intermitentes a los 5 s con el PC ocupado).
+- Instalación: `scripts/update.ps1` (`npm run update`, probado en sus dos paradas) y README reescrito para §59. PWA descartada (D-071). Decisiones D-070 a D-072.
+- Permisos de `data\` restringidos a usuario, SYSTEM y administradores (autorizado; copia previa en `backups\data-acl-antes.txt`; revertir con `icacls C:\SpookyWorkspace\data /reset /t`). App comprobada después.
+- Pruebas: 161/161 y 28/28 E2E.
 
 ## Fase 15, Paso 1 — «Enviar a la nube» (2026-12-05)
 - `app/workspace/cloud.ts`, migración 13 (`cloud_runs`), rutas `/api/cloud*` en `routes/agents.ts`, revisión cada 15 min en `start.ts`, aviso `cloud_result` en Inicio, `pages/agents/CloudWork.tsx` (botón «Enviar a la nube» en cada objetivo nocturno). Plan y verificación de proveedores: `docs/fase-15/PLAN.md`. Decisiones D-067 a D-069.
@@ -66,12 +74,13 @@
 - El costo que informa Claude es un equivalente estimado en API (≈ US$ 0,25 por respuesta medido): no es un cobro con suscripción.
 
 ## Pendientes del usuario
-1. Revisar y aprobar la Fase 15 (Paso 1). Para usarlo con un proyecto real: repositorio **privado** en GitHub con la rama subida; en claude.ai/code conectar GitHub (app de GitHub de Claude) para repositorios privados; para Codex, crear un entorno en chatgpt.com/codex y copiar su identificador.
-2. La sesión de prueba en claude.ai/code (lectura del README) puede archivarse o borrarse desde la web.
-3. Recomendado: revisión legal de la política comercial antes de comunicar a escala (docs/fase-11/PLAN.md).
+1. Aprobar la Fase 16.
+2. Elegir qué huecos de la tabla final de `docs/fase-16/AUDITORIA.md` (§9) se abordan en la Fase 17.
+3. Para usar la nube con un proyecto real: repositorio **privado** en GitHub con la rama subida; conectar GitHub en claude.ai/code; para Codex, crear un entorno en chatgpt.com/codex.
+4. Recomendado: revisión legal de la política comercial antes de comunicar a escala (docs/fase-11/PLAN.md).
 
 ## Siguiente paso exacto (cuando se apruebe)
-- Fase 16 — auditoría final (seguridad, dependencias, accesibilidad, rendimiento, instalación y actualización asistida). Los Pasos 2 (Firebase Spark) y 3 (VPS) de la Fase 15 solo si el usuario los pide.
+- Fase 17 — Expansión, solo con lo que el usuario elija de la lista de huecos.
 
 ## Rutas útiles (se detectan solas: `app/core/ai/agents.ts`)
 - Claude: `%USERPROFILE%\.vscode\extensions\anthropic.claude-code-*\resources\native-binary\claude.exe`

@@ -11,6 +11,7 @@ import { indexEntity } from '../core/search.ts';
 import { audit } from '../core/security/audit.ts';
 import { getSetting } from '../core/settings.ts';
 import { messageAttachmentFiles } from './conversations.ts';
+import { snapshotUserEdits, touchedNotice, touchedUserEdits, writerBusy } from './editGuard.ts';
 import { addEvent } from './events.ts';
 import { getProject, type Project } from './projects.ts';
 import { indexProjectAsync, repoMap } from './repoIndex.ts';
@@ -33,6 +34,8 @@ const HEARTBEAT_MS = 20_000;
 const TICK_MS = 1500;
 const STREAM_FLUSH_MS = 400;
 const NO_AGENT_RETRY_MS = 10 * 60_000;
+/** Si otra IA está escribiendo en el mismo proyecto, la tarea espera su turno (§55). */
+const WRITER_WAIT_MS = 30_000;
 const MAX_FAILOVERS = 2;
 const NON_RETRYABLE: ErrorKind[] = ['quota', 'auth', 'not_installed', 'cancelled', 'timeout'];
 const FAILOVER_KINDS: ErrorKind[] = ['quota', 'auth', 'not_installed', 'network', 'timeout'];
@@ -205,6 +208,15 @@ export class ReplyWorker {
         skills: skillsForPrompt(this.#db, message.content),
       });
 
+      // Turno por proyecto (§55): una sola IA escribe a la vez. Comprobación y registro sin esperas
+      // intermedias, para que dos trabajadores no entren a la vez.
+      if (access === 'write' && writerBusy(this.#db, project.id)) {
+        this.#queue.defer(task.id, this.#owner, new Date(Date.now() + WRITER_WAIT_MS), 'Otra IA está modificando este proyecto: espera su turno.');
+        return;
+      }
+      // Ediciones recientes del usuario: se anotan para avisar si la IA las toca.
+      const userEdits = access === 'write' && hasFolder ? snapshotUserEdits(this.#db, project.id, cwd) : new Map<string, string>();
+
       // Mensaje del asistente que se va llenando en vivo.
       replyId = randomUUID();
       const now = new Date().toISOString();
@@ -257,6 +269,15 @@ export class ReplyWorker {
       );
       clearInterval(streamTimer);
       pending = null;
+      const touched = userEdits.size ? touchedUserEdits(cwd, userEdits) : [];
+      const noteTouched = () => {
+        if (!touched.length || !replyId) return;
+        run(this.#db, "UPDATE messages SET content = content || ?, meta = json_set(meta, '$.userEditsTouched', json(?)) WHERE id = ?", touchedNotice(touched), JSON.stringify(touched), replyId);
+      };
+      if (touched.length) {
+        addEvent(this.#db, project.id, 'agent.touched_user_edits', `${AGENT_INFO[agent].name} modificó archivos que editaste hace poco: revisa tus cambios`, { files: touched.slice(0, 50) });
+        audit(this.#db, { actor: AGENT_INFO[agent].name, action: 'agent.touched_user_edits', target: project.id, outcome: 'ok', details: { files: touched.length } });
+      }
       if (result.sessionId) this.#saveSession(payload.conversationId, agent, result.sessionId);
       const duration = Date.now() - started;
       const usage = [result.inputTokens, result.outputTokens, result.costUsdEstimated, duration];
@@ -276,6 +297,7 @@ export class ReplyWorker {
         );
         if (cancelled) {
           run(this.#db, "UPDATE messages SET content = ?, status = 'cancelled' WHERE id = ?", `${result.text ? `${extractProposal(result.text).text}\n\n— ` : ''}${result.error?.message ?? 'Detenida.'}`, replyId);
+          noteTouched();
           try {
             this.#queue.acknowledgeCancel(task.id, this.#owner);
           } catch (e) {
@@ -287,6 +309,7 @@ export class ReplyWorker {
         if (this.#tryFailover(task, payload, agent, kind, replyId, result.error?.message ?? '', pause?.reason ?? null)) return;
         const partial = result.text ? `${extractProposal(result.text).text}\n\n— ` : '';
         run(this.#db, "UPDATE messages SET content = ?, status = 'error' WHERE id = ?", `${partial}${result.error?.message ?? 'Error desconocido.'}`, replyId);
+        noteTouched();
         this.#fail(task, kind, result.error?.message ?? 'Error', !NON_RETRYABLE.includes(kind));
         return;
       }
@@ -309,6 +332,7 @@ export class ReplyWorker {
       if (learned) run(this.#db, "UPDATE messages SET meta = json_set(meta, '$.memoryProposals', ?) WHERE id = ?", learned, replyId);
       const status = proposal && needsApproval(project.supervisionMode) && phase === 'answer' && hasFolder ? 'proposal' : 'complete';
       run(this.#db, 'UPDATE messages SET content = ?, status = ? WHERE id = ?', text, status, replyId);
+      noteTouched();
       run(
         this.#db,
         "UPDATE agent_runs SET status = 'succeeded', input_tokens = ?, output_tokens = ?, cost_usd_estimated = ?, duration_ms = ?, ended_at = ? WHERE id = ?",

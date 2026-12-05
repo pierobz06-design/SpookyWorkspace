@@ -74,3 +74,6 @@ Solo las **aprobadas** por el usuario son vinculantes.
 | D-067 | 2026-12-05 | Aprobada por el usuario (Paso 1): trabajo con la PC apagada mediante los agentes en la nube oficiales de cada proveedor y GitHub privado; sin VPS ni APIs de pago por ahora | §51, §8 | Aplicada (Paso 1) |
 | D-068 | 2026-12-05 | «Enviar a la nube» es una acción manual por objetivo (no programada): cada envío saca código al proveedor y consume cuota | §51, §52 | Aplicada |
 | D-069 | 2026-12-05 | La app solo lee GitHub (`git ls-remote`) para detectar resultados; nunca hace push, merge ni aplica cambios en la carpeta local. El PR lo abre el usuario | Decisión humana, §38 | Aplicada |
+| D-070 | 2026-12-05 | Turno por proyecto (una IA con escritura a la vez) y aviso si una IA modifica archivos editados por el usuario en las últimas 2 h; nunca se deshace nada automáticamente | §55 | Aplicada |
+| D-071 | 2026-12-05 | Sin PWA: el acceso directo con Edge en modo aplicación ya da ventana propia; un service worker añadiría caché y complicaría las actualizaciones | §59, bajo consumo | Aplicada |
+| D-072 | 2026-12-05 | Actualizador asistido solo con avance rápido de Git, copia previa de la base y parada ante cambios locales o app abierta | §59, §55 | Aplicada |

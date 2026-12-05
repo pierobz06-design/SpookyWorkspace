@@ -139,7 +139,7 @@ export class Page {
   }
 
   /** Espera a que la expresión sea verdadera (se convierte a booleano: los nodos del DOM no se pueden serializar). */
-  waitFor(expression: string, timeoutMs = 5000): Promise<unknown> {
+  waitFor(expression: string, timeoutMs = 10_000): Promise<unknown> {
     return waitFor(() => this.eval<boolean>(`!!(${expression})`), timeoutMs, expression);
   }
 
