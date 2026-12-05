@@ -1,14 +1,15 @@
 # HANDOFF — estado actual (se reemplaza en cada sesión, no se acumula)
 
 **Actualizado:** 2026-12-05 · **Agente:** Claude Code (Opus 5.5)
-**Fase actual:** 17 — Expansión · **Estado:** tandas 1 y 2 hechas (2026-12-05); la siguiente la elige el usuario. Fases 5–16 aprobadas. **No activar facturación ni crear cuentas sin permiso**.
+**Fase actual:** 17 — Expansión · **Estado:** tandas 1, 2 y 3 hechas (2026-12-05). Fases 5–16 aprobadas. **No activar facturación ni crear cuentas sin permiso**.
 **Medidor de límite:** `node tools/claude-usage.ts` (consulta mínima con haiku). Pausar cerca del 98 % de la ventana de 5 h y dejar este archivo al día.
 **Repositorio:** https://github.com/pierobz06-design/SpookyWorkspace (público, `main`). Identidad de commits solo de este repositorio: `pierobz06-design <249880928+pierobz06-design@users.noreply.github.com>`.
 
 ## Fase 17 (detalle completo en `docs/fase-17/PLAN.md`)
 - **Tanda 1**: leer PDF/Word/PowerPoint adjuntos (`app/core/docs/extract.ts`, sin dependencias) y descargar archivos (`GET /api/projects/:id/download`). Real: Codex leyó un PDF.
 - **Tanda 2**: versiones con Git (`app/workspace/versions.ts`, `VersionsSheet.tsx`); estimado frente a real con horas (`app/business/estimates.ts`, migración 14, `EstimatesSection.tsx`); investigación de negocios (`app/business/research.ts`, `ResearchSheet.tsx`; Claude con WebSearch solo en investigación, D-076); proyectos académicos (`app/workspace/academic.ts`, migración 15, `AcademicSection.tsx`, atajos del chat, aviso de entregas en Inicio). Decisiones D-076 a D-079.
-- Pruebas: 177/177 y 30/30 E2E. Real: investigación con 25 fuentes con URL y fecha (copia del informe en `tmp/real-research/informe-copia.md`).
+- **Tanda 3**: prospección (`app/business/prospect.ts`: análisis de una visita con protección de red; «Buscar empresas» como tipo de investigación), plantillas de soluciones (`app/business/templates.ts`) y autooptimización (`app/core/optimize.ts`, Configuración → Mejoras sugeridas, mantenimiento semanal en `start.ts`). Decisiones D-080 a D-082.
+- Pruebas: 187/187 y 30/30 E2E. Reales: investigación con 25 fuentes (`tmp/real-research/informe-copia.md`), prospección con 10 empresas y 0 datos personales (`tmp/real-prospects/prospectos-copia.md`), análisis de gob.pe.
 - Las migraciones 14 y 15 se aplican solas al abrir la app (con copia previa automática).
 
 ## Corrección: pantalla negra en Memoria, Agentes IA, Proyectos y Clientes (2026-12-05, reportado por el usuario)
@@ -86,12 +87,12 @@
 - El costo que informa Claude es un equivalente estimado en API (≈ US$ 0,25 por respuesta medido): no es un cobro con suscripción.
 
 ## Pendientes del usuario
-1. Revisar las tandas 1 y 2 de la Fase 17 en la app (reiniciarla primero: Configuración → Acerca de → Cerrar, y abrir) y elegir la siguiente tanda: búsqueda asistida de empresas (§42), plantillas de soluciones (§46) o autooptimización (§23).
+1. Reiniciar la app una vez (si la ventana no responde, el servidor ya se cerró por inactividad: basta con abrir el acceso directo) y probar las tandas 1 a 3 de la Fase 17.
 2. Para usar la nube con un proyecto real: repositorio **privado** en GitHub con la rama subida; conectar GitHub en claude.ai/code; para Codex, crear un entorno en chatgpt.com/codex.
 3. Recomendado: revisión legal de la política comercial antes de comunicar a escala (docs/fase-11/PLAN.md).
 
 ## Siguiente paso exacto
-- Fase 17, tanda 3: solo lo que el usuario elija (búsqueda asistida de empresas §42, plantillas de soluciones §46, autooptimización §23). No empezar sin su elección.
+- La lista de huecos de la auditoría (docs/fase-16/AUDITORIA.md §9) está completa salvo modelos locales (§14, desaconsejados por RAM) y la prueba real de Codex en la nube (necesita un entorno del usuario). Siguiente: lo que el usuario pida; si no pide nada, revisar §61 (criterios finales) y cerrar la Fase 17.
 
 ## Rutas útiles (se detectan solas: `app/core/ai/agents.ts`)
 - Claude: `%USERPROFILE%\.vscode\extensions\anthropic.claude-code-*\resources\native-binary\claude.exe`

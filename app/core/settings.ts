@@ -25,6 +25,8 @@ export const SETTINGS = {
   /** Abrir Visual Studio Code automáticamente al crear o importar un proyecto de software. */
   'vscode.autoOpen': z.boolean().default(false),
   'backups.retention': z.number().int().min(1).max(100).default(10),
+  /** Último mantenimiento automático de la base (Fase 17, §23). */
+  'maintenance.lastRun': z.string().max(40).default(''),
   'system.emergencyStop': z.boolean().default(false),
   /** Trabajo autónomo nocturno (§50): desactivado hasta que el usuario lo active. */
   'autonomy.enabled': z.boolean().default(false),

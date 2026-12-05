@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { analyzeSystem, dbStats, maintainDatabase } from '../core/optimize.ts';
 import path from 'node:path';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { z, ZodError } from 'zod';
@@ -254,6 +255,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     audit(db, { actor: 'usuario', action: 'system.shutdown_request', outcome: 'ok' });
     reply.raw.once('finish', () => setTimeout(() => deps.onShutdownRequest?.(), 50));
     return { closing: true };
+  });
+
+  // Autooptimización (§23): sugerencias con evidencia y mantenimiento de bajo riesgo con copia previa.
+  app.get('/api/system/optimize', async () => ({ findings: analyzeSystem(db), db: dbStats(db), lastMaintenance: getSetting(db, 'maintenance.lastRun') || null }));
+  app.post('/api/system/maintain', async (req) => {
+    const { vacuum } = z.object({ vacuum: z.boolean().default(false) }).strict().parse(req.body ?? {});
+    return maintainDatabase(db, config.backupsDir, { vacuum, actor: 'usuario' });
   });
 
   app.get('/api/system/backups', async () => ({

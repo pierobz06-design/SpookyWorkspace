@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { applyTemplate, SOLUTION_TEMPLATES, templateInstructions, type SolutionTemplate } from './templates.ts';
 import path from 'node:path';
 import { run, transaction, type Db } from '../core/db/database.ts';
 import { audit } from '../core/security/audit.ts';
@@ -12,7 +13,8 @@ import { getQuote, type Quote } from './quotes.ts';
  * La demo es PRIVADA: nunca se publica ni se envía sin aprobación (§46).
  */
 
-export function createDemoProject(db: Db, opportunityId: string): Project {
+export function createDemoProject(db: Db, opportunityId: string, template: SolutionTemplate = 'none'): Project {
+  if (!(template in SOLUTION_TEMPLATES)) throw new ProjectError(400, 'Plantilla no válida.');
   const opp = getOpportunity(db, opportunityId);
   if (opp.projectId) throw new ProjectError(409, 'Esta oportunidad ya tiene un proyecto vinculado.');
   const company = getCompany(db, opp.companyId);
@@ -22,6 +24,7 @@ export function createDemoProject(db: Db, opportunityId: string): Project {
     'Reglas: no publiques, no despliegues y no envíes nada a terceros. No uses datos personales reales del cliente:',
     'usa textos de relleno claramente marcados como provisionales. Prioriza una solución simple, rápida de mostrar y fácil de mantener.',
     'Al terminar, deja un README con cómo ejecutar la demo y una lista de pruebas realizadas.',
+    templateInstructions(template),
   ]
     .filter(Boolean)
     .join('\n');
@@ -32,6 +35,7 @@ export function createDemoProject(db: Db, opportunityId: string): Project {
     instructions,
     createFolder: true,
   });
+  if (project.path) applyTemplate(project.path, template, { company: company.name, opportunity: opp.title, need: opp.need });
   const t = new Date().toISOString();
   transaction(db, () => {
     run(db, 'UPDATE projects SET business_id = ? WHERE id = ?', opp.businessId, project.id);

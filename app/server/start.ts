@@ -13,6 +13,7 @@ import { agentStatuses } from '../core/ai/agents.ts';
 import { ReplyWorker } from '../workspace/replies.ts';
 import { autonomyTick } from '../workspace/autonomy.ts';
 import { checkPendingCloudRuns } from '../workspace/cloud.ts';
+import { maybeAutoMaintain } from '../core/optimize.ts';
 import { WorkspaceRuntime } from '../workspace/runtime.ts';
 import { buildApp } from './app.ts';
 import { activeInstance, removeRuntime, writeRuntime, type RuntimeInfo } from './runtime.ts';
@@ -145,6 +146,16 @@ export async function startServer(config: AppConfig, options: StartOptions = {})
     checkPendingCloudRuns(db).catch((error: unknown) => audit(db, { actor: 'sistema', action: 'cloud.check', outcome: 'error', details: { error: String(error) } }));
   }, 15 * 60_000);
   cloudTimer.unref();
+  // Mantenimiento semanal de la base (§23): bajo riesgo, con copia previa y sin IA trabajando.
+  const maintainTimer = setInterval(() => {
+    if (config.env === 'test') return;
+    try {
+      maybeAutoMaintain(db, config.backupsDir);
+    } catch (error) {
+      audit(db, { actor: 'sistema', action: 'db.maintain', outcome: 'error', details: { error: String(error) } });
+    }
+  }, 60 * 60_000);
+  maintainTimer.unref();
 
   let stopped = false;
   stop = async (reason = 'cierre normal') => {
@@ -153,6 +164,7 @@ export async function startServer(config: AppConfig, options: StartOptions = {})
     clearInterval(idleTimer);
     clearInterval(nightTimer);
     clearInterval(cloudTimer);
+    clearInterval(maintainTimer);
     try {
       await replies?.stop();
       await app.close();

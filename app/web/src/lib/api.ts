@@ -497,7 +497,22 @@ export interface AcademicProfile {
   deliveries: { id: string; title: string; dueDate: string; doneAt: string | null }[];
 }
 
-export type ResearchKind = 'idea' | 'market' | 'company';
+export interface OptimizeReport {
+  findings: { id: string; area: string; severity: 'info' | 'warning'; title: string; evidence: string; suggestion: string; action?: 'db.maintain'; link?: string }[];
+  db: { sizeBytes: number; freeBytes: number };
+  lastMaintenance: string | null;
+}
+
+export type ResearchKind = 'idea' | 'market' | 'company' | 'prospects';
+
+export interface WebAnalysis {
+  finalUrl: string;
+  checkedAt: string;
+  status: number;
+  loadMs: number;
+  observations: { https: boolean; title: string; mobileViewport: boolean; booking: boolean; whatsapp: boolean; ecommerce: boolean; social: string[]; generator: string };
+  opportunities: string[];
+}
 
 export interface ProjectEstimate {
   projectId: string;
@@ -726,7 +741,8 @@ export const api = {
   saveOpportunity: (o: Record<string, unknown>, id?: string) => request<Opportunity>(id ? 'PATCH' : 'POST', id ? `/api/opportunities/${id}` : '/api/opportunities', o),
   deleteOpportunity: (id: string) => request<{ removed: boolean }>('DELETE', `/api/opportunities/${id}`),
   addActivity: (a: { companyId?: string; opportunityId?: string; type: string; summary: string; dueAt?: string | null }) => request<Activity>('POST', '/api/activities', a),
-  createDemo: (opportunityId: string) => request<Project>('POST', `/api/opportunities/${opportunityId}/demo`, {}),
+  createDemo: (opportunityId: string, template = 'none') => request<Project>('POST', `/api/opportunities/${opportunityId}/demo`, { template }),
+  solutionTemplates: () => request<{ templates: { id: string; label: string; summary: string }[] }>('GET', '/api/solution-templates'),
   quotes: (opportunityId: string) => request<{ quotes: Quote[]; defaults: QuoteInput }>('GET', `/api/opportunities/${opportunityId}/quotes`),
   saveQuote: (opportunityId: string, input: QuoteInput, id?: string) => request<Quote>(id ? 'PATCH' : 'POST', id ? `/api/quotes/${id}` : `/api/opportunities/${opportunityId}/quotes`, input),
   quoteStatus: (id: string, status: 'approved' | 'sent' | 'accepted' | 'rejected') => request<Quote>('POST', `/api/quotes/${id}/status`, { status }),
@@ -771,6 +787,9 @@ export const api = {
   addDelivery: (projectId: string, body: { title: string; dueDate: string }) => request<AcademicProfile>('POST', `/api/projects/${projectId}/academic/deliveries`, body),
   setDeliveryDone: (id: string, done: boolean) => request<{ done: boolean }>('PATCH', `/api/deliveries/${id}`, { done }),
   deleteDelivery: (id: string) => request<{ removed: boolean }>('DELETE', `/api/deliveries/${id}`),
+  optimize: () => request<OptimizeReport>('GET', '/api/system/optimize'),
+  maintain: (vacuum: boolean) => request<{ backup: string; beforeBytes: number; afterBytes: number; ms: number }>('POST', '/api/system/maintain', { vacuum }),
+  analyzeWeb: (companyId: string) => request<WebAnalysis>('POST', `/api/companies/${companyId}/analyze-web`),
   startResearch: (body: { topic: string; kind: ResearchKind; context?: string; businessId: string | null; agent: AgentId }) => request<{ projectId: string; conversationId: string }>('POST', '/api/research', body),
   estimates: () => request<{ estimates: ProjectEstimate[] }>('GET', '/api/finances/estimates'),
   workLogs: (projectId: string) => request<{ logs: WorkLog[] }>('GET', `/api/projects/${projectId}/worklogs`),

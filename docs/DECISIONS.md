@@ -84,3 +84,6 @@ Solo las **aprobadas** por el usuario son vinculantes.
 | D-077 | 2026-12-05 | Costo real = horas registradas × costo por hora de la cotización + gastos pagados; el beneficio real se calcula sin IGV | §47, §49 | Aplicada |
 | D-078 | 2026-12-05 | Restaurar una versión escribe el archivo (Git solo en lectura) y guarda antes una copia de lo actual para deshacer | §31, §55 | Aplicada |
 | D-079 | 2026-12-05 | Datos académicos en tablas propias (migración 15) y reglas fijas para la IA en proyectos académicos | §37 | Aplicada |
+| D-080 | 2026-12-05 | Análisis web de una sola visita, solo a direcciones públicas (cada redirección revalidada), sin guardar datos de contacto | §42, §53 | Aplicada |
+| D-081 | 2026-12-05 | Las plantillas de soluciones escriben documentos de trabajo, no código, y nunca sobrescriben | §46 | Aplicada |
+| D-082 | 2026-12-05 | Autooptimización: solo el mantenimiento de la base es automático (semanal, con copia previa); todo lo demás es sugerencia con evidencia | §23 | Aplicada |

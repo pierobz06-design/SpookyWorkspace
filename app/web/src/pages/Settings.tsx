@@ -3,6 +3,7 @@ import { PageHeader, SectionHeader } from '../components/ui';
 import { api, type ApiError, type BackupInfo, type Integrations, type Settings as SettingsData, type SystemStatus, type Theme } from '../lib/api';
 import { formatBytes, formatDateTime, formatDuration } from '../lib/format';
 import { THEME_OPTIONS } from '../lib/theme';
+import { OptimizeSection } from './settings/OptimizeSection';
 
 interface Props {
   settings: SettingsData | null;
@@ -252,6 +253,8 @@ export default function Settings({ settings, onUpdate, onHomeChanged, onClosed }
           )}
         </div>
       </section>
+
+      <OptimizeSection />
 
       <section className="section" aria-labelledby="about-title">
         <SectionHeader title="Acerca de" id="about-title" />

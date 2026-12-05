@@ -7,6 +7,7 @@ const KINDS: Record<ResearchKind, { label: string; hint: string }> = {
   idea: { label: 'Idea de negocio', hint: 'Ejemplo: «mantenimiento web mensual para clínicas dentales de Lima»' },
   market: { label: 'Mercado o sector', hint: 'Ejemplo: «tiendas en línea de ropa en Arequipa»' },
   company: { label: 'Empresa o competidor', hint: 'Ejemplo: el nombre de una agencia o de un posible cliente' },
+  prospects: { label: 'Buscar empresas (posibles clientes)', hint: 'Ejemplo: «clínicas dentales en Miraflores sin reservas en línea»' },
 };
 
 /**

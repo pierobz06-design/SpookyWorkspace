@@ -45,3 +45,18 @@ Proyectos académicos (§37) · investigación de negocios (§39) · búsqueda a
 
 ### Resultado
 - `npm run check`: 177/177. `npm run test:e2e`: 30/30.
+
+## Tanda 3 (2026-12-05) — hecha
+
+### 7. Prospección de empresas (§42)
+- **Buscar empresas** (Negocios → Investigar una idea → «Buscar empresas»): Claude con búsqueda web deja `prospectos.md` con hasta 15 empresas reales (rubro, ciudad, web, fuente, señal observada). Prohibido inventar o anotar datos de personas; el usuario decide a quién registrar. Prueba real: 10 empresas de Miraflores con 23 enlaces de fuente, 0 correos y 0 teléfonos personales; excluyó consultorios con nombre de persona.
+- **Analizar web** (Clientes → empresa con web): `app/business/prospect.ts` hace una sola visita a la página pública y anota lo observado (HTTPS, móvil, descripción, reservas, WhatsApp, formularios, tienda, redes, año visible, imágenes sin texto alternativo) y oportunidades por reglas fijas, como nota con fuente y fecha. No guarda correos ni teléfonos. Protección de red: solo direcciones públicas (bloquea 127/8, 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10, IPv6 locales), cada redirección revalidada, 15 s y 2 MB máximo. Prueba real con gob.pe: encontró un fallo de lectura (atributos de `<meta>` en otro orden) que habría dado una oportunidad falsa; corregido y cubierto por prueba.
+
+### 8. Plantillas de soluciones (§46)
+- `app/business/templates.ts`: al crear la demo privada se elige web informativa, web con reservas, tienda, sistema interno o automatización. Escribe README (con aviso DEMO PRIVADA), `docs/REQUISITOS.md` (imprescindible, fuera de alcance, arquitectura, pruebas mínimas), `docs/CHECKLIST-ENTREGA.md` (de demo a entrega) y `datos-demo/LEEME.md`. Nunca sobrescribe archivos; no genera código ni instala nada.
+
+### 9. Autooptimización (§23)
+- `app/core/optimize.ts`: sugerencias con evidencia real (fallos por IA con su causa y consejo, lentitud, valoraciones «No útil», presupuesto ampliado a menudo, recuerdos propuestos o repetidos, tareas fallidas, espacio libre de la base). Sin muestra suficiente (menos de 5) no concluye nada. Solo el mantenimiento de la base es automático (semanal, sin IA trabajando, con copia previa y auditado); lo demás enlaza a donde lo decide el usuario. Configuración → **Mejoras sugeridas**.
+
+### Resultado
+- `npm run check`: 187/187. `npm run test:e2e`: 30/30.

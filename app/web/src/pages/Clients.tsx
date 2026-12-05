@@ -431,6 +431,20 @@ function CompanySheet({ id, creating, businesses, onClose, onOpenOpp }: { id: st
             </>
           )}
 
+          {data.company.website && (
+            <div className="row" style={{ marginTop: 16 }}>
+              <span className="row-main">
+                <span className="row-title">Presencia web</span>
+                <span className="row-subtitle" style={{ display: 'block' }}>
+                  Una visita a su página pública (como un navegador) para anotar lo que se observa y las oportunidades. Queda en la actividad con fuente y fecha.
+                </span>
+              </span>
+              <button type="button" className="btn btn-sm" onClick={() => void run(() => api.analyzeWeb(data.company.id))}>
+                Analizar web
+              </button>
+            </div>
+          )}
+
           <h3 className="section-title" style={{ marginTop: 20 }}>
             Actividad
           </h3>

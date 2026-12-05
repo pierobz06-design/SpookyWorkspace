@@ -26,6 +26,8 @@ import fs from 'node:fs';
 import { buildPackage, deleteMeeting, getMeeting, listMeetings, prepareWithAi, rehearse, saveMeeting } from '../../business/meetings.ts';
 import { openInExplorer } from '../../workspace/desktop.ts';
 import { deleteEntry, deleteRecurring, exportEntriesCsv, financeSummary, listEntries, listRecurring, markPaid, receivableFromQuote, saveEntry, saveRecurring } from '../../business/finances.ts';
+import { SOLUTION_TEMPLATES, type SolutionTemplate } from '../../business/templates.ts';
+import { analyzeCompanyWebsite } from '../../business/prospect.ts';
 import { RESEARCH_KINDS, startResearch, type ResearchKind } from '../../business/research.ts';
 import { addWorkLog, deleteWorkLog, listWorkLogs, projectEstimates } from '../../business/estimates.ts';
 import { CHANNELS, clearPolicy, inbox, canContact, discardMessage, draftWithAi, getPolicy, listMessages, markSent, purgeExpired, recordInbound, saveDraft, savePolicy } from '../../business/comms.ts';
@@ -160,6 +162,8 @@ export function registerBusinessRoutes(app: FastifyInstance, db: Db, options: { 
     const c = getCompany(db, id.parse(req.params).id);
     return { company: c, opportunities: listOpportunities(db, { companyId: c.id }), activities: listActivities(db, { companyId: c.id }) };
   });
+  /** Una visita a la web pública de la empresa; queda como nota con fuente y fecha (§42). */
+  app.post('/api/companies/:id/analyze-web', async (req) => analyzeCompanyWebsite(db, id.parse(req.params).id));
   app.post('/api/companies', async (req, reply) => reply.code(201).send(saveCompany(db, strip(companyBody.extend({ name: z.string().min(2).max(200) }).parse(req.body ?? {})))));
   app.patch('/api/companies/:id', async (req) => saveCompany(db, { ...strip(companyBody.parse(req.body ?? {})), id: id.parse(req.params).id }));
   app.delete('/api/companies/:id', async (req) => {
@@ -191,7 +195,11 @@ export function registerBusinessRoutes(app: FastifyInstance, db: Db, options: { 
     return { removed: true };
   });
 
-  app.post('/api/opportunities/:id/demo', async (req, reply) => reply.code(201).send(createDemoProject(db, id.parse(req.params).id)));
+  app.post('/api/opportunities/:id/demo', async (req, reply) => {
+    const { template } = z.object({ template: z.enum(Object.keys(SOLUTION_TEMPLATES) as [SolutionTemplate, ...SolutionTemplate[]]).optional() }).strict().parse(req.body ?? {});
+    return reply.code(201).send(createDemoProject(db, id.parse(req.params).id, template ?? 'none'));
+  });
+  app.get('/api/solution-templates', async () => ({ templates: Object.entries(SOLUTION_TEMPLATES).map(([id, t]) => ({ id, ...t })) }));
   app.get('/api/opportunities/:id/quotes', async (req) => {
     const o = getOpportunity(db, id.parse(req.params).id);
     return { quotes: listQuotes(db, o.id), defaults: defaultQuoteInput() };

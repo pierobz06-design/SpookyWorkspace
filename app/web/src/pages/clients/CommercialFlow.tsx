@@ -78,9 +78,15 @@ export function CommercialFlow({ opportunity, onChanged }: { opportunity: Opport
     }
   };
 
+  const [template, setTemplate] = useState('none');
+  const [templates, setTemplates] = useState<{ id: string; label: string; summary: string }[]>([{ id: 'none', label: 'Sin plantilla', summary: '' }]);
+  useEffect(() => {
+    api.solutionTemplates().then((r) => setTemplates(r.templates), () => undefined);
+  }, []);
+
   const createDemo = () =>
     act(async () => {
-      const p = await api.createDemo(opportunity.id);
+      const p = await api.createDemo(opportunity.id, template);
       setInfo(`Demo privada creada en ${p.path ?? 'un proyecto sin carpeta'}.`);
     });
 
@@ -122,9 +128,18 @@ export function CommercialFlow({ opportunity, onChanged }: { opportunity: Opport
               Abrir demo
             </button>
           ) : (
-            <button type="button" className="btn" disabled={busy} onClick={() => void createDemo()}>
-              Crear demo privada
-            </button>
+            <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <select className="select" aria-label="Plantilla de solución" value={template} onChange={(e) => setTemplate(e.target.value)}>
+                {templates.map((t) => (
+                  <option key={t.id} value={t.id} title={t.summary}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+              <button type="button" className="btn" disabled={busy} onClick={() => void createDemo()}>
+                Crear demo privada
+              </button>
+            </span>
           )}
         </div>
         {quotes.map((q) => (
