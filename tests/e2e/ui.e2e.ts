@@ -550,6 +550,16 @@ test('trabajo nocturno: desactivado por defecto, objetivo por proyecto y activac
   await page.waitFor(`document.querySelector('[aria-label="Activar trabajo nocturno"]').checked`);
   await page.click('[aria-label="Activar trabajo nocturno"]');
   await page.waitFor(`!document.querySelector('[aria-label="Activar trabajo nocturno"]').checked`);
+
+  // Enviar a la nube (Fase 15): la comprobación previa explica qué falta y no deja enviar.
+  await page.click('.crm-row', 'Pruebas nocturnas');
+  await page.waitFor(`document.querySelector('dialog[open] #nj-title')`);
+  await page.click('dialog[open] .btn', 'Enviar a la nube');
+  await page.waitFor(`document.querySelector('dialog[open] #cl-agent')`);
+  await page.waitFor(bodyHas('Claude Code no está instalado'), 8000);
+  assert.equal(await page.eval<boolean>(`[...document.querySelectorAll('dialog[open] .btn-primary')].find((b) => b.textContent.includes('Enviar ahora')).disabled`), true);
+  await page.press('Escape');
+  await page.waitFor(`!document.querySelector('dialog[open] #cl-agent')`);
 });
 
 test('memoria: guardar un recuerdo validado y rechazar secretos', { skip }, async () => {

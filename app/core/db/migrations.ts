@@ -547,6 +547,34 @@ CREATE INDEX idx_night_runs_job ON night_runs(job_id, started_at);
 CREATE INDEX idx_night_runs_started ON night_runs(started_at);
 `,
   },
+  {
+    version: 13,
+    name: 'nube',
+    sql: `
+CREATE TABLE cloud_runs (
+  id            TEXT PRIMARY KEY,
+  job_id        TEXT REFERENCES night_jobs(id) ON DELETE SET NULL,
+  project_id    TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  title         TEXT NOT NULL,
+  agent         TEXT NOT NULL CHECK (agent IN ('claude', 'codex')),
+  env_id        TEXT,
+  repo          TEXT NOT NULL,
+  base_branch   TEXT NOT NULL,
+  status        TEXT NOT NULL CHECK (status IN ('sent', 'ready', 'error', 'failed')),
+  remote_status TEXT NOT NULL DEFAULT '',
+  session_id    TEXT,
+  session_url   TEXT,
+  snapshot      TEXT NOT NULL CHECK (json_valid(snapshot)),
+  branches      TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(branches)),
+  error         TEXT,
+  reviewed_at   TEXT,
+  checked_at    TEXT,
+  created_at    TEXT NOT NULL
+) STRICT;
+CREATE INDEX idx_cloud_runs_created ON cloud_runs(created_at);
+CREATE INDEX idx_cloud_runs_job ON cloud_runs(job_id, created_at);
+`,
+  },
 ];
 
 export class MigrationError extends Error {

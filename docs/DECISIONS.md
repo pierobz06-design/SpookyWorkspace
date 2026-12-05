@@ -71,4 +71,6 @@ Solo las **aprobadas** por el usuario son vinculantes.
 | D-064 | 2026-12-05 | Costo de IA: se muestra el uso y el equivalente de API como estimación; el gasto real son las suscripciones, registradas como recurrentes | §49, §52 | Aplicada |
 | D-065 | 2026-12-05 | Autonomía nocturna desactivada por defecto; usa el chat del proyecto y su modo de supervisión (sin un canal paralelo con más permisos) | §50, §36 | Aplicada |
 | D-066 | 2026-12-05 | Paradas automáticas: horario, emergencia, presupuesto, cuota, máximo por noche y dos errores seguidos (pausa con motivo) | §50, §52 | Aplicada |
-| D-067 | 2026-12-05 | Propuesta (pendiente de aprobación): trabajo con la PC apagada mediante los agentes en la nube oficiales de cada proveedor y GitHub privado; sin VPS ni APIs de pago por ahora | §51, §8 | Propuesta |
+| D-067 | 2026-12-05 | Aprobada por el usuario (Paso 1): trabajo con la PC apagada mediante los agentes en la nube oficiales de cada proveedor y GitHub privado; sin VPS ni APIs de pago por ahora | §51, §8 | Aplicada (Paso 1) |
+| D-068 | 2026-12-05 | «Enviar a la nube» es una acción manual por objetivo (no programada): cada envío saca código al proveedor y consume cuota | §51, §52 | Aplicada |
+| D-069 | 2026-12-05 | La app solo lee GitHub (`git ls-remote`) para detectar resultados; nunca hace push, merge ni aplica cambios en la carpeta local. El PR lo abre el usuario | Decisión humana, §38 | Aplicada |

@@ -3,6 +3,7 @@ import { SectionHeader, Sheet } from '../../components/ui';
 import { api, type NightJob, type NightReport, type Project } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
 import { navigate } from '../../lib/router';
+import { CloudRuns, SendToCloud } from './CloudWork';
 
 const RUN_STATUS: Record<string, string> = { succeeded: 'Terminada', needs_review: 'Espera tu decisión', failed: 'Con error', cancelled: 'Cancelada', pending: 'En cola', running: 'Trabajando' };
 
@@ -15,6 +16,8 @@ export function NightWork() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [editing, setEditing] = useState<Partial<NightJob> | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [cloudJob, setCloudJob] = useState<NightJob | null>(null);
+  const [cloudKey, setCloudKey] = useState(0);
 
   const load = useCallback(() => api.autonomy().then(setData, (e: Error) => setError(e.message)), []);
   useEffect(() => {
@@ -111,6 +114,9 @@ export function NightWork() {
         </>
       )}
 
+      <CloudRuns refreshKey={cloudKey} />
+      <SendToCloud job={cloudJob} onClose={() => setCloudJob(null)} onSent={() => setCloudKey((k) => k + 1)} />
+
       <Sheet
         open={editing !== null}
         onClose={() => setEditing(null)}
@@ -120,6 +126,20 @@ export function NightWork() {
             {editing?.id && (
               <button type="button" className="btn btn-danger" style={{ marginRight: 'auto' }} onClick={() => void act(() => api.deleteNightJob(editing.id!)).then((ok) => ok && setEditing(null))}>
                 Eliminar
+              </button>
+            )}
+            {editing?.id && (
+              <button
+                type="button"
+                className="btn"
+                title="Con la PC apagada: el agente oficial del proveedor trabaja sobre tu repositorio de GitHub"
+                onClick={() => {
+                  const job = data.jobs.find((j) => j.id === editing.id) ?? null;
+                  setEditing(null);
+                  setCloudJob(job);
+                }}
+              >
+                Enviar a la nube
               </button>
             )}
             {editing?.id && (

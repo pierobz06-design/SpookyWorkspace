@@ -19,7 +19,7 @@ export interface Settings {
 
 export interface AttentionItem {
   id: string;
-  type: 'emergency_stop' | 'task_review' | 'task_failed' | 'budget_exceeded' | 'follow_up' | 'finance_overdue' | 'night_report';
+  type: 'emergency_stop' | 'task_review' | 'task_failed' | 'budget_exceeded' | 'follow_up' | 'finance_overdue' | 'night_report' | 'cloud_result';
   activityId?: number;
   opportunityId?: string | null;
   companyId?: string;
@@ -489,6 +489,37 @@ export interface NightReport {
   pausedJobs: { id: string; title: string; reason: string }[];
 }
 
+export type CloudAgent = 'claude' | 'codex';
+
+export interface CloudRun {
+  id: string;
+  jobId: string | null;
+  projectId: string;
+  projectName: string;
+  title: string;
+  agent: CloudAgent;
+  envId: string | null;
+  repo: string;
+  baseBranch: string;
+  status: 'sent' | 'ready' | 'error' | 'failed';
+  remoteStatus: string;
+  sessionId: string | null;
+  sessionUrl: string | null;
+  branches: { name: string; sha: string; url: string }[];
+  error: string | null;
+  reviewedAt: string | null;
+  checkedAt: string | null;
+  createdAt: string;
+}
+
+export interface CloudReadiness {
+  ok: boolean;
+  problems: string[];
+  warnings: string[];
+  repo: string | null;
+  branch: string | null;
+}
+
 export interface Activity {
   id: number;
   type: string;
@@ -689,6 +720,11 @@ export const api = {
   saveNightJob: (j: Partial<Pick<NightJob, 'projectId' | 'title' | 'instructions' | 'agent' | 'maxRunsPerNight' | 'status' | 'priority'>>, id?: string) =>
     request<NightJob>(id ? 'PATCH' : 'POST', id ? `/api/autonomy/jobs/${id}` : '/api/autonomy/jobs', j),
   deleteNightJob: (id: string) => request<{ removed: boolean }>('DELETE', `/api/autonomy/jobs/${id}`),
+  cloudRuns: () => request<{ runs: CloudRun[] }>('GET', '/api/cloud'),
+  cloudReadiness: (jobId: string, agent: CloudAgent) => request<CloudReadiness>('POST', '/api/cloud/readiness', { jobId, agent }),
+  launchCloud: (jobId: string, agent: CloudAgent, env?: string) => request<CloudRun>('POST', '/api/cloud/runs', { jobId, agent, ...(env ? { env } : {}) }),
+  checkCloud: (id: string) => request<CloudRun>('POST', `/api/cloud/runs/${id}/check`),
+  cloudReviewed: (id: string) => request<CloudRun>('POST', `/api/cloud/runs/${id}/reviewed`),
   completeActivity: (id: number) => request<{ done: boolean }>('POST', `/api/activities/${id}/done`, {}),
   resumeAgent: (id: AgentId) => request<{ resumed: boolean }>('POST', `/api/agents/${id}/resume`, {}),
   extendBudget: (runs: number) => request<BudgetState>('POST', '/api/budget/extend', { runs }),

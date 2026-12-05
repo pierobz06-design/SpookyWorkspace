@@ -1,9 +1,15 @@
 # HANDOFF — estado actual (se reemplaza en cada sesión, no se acumula)
 
 **Actualizado:** 2026-12-05 · **Agente:** Claude Code (Opus 5.5)
-**Fase actual:** 14 — Autonomía · **Estado:** completada (2026-12-05), pendiente de aprobación. Las Fases 5 a 14 se hicieron seguidas por pedido del usuario. Fase 15: evaluación hecha (`docs/fase-15/EVALUACION.md`); la implementación espera autorización. **No activar facturación ni crear cuentas sin permiso**.
+**Fase actual:** 15 — Remoto · **Estado:** Paso 1 completado (2026-12-05), pendiente de aprobación. Fases 5–14 aprobadas por el usuario al pedir la Fase 15. **No activar facturación ni crear cuentas sin permiso**.
 **Medidor de límite:** `node tools/claude-usage.ts` (consulta mínima con haiku). Pausar cerca del 98 % de la ventana de 5 h y dejar este archivo al día.
 **Repositorio:** https://github.com/pierobz06-design/SpookyWorkspace (público, `main`). Identidad de commits solo de este repositorio: `pierobz06-design <249880928+pierobz06-design@users.noreply.github.com>`.
+
+## Fase 15, Paso 1 — «Enviar a la nube» (2026-12-05)
+- `app/workspace/cloud.ts`, migración 13 (`cloud_runs`), rutas `/api/cloud*` en `routes/agents.ts`, revisión cada 15 min en `start.ts`, aviso `cloud_result` en Inicio, `pages/agents/CloudWork.tsx` (botón «Enviar a la nube» en cada objetivo nocturno). Plan y verificación de proveedores: `docs/fase-15/PLAN.md`. Decisiones D-067 a D-069.
+- Claude: `claude --cloud` exige una terminal interactiva → la app abre una ventana de consola visible. Codex: `codex cloud exec --env` sin ventana, estado con `codex cloud list --json`.
+- La app solo lee GitHub (`git ls-remote`) para encontrar ramas nuevas; nunca hace push, merge ni aplica cambios.
+- Pruebas: 158/158 y 27/27 E2E. **Real con Claude: sesión creada en claude.ai/code** (primera vez: colores, avisos y confiar en la carpeta). Codex sin prueba real (falta un entorno del usuario).
 
 ## Prueba real de punta a punta (2026-12-05, autorizada por el usuario)
 - En producción: negocio → empresa → bloqueo sin consentimiento → contacto → demo → cotización → propuesta → política → mensaje recibido → borrador real de Gemini (18 s, escalado) → envío → paquete de reunión (PPTX, DOCX, PDF) → aceptada → por cobrar → cobrado → Mensajes → objetivo nocturno → búsqueda. 16/16 correctas en 20 s. Después se borró todo (verificado en la base); quedan solo la auditoría (inmutable) y el registro de esa llamada a Gemini.
@@ -60,13 +66,12 @@
 - El costo que informa Claude es un equivalente estimado en API (≈ US$ 0,25 por respuesta medido): no es un cobro con suscripción.
 
 ## Pendientes del usuario
-1. Revisar y aprobar las Fases 5 a 14 (hechas seguidas por su pedido). Probar en la app real: Clientes → empresa → oportunidad → demo privada → cotización → propuesta; Política comercial; Reuniones → Generar archivos; Finanzas; Agentes IA → Trabajo nocturno.
-2. Leer `docs/fase-15/EVALUACION.md` y decidir si se implementa el Paso 1 (agentes en la nube oficiales + GitHub privado, sin costo extra).
-3. Recomendado: revisión legal de la política comercial antes de usar la comunicación a escala (docs/fase-11/PLAN.md).
+1. Revisar y aprobar la Fase 15 (Paso 1). Para usarlo con un proyecto real: repositorio **privado** en GitHub con la rama subida; en claude.ai/code conectar GitHub (app de GitHub de Claude) para repositorios privados; para Codex, crear un entorno en chatgpt.com/codex y copiar su identificador.
+2. La sesión de prueba en claude.ai/code (lectura del README) puede archivarse o borrarse desde la web.
+3. Recomendado: revisión legal de la política comercial antes de comunicar a escala (docs/fase-11/PLAN.md).
 
 ## Siguiente paso exacto (cuando se apruebe)
-- Si el usuario aprueba el Paso 1 de la Fase 15: opción «Enviar a la nube» en los objetivos nocturnos (sesión oficial en la nube del proveedor sobre un repositorio privado de GitHub) y detección de la rama o PR resultante en el informe de Inicio. Verificar antes los términos vigentes de cada proveedor.
-- Si no: Fase 16 — auditoría final (seguridad, dependencias, accesibilidad, rendimiento, instalación y actualización asistida).
+- Fase 16 — auditoría final (seguridad, dependencias, accesibilidad, rendimiento, instalación y actualización asistida). Los Pasos 2 (Firebase Spark) y 3 (VPS) de la Fase 15 solo si el usuario los pide.
 
 ## Rutas útiles (se detectan solas: `app/core/ai/agents.ts`)
 - Claude: `%USERPROFILE%\.vscode\extensions\anthropic.claude-code-*\resources\native-binary\claude.exe`

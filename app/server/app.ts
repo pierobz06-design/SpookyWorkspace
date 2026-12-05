@@ -17,6 +17,7 @@ import { PathAccessError } from '../core/security/pathGuard.ts';
 import { validateProjectsRoot } from '../workspace/projects.ts';
 import { WorkspaceRuntime } from '../workspace/runtime.ts';
 import { registerAgentRoutes } from './routes/agents.ts';
+import { defaultCloudDeps, testCloudDeps, type CloudDeps } from '../workspace/cloud.ts';
 import { registerMemoryRoutes } from './routes/memory.ts';
 import { registerBusinessRoutes } from './routes/business.ts';
 import { registerWorkspaceRoutes } from './routes/workspace.ts';
@@ -41,6 +42,8 @@ export interface AppDeps {
   workspace?: WorkspaceRuntime;
   /** Ejecutor de IA para funciones directas (borradores comerciales). En pruebas, uno simulado o ninguno. */
   agentRunner?: AgentRunner;
+  /** Ejecutor de los CLI en la nube (Fase 15). En pruebas, uno simulado; sin él, nunca se llama a los reales. */
+  cloudDeps?: CloudDeps;
 }
 
 const PUBLIC_EXACT = new Set(['/api/health', '/auth/session', '/theme-init.js', '/favicon.svg']);
@@ -316,7 +319,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   });
 
   registerWorkspaceRoutes(app, db, workspace);
-  registerAgentRoutes(app, db);
+  registerAgentRoutes(app, db, deps.cloudDeps ?? (config.env === 'test' ? testCloudDeps : defaultCloudDeps));
   registerMemoryRoutes(app, db);
   registerBusinessRoutes(app, db, { runner: deps.agentRunner ?? (config.env === 'test' ? null : runAgentCli), workDir: path.join(config.dataDir, 'comercial') });
   if (ownsWorkspace) app.addHook('onClose', async () => workspace.dispose());

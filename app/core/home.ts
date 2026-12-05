@@ -5,6 +5,7 @@ import { getRows, type Db } from './db/database.ts';
 import { TaskQueue, type Task } from './queue/taskQueue.ts';
 import { isEmergencyStopped } from './system.ts';
 import { nightReport } from '../workspace/autonomy.ts';
+import { listCloudRuns } from '../workspace/cloud.ts';
 
 /**
  * Resumen de la pantalla de Inicio (§30), calculado SOLO con datos reales.
@@ -13,7 +14,7 @@ import { nightReport } from '../workspace/autonomy.ts';
 
 export interface AttentionItem {
   id: string;
-  type: 'emergency_stop' | 'task_review' | 'task_failed' | 'budget_exceeded' | 'follow_up' | 'finance_overdue' | 'night_report';
+  type: 'emergency_stop' | 'task_review' | 'task_failed' | 'budget_exceeded' | 'follow_up' | 'finance_overdue' | 'night_report' | 'cloud_result';
   /** Para seguimientos del CRM: actividad y oportunidad. */
   activityId?: number;
   opportunityId?: string | null;
@@ -119,6 +120,17 @@ export function homeSummary(db: Db, now = new Date()): HomeSummary {
       title: `Informe del trabajo nocturno: ${parts.join(', ') || 'sin ejecuciones'}`,
       detail: [...night.runs.map((r) => `${r.jobTitle} (${r.projectName}): ${r.status === 'succeeded' ? 'terminada' : r.status === 'needs_review' ? 'espera tu decisión' : r.status === 'failed' ? `error${r.error ? ` — ${r.error.slice(0, 120)}` : ''}` : r.status === 'cancelled' ? 'cancelada' : 'en curso'}`), ...night.pausedJobs.map((j) => `En pausa: ${j.title} — ${j.reason}`)].join(' · '),
       at: night.since,
+    });
+  }
+  // Trabajo en la nube (Fase 15): resultados listos o con error, hasta que el usuario los marque revisados.
+  for (const c of listCloudRuns(db, { unreviewedOnly: true }).filter((c) => c.status !== 'sent')) {
+    const who = c.agent === 'claude' ? 'Claude' : 'Codex';
+    attention.push({
+      id: `cloud-${c.id}`,
+      type: 'cloud_result',
+      title: c.status === 'ready' ? `Resultado en la nube: ${c.title}` : `Error en la nube: ${c.title}`,
+      detail: [`${c.projectName} · ${who}`, c.branches.length ? `ramas: ${c.branches.map((b) => b.name).join(', ')}` : '', c.error ?? (c.status === 'error' ? c.remoteStatus : '')].filter(Boolean).join(' · '),
+      at: c.checkedAt ?? c.createdAt,
     });
   }
   for (const t of queue.list({ status: 'needs_review', limit: 20 })) {

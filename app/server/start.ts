@@ -12,6 +12,7 @@ import type { AgentRunner } from '../core/ai/adapters.ts';
 import { agentStatuses } from '../core/ai/agents.ts';
 import { ReplyWorker } from '../workspace/replies.ts';
 import { autonomyTick } from '../workspace/autonomy.ts';
+import { checkPendingCloudRuns } from '../workspace/cloud.ts';
 import { WorkspaceRuntime } from '../workspace/runtime.ts';
 import { buildApp } from './app.ts';
 import { activeInstance, removeRuntime, writeRuntime, type RuntimeInfo } from './runtime.ts';
@@ -138,6 +139,12 @@ export async function startServer(config: AppConfig, options: StartOptions = {})
     }
   }, 60_000);
   nightTimer.unref();
+  // Resultados del trabajo en la nube (Fase 15): solo lectura de GitHub y del CLI oficial, cada 15 min.
+  const cloudTimer = setInterval(() => {
+    if (config.env === 'test') return;
+    checkPendingCloudRuns(db).catch((error: unknown) => audit(db, { actor: 'sistema', action: 'cloud.check', outcome: 'error', details: { error: String(error) } }));
+  }, 15 * 60_000);
+  cloudTimer.unref();
 
   let stopped = false;
   stop = async (reason = 'cierre normal') => {
@@ -145,6 +152,7 @@ export async function startServer(config: AppConfig, options: StartOptions = {})
     stopped = true;
     clearInterval(idleTimer);
     clearInterval(nightTimer);
+    clearInterval(cloudTimer);
     try {
       await replies?.stop();
       await app.close();

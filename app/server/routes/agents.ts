@@ -7,13 +7,30 @@ import { availability, budgetState, clearPause, extendBudgetToday, pauseOf } fro
 import type { Db } from '../../core/db/database.ts';
 import { audit } from '../../core/security/audit.ts';
 import { getSetting, setSetting } from '../../core/settings.ts';
-import { deleteJob, listJobs, nightReport, saveJob } from '../../workspace/autonomy.ts';
+import { deleteJob, getJob, listJobs, nightReport, saveJob } from '../../workspace/autonomy.ts';
+import { checkCloudRun, CLOUD_AGENTS, cloudReadiness, launchCloudRun, listCloudRuns, markCloudReviewed, type CloudAgent, type CloudDeps } from '../../workspace/cloud.ts';
 import { approveProposal } from '../../workspace/conversations.ts';
 import { ProjectError } from '../../workspace/projects.ts';
 import { agentStats } from '../../workspace/memory.ts';
 import { recentAgentRuns } from '../../workspace/replies.ts';
 
-export function registerAgentRoutes(app: FastifyInstance, db: Db): void {
+export function registerAgentRoutes(app: FastifyInstance, db: Db, cloudDeps: CloudDeps): void {
+  // ---------- Trabajo en la nube con la PC apagada (Fase 15, §51) ----------
+  const cloudBody = z.object({ jobId: z.uuid(), agent: z.enum(CLOUD_AGENTS as [CloudAgent, ...CloudAgent[]]), env: z.string().trim().max(120).optional() }).strict();
+  const cloudId = z.object({ id: z.uuid() });
+  app.get('/api/cloud', async () => ({ runs: listCloudRuns(db) }));
+  app.post('/api/cloud/readiness', async (req) => {
+    const b = cloudBody.omit({ env: true }).parse(req.body ?? {});
+    const { heads: _heads, ...ready } = await cloudReadiness(db, getJob(db, b.jobId).projectId, b.agent, cloudDeps);
+    return ready;
+  });
+  app.post('/api/cloud/runs', async (req, reply) => {
+    const b = cloudBody.parse(req.body ?? {});
+    return reply.code(201).send(await launchCloudRun(db, { jobId: b.jobId, agent: b.agent, ...(b.env ? { env: b.env } : {}) }, cloudDeps));
+  });
+  app.post('/api/cloud/runs/:id/check', async (req) => checkCloudRun(db, cloudId.parse(req.params).id, cloudDeps));
+  app.post('/api/cloud/runs/:id/reviewed', async (req) => markCloudReviewed(db, cloudId.parse(req.params).id));
+
   // ---------- Trabajo nocturno (Fase 14, §50) ----------
   const jobId = z.object({ id: z.uuid() });
   const jobBody = z
