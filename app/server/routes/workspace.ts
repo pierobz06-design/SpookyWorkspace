@@ -198,6 +198,16 @@ export function registerWorkspaceRoutes(app: FastifyInstance, db: Db, workspace:
     reply.header('cache-control', 'no-store');
     return reply.type(img.mime).send(img.data);
   });
+  /** Descargar cualquier archivo del proyecto (§38). Siempre como descarga y en caja de arena. */
+  app.get('/api/projects/:id/download', async (req, reply) => {
+    const file = resolveInProject(project(req.params), relPath.parse(req.query ?? {}).path);
+    const st = fs.existsSync(file) ? fs.statSync(file) : null;
+    if (!st?.isFile()) throw new ProjectError(404, 'El archivo no existe o es una carpeta.');
+    reply.header('content-disposition', contentDisposition(path.basename(file)));
+    reply.header('content-security-policy', "default-src 'none'; sandbox");
+    reply.header('content-length', String(st.size));
+    return reply.type('application/octet-stream').send(fs.createReadStream(file));
+  });
   app.get('/api/projects/:id/git', async (req) => gitStatus(project(req.params)));
   app.get('/api/projects/:id/index', async (req) => indexStatus(db, project(req.params).id));
   app.post('/api/projects/:id/index', async (req) => {

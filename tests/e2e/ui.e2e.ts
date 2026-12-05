@@ -304,6 +304,9 @@ test('archivos: se ven los cambios hechos fuera de la app (como guardar en VS Co
   await page.waitFor(`[...document.querySelectorAll('.tree .tree-name')].some((e) => e.textContent === 'index.html')`);
   await page.click('.tree .row', 'index.html');
   await page.waitFor(`document.querySelector('.code')?.innerText.includes('<h1>Tienda</h1>')`);
+  // Descargar (§38): el enlace entrega el archivo tal cual.
+  const downloaded = await page.eval<string>(`(async () => { const a = [...document.querySelectorAll('a.btn')].find((x) => x.textContent.includes('Descargar')); const r = await fetch(a.href); return r.headers.get('content-disposition') + '|' + (await r.text()); })()`);
+  assert.match(downloaded, /^attachment;.*index\.html.*\|<!doctype html>\n<h1>Tienda<\/h1>/s);
   await settle();
   await page.screenshot(path.join(SHOTS, '13-archivos.png'));
 

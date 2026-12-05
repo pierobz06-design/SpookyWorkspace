@@ -223,6 +223,11 @@ export default function FilesTab({ project, integrations }: { project: Project; 
                   {viewing.type === 'diff' && <span className="muted"> · cambios sin confirmar</span>}
                 </span>
                 <span className="toolbar">
+                  {viewing.type === 'file' && (
+                    <a className="btn btn-sm" href={`/api/projects/${project.id}/download?path=${encodeURIComponent(viewedPath!)}`} download={viewedPath!.split('/').pop()}>
+                      Descargar
+                    </a>
+                  )}
                   <button type="button" className="btn btn-sm" onClick={() => void api.openProject(project.id, 'explorer', viewedPath!).catch((e: Error) => setError(e.message))}>
                     <IconExternal size={12} />
                     Explorador
@@ -263,7 +268,7 @@ function Content({ viewing, projectId }: { viewing: NonNullable<Viewing>; projec
   const v = viewing.view;
   if (v.kind !== 'text') {
     if (v.kind === 'image') return <img className="image-preview" src={`/api/projects/${projectId}/image?path=${encodeURIComponent(v.path)}`} alt={v.path} />;
-    if (v.kind === 'binary') return <p className="row-empty">Archivo binario: ábrelo con su programa o en VS Code.</p>;
+    if (v.kind === 'binary') return <p className="row-empty">Este archivo no se puede mostrar aquí: usa «Descargar» o ábrelo con su programa.</p>;
     return <p className="row-empty">El archivo supera 1 MB; ábrelo en VS Code para verlo completo.</p>;
   }
   const lines = v.content.split('\n');

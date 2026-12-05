@@ -11,6 +11,7 @@ import { indexEntity } from '../core/search.ts';
 import { audit } from '../core/security/audit.ts';
 import { getSetting } from '../core/settings.ts';
 import { messageAttachmentFiles } from './conversations.ts';
+import { ensureExtractedText } from '../core/docs/extract.ts';
 import { snapshotUserEdits, touchedNotice, touchedUserEdits, writerBusy } from './editGuard.ts';
 import { addEvent } from './events.ts';
 import { getProject, type Project } from './projects.ts';
@@ -199,7 +200,8 @@ export class ReplyWorker {
         phase,
         access,
         content: message.content,
-        attachments: attachments.map((a) => ({ name: a.name, path: a.path })),
+        // PDF, Word y PowerPoint: texto extraído junto al archivo para las IA que no los leen (§35).
+        attachments: attachments.map((a) => ({ name: a.name, path: a.path, ...ensureExtractedText(a.path, a.name) })),
         history,
         economy: project.options.economy,
         takeoverFrom: payload.failoverFrom?.length ? payload.failoverFrom.map((a) => AGENT_INFO[a].name).join(' y ') : null,

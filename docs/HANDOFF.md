@@ -1,7 +1,12 @@
 # HANDOFF — estado actual (se reemplaza en cada sesión, no se acumula)
 
 **Actualizado:** 2026-12-05 · **Agente:** Claude Code (Opus 5.5)
-**Fase actual:** 16 — Auditoría final · **Estado:** completada (2026-12-05), pendiente de aprobación. Fases 5–15 aprobadas. **No activar facturación ni crear cuentas sin permiso**.
+**Fase actual:** 17 — Expansión · **Estado:** tanda 1 hecha (2026-12-05); la siguiente tanda la elige el usuario. Fases 5–16 aprobadas. **No activar facturación ni crear cuentas sin permiso**.
+
+## Fase 17, tanda 1 (2026-12-05) — plan: `docs/fase-17/PLAN.md`
+- Leer adjuntos (§35): `app/core/docs/extract.ts` (DOCX, PPTX y PDF con ToUnicode, sin dependencias ni OCR); `replies.ts` crea `<adjunto>.txt` y `prompt.ts` entrega su ruta o el aviso. Material real de prueba en `tests/fixtures/docs/` (Word y Edge).
+- Descargar archivos (§38): `GET /api/projects/:id/download` (`routes/workspace.ts`) y botón «Descargar» en `FilesTab.tsx`.
+- Pruebas: `tests/extract.test.ts`, E2E de descarga; 166/166 y 29/29. Real: Codex leyó un PDF adjunto correctamente (23 s). Decisiones D-074 y D-075.
 **Medidor de límite:** `node tools/claude-usage.ts` (consulta mínima con haiku). Pausar cerca del 98 % de la ventana de 5 h y dejar este archivo al día.
 **Repositorio:** https://github.com/pierobz06-design/SpookyWorkspace (público, `main`). Identidad de commits solo de este repositorio: `pierobz06-design <249880928+pierobz06-design@users.noreply.github.com>`.
 
@@ -80,13 +85,12 @@
 - El costo que informa Claude es un equivalente estimado en API (≈ US$ 0,25 por respuesta medido): no es un cobro con suscripción.
 
 ## Pendientes del usuario
-1. Aprobar la Fase 16.
-2. Elegir qué huecos de la tabla final de `docs/fase-16/AUDITORIA.md` (§9) se abordan en la Fase 17.
-3. Para usar la nube con un proyecto real: repositorio **privado** en GitHub con la rama subida; conectar GitHub en claude.ai/code; para Codex, crear un entorno en chatgpt.com/codex.
-4. Recomendado: revisión legal de la política comercial antes de comunicar a escala (docs/fase-11/PLAN.md).
+1. Revisar la tanda 1 de la Fase 17 (leer PDF/Word adjuntos y descargar archivos) y elegir la siguiente tanda (lista en `docs/fase-17/PLAN.md`).
+2. Para usar la nube con un proyecto real: repositorio **privado** en GitHub con la rama subida; conectar GitHub en claude.ai/code; para Codex, crear un entorno en chatgpt.com/codex.
+3. Recomendado: revisión legal de la política comercial antes de comunicar a escala (docs/fase-11/PLAN.md).
 
-## Siguiente paso exacto (cuando se apruebe)
-- Fase 17 — Expansión, solo con lo que el usuario elija de la lista de huecos.
+## Siguiente paso exacto
+- Fase 17, tanda 2: solo lo que el usuario elija de «Siguientes candidatos» en `docs/fase-17/PLAN.md`. No empezar sin su elección.
 
 ## Rutas útiles (se detectan solas: `app/core/ai/agents.ts`)
 - Claude: `%USERPROFILE%\.vscode\extensions\anthropic.claude-code-*\resources\native-binary\claude.exe`

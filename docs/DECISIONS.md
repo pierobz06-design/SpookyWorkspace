@@ -78,3 +78,5 @@ Solo las **aprobadas** por el usuario son vinculantes.
 | D-071 | 2026-12-05 | Sin PWA: el acceso directo con Edge en modo aplicación ya da ventana propia; un service worker añadiría caché y complicaría las actualizaciones | §59, bajo consumo | Aplicada |
 | D-072 | 2026-12-05 | Actualizador asistido solo con avance rápido de Git, copia previa de la base y parada ante cambios locales o app abierta | §59, §55 | Aplicada |
 | D-073 | 2026-12-05 | Nunca pantalla vacía: el servidor revalida su caché de la interfaz por fecha y tamaño; si falta el archivo de una sección, la ventana se recarga una vez; cualquier fallo de una sección muestra un aviso con «Recargar». Causa real: la interfaz se recompiló con la app abierta y el servidor seguía entregando el index.html viejo | §28, §26 | Aplicada |
+| D-074 | 2026-12-05 | Extracción de texto propia (DOCX, PPTX y PDF con ToUnicode), sin dependencias ni OCR; si no hay texto fiable se avisa en lugar de inventar | §35, §54 | Aplicada |
+| D-075 | 2026-12-05 | Descarga de archivos del proyecto siempre como adjunto, en caja de arena y por el guardián de rutas | §38, §53 | Aplicada |

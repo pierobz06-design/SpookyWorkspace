@@ -43,7 +43,8 @@ export interface PromptInput {
   phase: Phase;
   access: Access;
   content: string;
-  attachments: { name: string; path: string }[];
+  /** textPath: texto extraído de PDF/Word/PowerPoint; note: por qué no se pudo extraer. */
+  attachments: { name: string; path: string; textPath?: string | null; note?: string }[];
   /** Solo cuando no hay sesión que retomar. */
   history: HistoryItem[];
   /** Modo económico: historial más corto. */
@@ -125,7 +126,10 @@ ${p.memories}`);
 ${p.skills}`);
   if (p.repoMap) parts.push(`Mapa del proyecto (índice local de SpookyWorkspace; úsalo para orientarte y abre solo los archivos necesarios):
 ${p.repoMap}`);
-  if (p.attachments.length) parts.push(`Archivos adjuntos a este mensaje (léelos si hacen falta):\n${p.attachments.map((a) => `- ${a.name}: ${a.path}`).join('\n')}`);
+  if (p.attachments.length) {
+    const list = p.attachments.map((a) => `- ${a.name}: ${a.path}${a.textPath ? `\n  Texto extraído (léelo en lugar del original): ${a.textPath}` : a.note ? `\n  Aviso: ${a.note}` : ''}`);
+    parts.push(`Archivos adjuntos a este mensaje (léelos si hacen falta):\n${list.join('\n')}`);
+  }
 
   if (p.history.length) {
     let budget = MAX_HISTORY_CHARS;
