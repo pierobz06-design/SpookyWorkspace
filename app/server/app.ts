@@ -133,6 +133,12 @@ function readSettings(db: Db) {
   };
 }
 
+/** Rutas registradas por cada instancia (para la validación automática de seguridad, Fase 8). */
+const ROUTES = new WeakMap<FastifyInstance, { method: string; url: string }[]>();
+export function registeredRoutes(app: FastifyInstance): { method: string; url: string }[] {
+  return ROUTES.get(app) ?? [];
+}
+
 export function buildApp(deps: AppDeps): FastifyInstance {
   const { config, db, token } = deps;
   const startedAt = deps.startedAt ?? new Date();
@@ -144,6 +150,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const app = Fastify({
     logger: config.env === 'test' ? false : { level: config.env === 'production' ? 'warn' : 'info' },
     bodyLimit: 1024 * 1024,
+  });
+
+  const routes: { method: string; url: string }[] = [];
+  ROUTES.set(app, routes);
+  app.addHook('onRoute', (r) => {
+    for (const m of Array.isArray(r.method) ? r.method : [r.method]) routes.push({ method: String(m), url: r.url });
   });
 
   const deny = (req: FastifyRequest, reply: FastifyReply, status: number, message: string) => {

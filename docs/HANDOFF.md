@@ -1,9 +1,12 @@
 # HANDOFF — estado actual (se reemplaza en cada sesión, no se acumula)
 
 **Actualizado:** 2026-12-04 · **Agente:** Claude Code (Opus 5.5)
-**Fase actual:** 7 — Memoria y aprendizaje · **Estado:** completada (2026-12-05), pendiente de aprobación. Las Fases 5, 6 y 7 se hicieron seguidas por pedido del usuario. Siguiente: Fase 8 — Validación del Workspace.
+**Fase actual:** 8 — Validación del Workspace · **Estado:** completada (2026-12-05), pendiente de aprobación. Las Fases 5 a 8 se hicieron seguidas por pedido del usuario. **El Workspace está listo para usarse.** Siguiente: Fase 9 — Negocios y CRM mínimo.
 **Medidor de límite:** `node tools/claude-usage.ts` (consulta mínima con haiku). Pausar cerca del 98 % de la ventana de 5 h y dejar este archivo al día.
 **Repositorio:** https://github.com/pierobz06-design/SpookyWorkspace (público, `main`). Identidad de commits solo de este repositorio: `pierobz06-design <249880928+pierobz06-design@users.noreply.github.com>`.
+
+## Fase 8 (2026-12-05)
+- `tests/validation.test.ts` (rutas sin sesión, inyección, recuperación tras corte), `tools/bench.ts` (rendimiento real), comparación directo frente a SpookyWorkspace, indexación por tandas. Informe: `docs/fase-8/VALIDACION.md`. Pruebas: 113/113 y 21/21 E2E.
 
 ## Fase 7 (2026-12-05)
 - `app/workspace/memory.ts`, `app/server/routes/memory.ts`, migración 6 (`memories`, `memory_fts`, `skills`, `message_feedback`), recuerdos y habilidades en las instrucciones, propuestas `[[RECUERDO]]`, página **Memoria**, valoraciones en el chat y Evaluación en Agentes IA. Pruebas: 109/109 y 21/21 E2E.

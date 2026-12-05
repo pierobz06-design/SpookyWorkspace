@@ -18,7 +18,7 @@ import { openInExplorer, openInVSCode, pickFolder, vscodeInfo } from '../../work
 import { addEvent, listEvents } from '../../workspace/events.ts';
 import { listDir, readProjectFile, readProjectImage, resolveInProject } from '../../workspace/files.ts';
 import { detectGit, gitDiff, gitStatus } from '../../workspace/git.ts';
-import { indexProject, indexStatus, searchCode } from '../../workspace/repoIndex.ts';
+import { indexProjectAsync, indexStatus, searchCode } from '../../workspace/repoIndex.ts';
 import {
   createProject,
   exportProject,
@@ -203,7 +203,7 @@ export function registerWorkspaceRoutes(app: FastifyInstance, db: Db, workspace:
   app.post('/api/projects/:id/index', async (req) => {
     const p = project(req.params);
     projectGuard(p);
-    const result = indexProject(db, p);
+    const result = await indexProjectAsync(db, p);
     addEvent(db, p.id, 'index.rebuilt', `Índice del proyecto actualizado (${result.updated} archivos procesados en ${result.ms} ms)`);
     return { ...result, status: indexStatus(db, p.id) };
   });

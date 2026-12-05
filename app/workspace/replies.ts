@@ -13,7 +13,7 @@ import { getSetting } from '../core/settings.ts';
 import { messageAttachmentFiles } from './conversations.ts';
 import { addEvent } from './events.ts';
 import { getProject, type Project } from './projects.ts';
-import { indexProject, repoMap } from './repoIndex.ts';
+import { indexProjectAsync, repoMap } from './repoIndex.ts';
 import { createMemory, extractMemoryProposals, memoriesForPrompt, skillsForPrompt } from './memory.ts';
 
 /**
@@ -185,7 +185,7 @@ export class ReplyWorker {
       // Sesión nueva en un proyecto con carpeta: se actualiza el índice (incremental) y se entrega el mapa (§18).
       let map: string | null = null;
       if (!session && hasFolder) {
-        indexProject(this.#db, project);
+        await indexProjectAsync(this.#db, project);
         map = repoMap(this.#db, project.id, project.options.economy ? 3000 : 6000);
       }
       const prompt = buildPrompt({

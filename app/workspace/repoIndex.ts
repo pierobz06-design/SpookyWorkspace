@@ -162,32 +162,36 @@ export interface IndexResult {
   truncated: boolean;
 }
 
-/** Indexa (o actualiza) el proyecto. Con `only`, solo esas rutas relativas (vigilante de cambios). */
-export function indexProject(db: Db, project: Project, only?: string[]): IndexResult {
-  const t0 = Date.now();
-  if (!project.path || !fs.existsSync(project.path)) return { files: 0, updated: 0, removed: 0, unchanged: 0, ms: 0, truncated: false };
-  const known = new Map(
-    getRows<{ path: string; size: number; mtime_ms: number; sha1: string }>(db, 'SELECT path, size, mtime_ms, sha1 FROM repo_files WHERE project_id = ?', project.id).map((r) => [r.path, r]),
-  );
-  let files: { rel: string; full: string; size: number; mtimeMs: number }[];
-  if (only) {
-    files = [];
-    for (const rel of only) {
-      const clean = rel.split('\\').join('/');
-      if (clean.split('/').some((p) => HEAVY_DIRS.has(p)) || SKIP_FILES.test(clean)) continue;
-      const full = path.join(project.path, clean);
-      try {
-        const st = fs.lstatSync(full);
-        if (st.isFile() && st.size <= MAX_FILE_BYTES) files.push({ rel: clean, full, size: st.size, mtimeMs: Math.trunc(st.mtimeMs) });
-        else known.has(clean) && removeFile(db, project.id, clean);
-      } catch {
-        if (known.has(clean)) removeFile(db, project.id, clean);
-      }
-    }
-  } else {
-    files = walk(project.path);
-  }
+type FileEntry = { rel: string; full: string; size: number; mtimeMs: number };
+type Known = Map<string, { path: string; size: number; mtime_ms: number; sha1: string }>;
 
+function loadKnown(db: Db, projectId: string): Known {
+  return new Map(
+    getRows<{ path: string; size: number; mtime_ms: number; sha1: string }>(db, 'SELECT path, size, mtime_ms, sha1 FROM repo_files WHERE project_id = ?', projectId).map((r) => [r.path, r]),
+  );
+}
+
+/** Lista de archivos a revisar: todo el proyecto o solo las rutas indicadas (vigilante). */
+function collect(db: Db, project: Project, known: Known, only?: string[]): FileEntry[] {
+  if (!only) return walk(project.path!);
+  const files: FileEntry[] = [];
+  for (const rel of only) {
+    const clean = rel.split('\\').join('/');
+    if (clean.split('/').some((p) => HEAVY_DIRS.has(p)) || SKIP_FILES.test(clean)) continue;
+    const full = path.join(project.path!, clean);
+    try {
+      const st = fs.lstatSync(full);
+      if (st.isFile() && st.size <= MAX_FILE_BYTES) files.push({ rel: clean, full, size: st.size, mtimeMs: Math.trunc(st.mtimeMs) });
+      else if (known.has(clean)) removeFile(db, project.id, clean);
+    } catch {
+      if (known.has(clean)) removeFile(db, project.id, clean);
+    }
+  }
+  return files;
+}
+
+/** Procesa una tanda de archivos en una transacción. Devuelve [actualizados, sin cambios]. */
+function processBatch(db: Db, projectId: string, files: FileEntry[], known: Known): [number, number] {
   let updated = 0;
   let unchanged = 0;
   const now = new Date().toISOString();
@@ -207,7 +211,7 @@ export function indexProject(db: Db, project: Project, only?: string[]): IndexRe
       }
       const sha1 = createHash('sha1').update(buf).digest('hex');
       if (prev && prev.sha1 === sha1) {
-        run(db, 'UPDATE repo_files SET mtime_ms = ?, size = ? WHERE project_id = ? AND path = ?', f.mtimeMs, f.size, project.id, f.rel);
+        run(db, 'UPDATE repo_files SET mtime_ms = ?, size = ? WHERE project_id = ? AND path = ?', f.mtimeMs, f.size, projectId, f.rel);
         unchanged++;
         continue;
       }
@@ -220,7 +224,7 @@ export function indexProject(db: Db, project: Project, only?: string[]): IndexRe
         `INSERT INTO repo_files (project_id, path, size, mtime_ms, sha1, lang, lines, symbols, imports, indexed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(project_id, path) DO UPDATE SET size = excluded.size, mtime_ms = excluded.mtime_ms, sha1 = excluded.sha1, lang = excluded.lang,
            lines = excluded.lines, symbols = excluded.symbols, imports = excluded.imports, indexed_at = excluded.indexed_at`,
-        project.id,
+        projectId,
         f.rel,
         f.size,
         f.mtimeMs,
@@ -231,16 +235,65 @@ export function indexProject(db: Db, project: Project, only?: string[]): IndexRe
         JSON.stringify(imports),
         now,
       );
-      run(db, 'DELETE FROM repo_fts WHERE project_id = ? AND path = ?', project.id, f.rel);
+      run(db, 'DELETE FROM repo_fts WHERE project_id = ? AND path = ?', projectId, f.rel);
       // Los archivos con nombre de secreto nunca entran en la búsqueda de contenido.
       if (!binary && !SECRET_NAMES.test(f.rel)) {
-        run(db, 'INSERT INTO repo_fts (project_id, path, symbols, content) VALUES (?, ?, ?, ?)', project.id, f.rel, symbols.map((s) => s.name).join(' '), text.slice(0, MAX_INDEXED_TEXT));
+        run(db, 'INSERT INTO repo_fts (project_id, path, symbols, content) VALUES (?, ?, ?, ?)', projectId, f.rel, symbols.map((s) => s.name).join(' '), text.slice(0, MAX_INDEXED_TEXT));
       }
       updated++;
     }
-    if (!only) for (const gone of known.keys()) removeFile(db, project.id, gone);
   });
-  return { files: files.length, updated, removed: only ? 0 : known.size, unchanged, ms: Date.now() - t0, truncated: !only && files.length >= MAX_FILES };
+  return [updated, unchanged];
+}
+
+function emptyResult(): IndexResult {
+  return { files: 0, updated: 0, removed: 0, unchanged: 0, ms: 0, truncated: false };
+}
+
+/**
+ * Indexa (o actualiza) el proyecto de una vez. Úsala para cambios pequeños (vigilante,
+ * reindexación incremental); para proyectos grandes, indexProjectAsync no bloquea la app.
+ */
+export function indexProject(db: Db, project: Project, only?: string[]): IndexResult {
+  const t0 = Date.now();
+  if (!project.path || !fs.existsSync(project.path)) return emptyResult();
+  const known = loadKnown(db, project.id);
+  const files = collect(db, project, known, only);
+  const [updated, unchanged] = processBatch(db, project.id, files, known);
+  let removed = 0;
+  if (!only) {
+    transaction(db, () => {
+      for (const gone of known.keys()) removeFile(db, project.id, gone);
+    });
+    removed = known.size;
+  }
+  return { files: files.length, updated, removed, unchanged, ms: Date.now() - t0, truncated: !only && files.length >= MAX_FILES };
+}
+
+const BATCH = 20;
+
+/**
+ * Igual que indexProject pero por tandas, cediendo el control entre ellas (§28): el servidor y la
+ * interfaz siguen respondiendo mientras se indexa un proyecto grande.
+ */
+export async function indexProjectAsync(db: Db, project: Project, isCancelled: () => boolean = () => false): Promise<IndexResult> {
+  const t0 = Date.now();
+  if (!project.path || !fs.existsSync(project.path)) return emptyResult();
+  const known = loadKnown(db, project.id);
+  const files = collect(db, project, known);
+  let updated = 0;
+  let unchanged = 0;
+  for (let i = 0; i < files.length; i += BATCH) {
+    if (isCancelled()) return { files: files.length, updated, removed: 0, unchanged, ms: Date.now() - t0, truncated: true };
+    const [u, n] = processBatch(db, project.id, files.slice(i, i + BATCH), known);
+    updated += u;
+    unchanged += n;
+    await new Promise((r) => setImmediate(r));
+  }
+  transaction(db, () => {
+    for (const gone of known.keys()) removeFile(db, project.id, gone);
+  });
+  return { files: files.length, updated, removed: known.size, unchanged, ms: Date.now() - t0, truncated: files.length >= MAX_FILES };
 }
 
 function removeFile(db: Db, projectId: string, rel: string): void {

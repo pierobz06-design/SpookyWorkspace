@@ -7,7 +7,7 @@ import { getRows } from '../app/core/db/database.ts';
 import { setSetting } from '../app/core/settings.ts';
 import { createConversation, postUserMessage } from '../app/workspace/conversations.ts';
 import { createProject, getProject } from '../app/workspace/projects.ts';
-import { extract, indexProject, indexStatus, repoMap, searchCode } from '../app/workspace/repoIndex.ts';
+import { extract, indexProject, indexProjectAsync, indexStatus, repoMap, searchCode } from '../app/workspace/repoIndex.ts';
 import { ReplyWorker } from '../app/workspace/replies.ts';
 import { WorkspaceRuntime } from '../app/workspace/runtime.ts';
 import { cleanupTemp, makeTempDir, makeTestDb, testConfig } from './helpers.ts';
@@ -148,5 +148,20 @@ test('los cambios guardados fuera de la app actualizan el índice solos', async 
   }
   assert.equal(searchCode(db, getProject(db, project.id).id, 'desdeVSCode')[0]?.path, 'nuevo.ts');
   await runtime.dispose();
+  db.close();
+});
+
+test('la indexación de un proyecto grande no bloquea el servidor (§28)', async () => {
+  const { db, project, w } = setup();
+  for (let i = 0; i < 400; i++) w(`m${i % 20}/a${i}.ts`, Array.from({ length: 40 }, (_, j) => `export function f${i}_${j}() {}`).join('\n'));
+  const { monitorEventLoopDelay } = await import('node:perf_hooks');
+  const h = monitorEventLoopDelay({ resolution: 10 });
+  h.enable();
+  const r = await indexProjectAsync(db, project);
+  h.disable();
+  assert.equal(r.updated, 400);
+  const maxBlockMs = h.max / 1e6;
+  assert.ok(maxBlockMs < 400, `bloqueo máximo del bucle de eventos: ${maxBlockMs.toFixed(0)} ms`);
+  assert.equal(searchCode(db, project.id, 'f399_39')[0]?.path, 'm19/a399.ts');
   db.close();
 });

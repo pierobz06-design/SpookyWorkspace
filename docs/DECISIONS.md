@@ -50,3 +50,5 @@ Solo las **aprobadas** por el usuario son vinculantes.
 | D-043 | 2026-12-05 | Se rechazan recuerdos y habilidades que parezcan contener secretos (claves, tokens, contraseñas escritas) | §20, §53 | Aplicada |
 | D-044 | 2026-12-05 | Habilidades: borrador → activa solo con evidencia; editar una habilidad la devuelve a borrador; se aplican por palabras de activación | §22 | Aplicada |
 | D-045 | 2026-12-05 | Evaluación con recuentos y medianas reales y valoraciones del usuario ("Útil" / "No útil"), sin puntuaciones ni porcentajes inventados | §24 | Aplicada |
+| D-046 | 2026-12-05 | Indexación inicial por tandas de 20 archivos cediendo el control (`indexProjectAsync`); la incremental sigue siendo inmediata | El banco mostró ~6 s de bloqueo en proyectos grandes (§28) | Aplicada (continuación autorizada) |
+| D-047 | 2026-12-05 | Validación de seguridad automática sobre TODAS las rutas registradas en el servidor | Evitar que una ruta nueva quede sin protección | Aplicada |

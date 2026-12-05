@@ -2,7 +2,7 @@ import path from 'node:path';
 import type { AppConfig } from '../core/config.ts';
 import type { Db } from '../core/db/database.ts';
 import { getProject, listProjects } from './projects.ts';
-import { indexProject, indexStatus } from './repoIndex.ts';
+import { indexProject, indexProjectAsync, indexStatus } from './repoIndex.ts';
 import { CommandRunner } from './runner.ts';
 import { ProjectWatchers } from './watcher.ts';
 
@@ -43,26 +43,24 @@ export class WorkspaceRuntime {
     for (const p of active) if (p.path && p.folderExists && indexStatus(this.#db, p.id).files === 0) this.scheduleIndex(p.id);
   }
 
-  /** Indexa un proyecto completo sin bloquear (uno a la vez). */
+  /** Indexa un proyecto completo en segundo plano, por tandas y uno a la vez (no bloquea la app). */
   scheduleIndex(projectId: string): void {
     this.#indexQueue.add(projectId);
     if (this.#indexing) return;
     this.#indexing = true;
-    const next = () => {
-      const id = this.#indexQueue.values().next().value;
-      if (id === undefined || this.#disposed) {
-        this.#indexing = false;
-        return;
+    void (async () => {
+      while (!this.#disposed) {
+        const id = this.#indexQueue.values().next().value;
+        if (id === undefined) break;
+        this.#indexQueue.delete(id);
+        try {
+          await indexProjectAsync(this.#db, getProject(this.#db, id), () => this.#disposed);
+        } catch {
+          /* proyecto quitado o carpeta inaccesible */
+        }
       }
-      this.#indexQueue.delete(id);
-      try {
-        indexProject(this.#db, getProject(this.#db, id));
-      } catch {
-        /* proyecto quitado o carpeta inaccesible */
-      }
-      setImmediate(next);
-    };
-    setImmediate(next);
+      this.#indexing = false;
+    })();
   }
 
   async dispose(): Promise<void> {
