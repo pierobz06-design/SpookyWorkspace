@@ -1,6 +1,6 @@
 # HANDOFF — estado actual (se reemplaza en cada sesión, no se acumula)
 
-**Actualizado:** 2026-12-04 · **Agente:** Claude Code (Opus 5.5)
+**Actualizado:** 2026-12-05 · **Agente:** Claude Code (Opus 5.5)
 **Fase actual:** 14 — Autonomía · **Estado:** completada (2026-12-05), pendiente de aprobación. Las Fases 5 a 14 se hicieron seguidas por pedido del usuario. Siguiente: Fase 15 — Remoto (§51): solo evaluación y plan comparando costos; **no activar facturación ni crear cuentas sin permiso**.
 **Medidor de límite:** `node tools/claude-usage.ts` (consulta mínima con haiku). Pausar cerca del 98 % de la ventana de 5 h y dejar este archivo al día.
 **Repositorio:** https://github.com/pierobz06-design/SpookyWorkspace (público, `main`). Identidad de commits solo de este repositorio: `pierobz06-design <249880928+pierobz06-design@users.noreply.github.com>`.
@@ -56,11 +56,12 @@
 - El costo que informa Claude es un equivalente estimado en API (≈ US$ 0,25 por respuesta medido): no es un cobro con suscripción.
 
 ## Pendientes del usuario
-1. Probar el chat con IA en un proyecto real y aprobar la Fase 4.
-2. Autorizar la Fase 5 (orquestación: failover automático entre IA, modos colaborativo y económico, presupuestos bloqueantes).
+1. Revisar y aprobar las Fases 5 a 14 (hechas seguidas por su pedido). Probar en la app real: Clientes → empresa → oportunidad → demo privada → cotización → propuesta; Política comercial; Reuniones → Generar archivos; Finanzas; Agentes IA → Trabajo nocturno.
+2. Decidir sobre la Fase 15 (remoto): requiere permiso explícito porque implica cuentas en la nube, posibles costos y cambio de arquitectura.
+3. Recomendado: revisión legal de la política comercial antes de usar la comunicación a escala (docs/fase-11/PLAN.md).
 
 ## Siguiente paso exacto (cuando se apruebe)
-Fase 5: presentar objetivo, riesgos y criterios (§4). Selección automática de IA por capacidad, disponibilidad y cuota; reemplazo automático ante `quota`/`auth`/`network` con traspaso de contexto (historial compacto, porque las sesiones son por IA); modo colaborativo (revisión independiente de cambios críticos: una IA propone y otra revisa); modo económico; presupuestos por día y por proyecto que bloqueen; comprobación real con el plan Free de ChatGPT cuando cambie.
+Fase 15 — Funcionamiento con la PC apagada (§51), **solo evaluación**: comparar opciones (Firebase/Google Cloud, una VPS pequeña, ejecución remota de los CLI oficiales y sus términos), costos estimados en soles, restricciones de las suscripciones (no se puede prometer 24/7 con la PC apagada usando la suscripción local), y un plan de migración progresiva que conserve la opción local. No crear cuentas, no activar facturación, no desplegar sin autorización. Después: Fase 16 (auditoría final: seguridad, dependencias, accesibilidad, rendimiento, instalación) y Fase 17 (expansión).
 
 ## Rutas útiles (se detectan solas: `app/core/ai/agents.ts`)
 - Claude: `%USERPROFILE%\.vscode\extensions\anthropic.claude-code-*\resources\native-binary\claude.exe`
