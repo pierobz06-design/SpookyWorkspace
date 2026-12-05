@@ -12,11 +12,14 @@ export interface Settings {
   vscodeAutoOpen: boolean;
   agentsDefault: AgentId;
   agentsDisabled: AgentId[];
+  agentsFailover: boolean;
+  budgetDailyRuns: number;
+  budgetProjectDailyRuns: number;
 }
 
 export interface AttentionItem {
   id: string;
-  type: 'emergency_stop' | 'task_review' | 'task_failed';
+  type: 'emergency_stop' | 'task_review' | 'task_failed' | 'budget_exceeded';
   title: string;
   detail: string | null;
   taskId?: string;
@@ -81,6 +84,7 @@ export interface Project {
   lastOpenedAt: string | null;
   folderExists: boolean | null;
   watching: boolean;
+  options: { collabReview: boolean; economy: boolean };
 }
 
 export interface Conversation {
@@ -95,6 +99,16 @@ export interface Conversation {
 }
 
 export type AgentId = 'claude' | 'codex' | 'gemini';
+export type AgentChoice = AgentId | 'auto';
+
+export interface BudgetState {
+  used: number;
+  limit: number;
+  exceeded: boolean;
+  projectUsed: number;
+  projectLimit: number;
+  projectExceeded: boolean;
+}
 
 export interface QuotaWindow {
   label: string;
@@ -115,6 +129,8 @@ export interface AgentStatus {
   checkedAt: string;
   enabled: boolean;
   available: boolean;
+  unavailableReason: string | null;
+  pause: { until: string; reason: string } | null;
 }
 
 export interface AgentRun {
@@ -139,7 +155,8 @@ export interface Message {
   author: string | null;
   createdAt: string;
   status: 'streaming' | 'complete' | 'error' | 'proposal' | 'applied' | 'cancelled';
-  agent: AgentId | null;
+  agent: AgentChoice | null;
+  route: string | null;
   attachments: { id: string; name: string; mime: string; size: number }[];
   reply: { taskId: string; status: string } | null;
 }
@@ -257,7 +274,7 @@ export const api = {
   settings: () => request<Settings>('GET', '/api/settings'),
   updateSettings: (
     patch: Partial<
-      Pick<Settings, 'theme' | 'sidebarCollapsed' | 'idleShutdownMinutes' | 'backupsRetention' | 'projectsDefaultRoot' | 'vscodeAutoOpen' | 'agentsDefault' | 'agentsDisabled'>
+      Pick<Settings, 'theme' | 'sidebarCollapsed' | 'idleShutdownMinutes' | 'backupsRetention' | 'projectsDefaultRoot' | 'vscodeAutoOpen' | 'agentsDefault' | 'agentsDisabled' | 'agentsFailover' | 'budgetDailyRuns' | 'budgetProjectDailyRuns'>
     >,
   ) => request<Settings>('PATCH', '/api/settings', patch),
   integrations: () => request<Integrations>('GET', '/api/system/integrations'),
@@ -268,7 +285,7 @@ export const api = {
   project: (id: string) => request<Project>('GET', `/api/projects/${id}`),
   createProject: (body: { name: string; kind: ProjectKind; description?: string; createFolder: boolean }) => request<Project>('POST', '/api/projects', body),
   importProject: (body: { path: string; name?: string; kind: ProjectKind; description?: string }) => request<Project>('POST', '/api/projects/import', body),
-  updateProject: (id: string, patch: Partial<Pick<Project, 'name' | 'description' | 'instructions' | 'supervisionMode' | 'status'>>) =>
+  updateProject: (id: string, patch: Partial<Pick<Project, 'name' | 'description' | 'instructions' | 'supervisionMode' | 'status'>> & { options?: Partial<Project['options']> }) =>
     request<Project>('PATCH', `/api/projects/${id}`, patch),
   removeProject: (id: string, confirmName: string) => request<{ removed: boolean }>('DELETE', `/api/projects/${id}`, { confirmName }),
   openProject: (id: string, target: 'vscode' | 'explorer', path?: string) =>
@@ -283,11 +300,13 @@ export const api = {
   createConversation: (projectId: string) => request<Conversation>('POST', `/api/projects/${projectId}/conversations`, {}),
   updateConversation: (id: string, patch: { title?: string; archived?: boolean }) => request<{ updated: boolean }>('PATCH', `/api/conversations/${id}`, patch),
   messages: (conversationId: string) => request<{ messages: Message[] }>('GET', `/api/conversations/${conversationId}/messages`),
-  sendMessage: (conversationId: string, content: string, attachments: { name: string; mime: string; data: string }[], agent: AgentId) =>
+  sendMessage: (conversationId: string, content: string, attachments: { name: string; mime: string; data: string }[], agent: AgentChoice) =>
     request<Message>('POST', `/api/conversations/${conversationId}/messages`, attachments.length ? { content, attachments, agent } : { content, agent }),
   approveProposal: (messageId: string) => request<Message>('POST', `/api/messages/${messageId}/approve`, {}),
   agents: (refresh = false) =>
-    request<{ agents: AgentStatus[]; default: AgentId; maxConcurrency: number; runs: AgentRun[] }>('GET', `/api/agents${refresh ? '?refresh=1' : ''}`),
+    request<{ agents: AgentStatus[]; default: AgentId; maxConcurrency: number; runs: AgentRun[]; failover: boolean; budget: BudgetState }>('GET', `/api/agents${refresh ? '?refresh=1' : ''}`),
+  resumeAgent: (id: AgentId) => request<{ resumed: boolean }>('POST', `/api/agents/${id}/resume`, {}),
+  extendBudget: (runs: number) => request<BudgetState>('POST', '/api/budget/extend', { runs }),
   geminiSignIn: () => request<{ opened: boolean }>('POST', '/api/agents/gemini/sign-in', {}),
 
   commands: (projectId: string) => request<{ commands: SavedCommand[]; runs: CommandRun[] }>('GET', `/api/projects/${projectId}/commands`),

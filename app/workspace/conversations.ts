@@ -5,6 +5,7 @@ import { getRow, getRows, run, transaction, type Db } from '../core/db/database.
 import { TaskQueue, type TaskStatus } from '../core/queue/taskQueue.ts';
 import { indexEntity } from '../core/search.ts';
 import { AGENT_INFO, type AgentId } from '../core/ai/agents.ts';
+import type { AgentChoice } from '../core/ai/router.ts';
 import { getProject, ProjectError } from './projects.ts';
 
 /**
@@ -46,7 +47,9 @@ export interface Message {
   createdAt: string;
   status: MessageStatus;
   /** IA a la que se dirige (mensaje del usuario) o que respondió (mensaje del asistente). */
-  agent: AgentId | null;
+  agent: AgentChoice | null;
+  /** Motivo de la elección automática o del relevo entre IA. */
+  route: string | null;
   attachments: Attachment[];
   /** Estado de la respuesta en cola (solo mensajes del usuario). */
   reply: { taskId: string; status: TaskStatus } | null;
@@ -175,7 +178,8 @@ export function listMessages(db: Db, conversationId: string, options: { before?:
     author: r.author,
     createdAt: r.created_at,
     status: r.status,
-    agent: (r.meta ? ((JSON.parse(r.meta) as { agent?: AgentId }).agent ?? null) : null),
+    agent: (r.meta ? ((JSON.parse(r.meta) as { agent?: AgentChoice }).agent ?? null) : null),
+    route: (r.meta ? ((JSON.parse(r.meta) as { route?: string }).route ?? null) : null),
     attachments: attachments.get(r.id) ?? [],
     reply: r.task_id && r.task_status ? { taskId: r.task_id, status: r.task_status } : null,
   }));
@@ -207,10 +211,11 @@ export function safeFileName(name: string): string {
 export function postUserMessage(
   db: Db,
   conversationId: string,
-  input: { content: string; attachments?: NewAttachment[]; agent?: AgentId },
+  input: { content: string; attachments?: NewAttachment[]; agent?: AgentChoice },
   attachmentsDir: string,
 ): Message {
-  const agent: AgentId = input.agent ?? 'claude';
+  const agent: AgentChoice = input.agent ?? 'claude';
+  const agentName = agent === 'auto' ? 'La IA automática' : AGENT_INFO[agent].name;
   const conversation = getConversationRow(db, conversationId);
   const content = input.content.trim();
   const files = input.attachments ?? [];
@@ -256,7 +261,7 @@ export function postUserMessage(
       const { task } = new TaskQueue(db).enqueue({
         kind: 'chat.reply',
         idempotencyKey: `chat.reply:${messageId}`,
-        payload: { title: `${AGENT_INFO[agent].name} responde en «${title}»`, projectId, conversationId, messageId, agent, phase: 'answer' },
+        payload: { title: `${agentName} responde en «${title}»`, projectId, conversationId, messageId, agent, phase: 'answer' },
         resumePolicy: 'retry',
       });
       run(db, 'UPDATE messages SET task_id = ? WHERE id = ?', task.id, messageId);

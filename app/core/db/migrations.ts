@@ -218,6 +218,22 @@ CREATE TABLE agent_quota (
 ) STRICT;
 `,
   },
+  {
+    version: 4,
+    name: 'orquestacion',
+    sql: `
+ALTER TABLE projects ADD COLUMN options TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(options));
+
+CREATE TABLE agent_health (
+  agent          TEXT PRIMARY KEY CHECK (agent IN ('claude', 'codex', 'gemini')),
+  paused_until   TEXT,
+  reason         TEXT,
+  failures       INTEGER NOT NULL DEFAULT 0,
+  window_started TEXT,
+  updated_at     TEXT NOT NULL
+) STRICT;
+`,
+  },
 ];
 
 export class MigrationError extends Error {

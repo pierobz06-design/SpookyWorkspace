@@ -37,3 +37,8 @@ Solo las **aprobadas** por el usuario son vinculantes.
 | D-030 | 2026-12-04 | Supervisado y Aprendizaje: primero lectura y propuesta (marca `[[PROPUESTA]]`); los cambios se aplican solo tras "Aprobar y aplicar", en la misma sesión del agente | §36: aprobación por etapas | Aplicada |
 | D-031 | 2026-12-04 | Una sesión por conversación y por IA (`agent_sessions`): se retoma sin reenviar el historial | Ahorro de tokens (§18) | Aplicada |
 | D-032 | 2026-12-04 | Las pruebas automáticas nunca llaman a las IA reales (IA simulada); las pruebas reales se hacen a mano, pequeñas y sobre carpetas temporales | No gastar cuota (§17, §58) | Aplicada |
+| D-033 | 2026-12-05 | Selección automática de IA con reglas deterministas (tipo de petición + disponibilidad + rapidez medida); nunca se consulta a una IA para decidir | §10 y §18 | Aplicada (Fase 5 autorizada) |
+| D-034 | 2026-12-05 | Relevo automático ante cuota, sesión, instalación, conexión o tiempo agotado; máximo 2 relevos; disyuntor que pausa a la IA hasta que se renueve su cuota (o 30 min) | §12, sin bucles | Aplicada |
+| D-035 | 2026-12-05 | Revisión independiente opcional por proyecto: una IA distinta revisa en solo lectura lo que otra aplicó | §11: sin autoaprobación | Aplicada |
+| D-036 | 2026-12-05 | Presupuesto preventivo: 60 respuestas de IA al día por defecto (configurable, por proyecto opcional); al llegar al límite las tareas esperan en la cola, no fallan | §52 | Aplicada; revisable |
+| D-037 | 2026-12-05 | Modo económico por proyecto: menos razonamiento (`--effort low`, `model_reasoning_effort=low`) e historial de 6 mensajes | §16 | Aplicada |

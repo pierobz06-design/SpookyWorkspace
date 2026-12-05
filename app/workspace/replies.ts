@@ -4,35 +4,47 @@ import path from 'node:path';
 import { runAgentCli, type AgentRunner, type ErrorKind } from '../core/ai/adapters.ts';
 import { AGENT_IDS, AGENT_INFO, saveQuota, type AgentId } from '../core/ai/agents.ts';
 import { accessFor, buildPrompt, extractProposal, needsApproval, type HistoryItem, type Phase } from '../core/ai/prompt.ts';
-import { getRow, getRows, run, type Db } from '../core/db/database.ts';
+import { availability, budgetState, chooseAgent, recordFailure, recordSuccess, type AgentChoice } from '../core/ai/router.ts';
+import { getRow, getRows, run, transaction, type Db } from '../core/db/database.ts';
 import { LeaseLostError, TaskQueue, type Task } from '../core/queue/taskQueue.ts';
 import { indexEntity } from '../core/search.ts';
 import { audit } from '../core/security/audit.ts';
 import { getSetting } from '../core/settings.ts';
 import { messageAttachmentFiles } from './conversations.ts';
 import { addEvent } from './events.ts';
-import { getProject } from './projects.ts';
+import { getProject, type Project } from './projects.ts';
 
 /**
- * Trabajador de respuestas del chat (Fase 4, modo directo y selección manual).
- * Toma de la cola persistente las tareas `chat.reply`, ejecuta la IA elegida con su CLI oficial,
- * transmite la respuesta en vivo, guarda la sesión del agente para retomarla (ahorro de tokens),
- * registra el consumo y clasifica los errores. Respeta la cancelación, la parada de emergencia,
- * el límite de agentes simultáneos y las IA desactivadas.
+ * Trabajador de respuestas del chat (Fases 4 y 5).
+ * Toma de la cola persistente las tareas `chat.reply` y:
+ *  - elige la IA (manual o automática, con reglas deterministas),
+ *  - respeta el presupuesto diario (la tarea espera, no falla),
+ *  - ejecuta el CLI oficial y transmite la respuesta en vivo,
+ *  - guarda la sesión del agente para retomarla (ahorro de tokens),
+ *  - ante cuota, sesión o conexión, pausa esa IA (disyuntor) y otra continúa (relevo, máx. 2),
+ *  - tras aplicar cambios, puede pedir una revisión independiente a OTRA IA,
+ *  - registra el consumo y respeta cancelación, parada de emergencia y concurrencia.
  */
 
 const LEASE_MS = 120_000;
 const HEARTBEAT_MS = 20_000;
 const TICK_MS = 1500;
 const STREAM_FLUSH_MS = 400;
+const NO_AGENT_RETRY_MS = 10 * 60_000;
+const MAX_FAILOVERS = 2;
 const NON_RETRYABLE: ErrorKind[] = ['quota', 'auth', 'not_installed', 'cancelled', 'timeout'];
+const FAILOVER_KINDS: ErrorKind[] = ['quota', 'auth', 'not_installed', 'network', 'timeout'];
 
 interface ReplyPayload {
   projectId: string;
   conversationId: string;
   messageId: string;
-  agent?: AgentId;
+  agent?: AgentChoice;
   phase?: Phase;
+  /** IA que ya intentaron esta tarea y no pudieron (relevo). */
+  failoverFrom?: AgentId[];
+  /** IA que aplicó los cambios (para que la revisión la haga otra). */
+  reviewOf?: AgentId;
 }
 
 export interface ReplyWorkerOptions {
@@ -42,6 +54,12 @@ export interface ReplyWorkerOptions {
   owner?: string;
   /** Cada cuánto se renueva el arrendamiento y se comprueba si hay que cancelar. */
   heartbeatMs?: number;
+}
+
+function tomorrowMidnight(now = new Date()): Date {
+  const d = new Date(now);
+  d.setHours(24, 0, 0, 0);
+  return d;
 }
 
 export class ReplyWorker {
@@ -77,22 +95,45 @@ export class ReplyWorker {
   /** Intenta tomar una tarea; devuelve la promesa de su procesamiento (útil en pruebas). */
   tick(): Promise<void> | undefined {
     if (this.#stopping) return undefined;
-    const max = getSetting(this.#db, 'agents.maxConcurrency');
-    if (this.#active.size >= max) return undefined;
+    if (this.#active.size >= getSetting(this.#db, 'agents.maxConcurrency')) return undefined;
+    // Presupuesto diario total alcanzado: las tareas esperan en la cola (control preventivo, §52).
+    if (budgetState(this.#db, null).exceeded) return undefined;
     const task = this.#queue.lease(this.#owner, LEASE_MS, ['chat.reply']);
     if (!task) return undefined;
     return this.#process(task);
   }
 
+  /** Decide qué IA atiende la tarea. null = ninguna disponible ahora. */
+  #resolveAgent(payload: ReplyPayload, project: Project, content: string): { agent: AgentId; route: string | null } | null {
+    const tried = payload.failoverFrom ?? [];
+    const exclude = payload.reviewOf ? [...tried, payload.reviewOf] : tried;
+    const hasFolder = Boolean(project.path && project.folderExists);
+    const requested = payload.agent && payload.agent !== 'auto' && (AGENT_IDS as readonly string[]).includes(payload.agent) ? payload.agent : null;
+
+    if (requested && !exclude.includes(requested)) {
+      const avail = availability(this.#db)[requested];
+      const relay = tried.length ? `Relevo: continúa ${AGENT_INFO[requested].name} (${tried.map((a) => AGENT_INFO[a].name).join(', ')} no pudo)` : null;
+      if (avail.ok) return { agent: requested, route: relay };
+      if (!getSetting(this.#db, 'agents.failover')) return { agent: requested, route: null };
+      const alt = chooseAgent(this.#db, { content, projectKind: project.kind, hasFolder, exclude: [...exclude, requested] });
+      return alt ? { agent: alt.agent, route: `${AGENT_INFO[requested].name} no está disponible (${avail.reason}); responde ${AGENT_INFO[alt.agent].name}` } : null;
+    }
+    const decision = chooseAgent(this.#db, { content, projectKind: project.kind, hasFolder, exclude });
+    if (!decision) return null;
+    if (payload.reviewOf) return { agent: decision.agent, route: `Revisión independiente: ${AGENT_INFO[decision.agent].name} revisa lo que aplicó ${AGENT_INFO[payload.reviewOf].name}` };
+    if (tried.length) return { agent: decision.agent, route: `Relevo: continúa ${AGENT_INFO[decision.agent].name} (${tried.map((a) => AGENT_INFO[a].name).join(', ')} no pudo)` };
+    return { agent: decision.agent, route: decision.reason };
+  }
+
   async #process(task: Task): Promise<void> {
     const payload = task.payload as ReplyPayload;
-    const agent: AgentId = payload.agent && (AGENT_IDS as readonly string[]).includes(payload.agent) ? payload.agent : getSetting(this.#db, 'agents.default');
-    const phase: Phase = payload.phase === 'apply' ? 'apply' : 'answer';
+    const phase: Phase = payload.phase === 'apply' || payload.phase === 'review' ? payload.phase : 'answer';
     const controller = new AbortController();
     this.#active.set(task.id, controller);
     const started = Date.now();
     const runId = randomUUID();
     let replyId: string | null = null;
+    let agent: AgentId | null = null;
 
     const heartbeat = setInterval(() => {
       try {
@@ -103,16 +144,26 @@ export class ReplyWorker {
     }, this.#heartbeatMs);
 
     try {
-      if (getSetting(this.#db, 'agents.disabled').includes(agent)) {
-        this.#fail(task, null, `${AGENT_INFO[agent].name} está desactivada en Agentes IA.`, false);
-        return;
-      }
       const project = getProject(this.#db, payload.projectId);
       const message = getRow<{ content: string }>(this.#db, 'SELECT content FROM messages WHERE id = ?', payload.messageId);
-      if (!message) {
-        this.#fail(task, null, 'El mensaje ya no existe.', false);
+      if (!message) return this.#fail(task, null, 'El mensaje ya no existe.', false);
+
+      // Presupuesto por proyecto: la tarea espera hasta mañana sin contarse como fallo.
+      const budget = budgetState(this.#db, project.id);
+      if (budget.projectExceeded) {
+        this.#queue.defer(task.id, this.#owner, tomorrowMidnight(), `Presupuesto diario del proyecto alcanzado (${budget.projectLimit} respuestas).`);
         return;
       }
+
+      const route = this.#resolveAgent(payload, project, message.content);
+      if (!route) {
+        // §10: si no hay IA disponible, la tarea se conserva y espera condiciones válidas.
+        this.#queue.defer(task.id, this.#owner, new Date(Date.now() + NO_AGENT_RETRY_MS), 'Ninguna IA disponible ahora; se reintentará en 10 minutos.');
+        return;
+      }
+      agent = route.agent;
+      if (getSetting(this.#db, 'agents.disabled').includes(agent)) return this.#fail(task, null, `${AGENT_INFO[agent].name} está desactivada en Agentes IA.`, false);
+
       const hasFolder = Boolean(project.path && project.folderExists);
       const access = accessFor(project.supervisionMode, phase, hasFolder);
       const cwd = hasFolder ? project.path! : path.join(this.#attachmentsDir, project.id);
@@ -121,9 +172,9 @@ export class ReplyWorker {
       const session = getRow<{ session_id: string }>(this.#db, 'SELECT session_id FROM agent_sessions WHERE conversation_id = ? AND agent = ?', payload.conversationId, agent);
       const history: HistoryItem[] = session
         ? []
-        : getRows<HistoryItem & { id: string }>(
+        : getRows<HistoryItem>(
             this.#db,
-            `SELECT id, role, author, content FROM messages WHERE conversation_id = ? AND id <> ? AND status IN ('complete', 'proposal', 'applied')
+            `SELECT role, author, content FROM messages WHERE conversation_id = ? AND id <> ? AND status IN ('complete', 'proposal', 'applied')
              ORDER BY created_at, rowid`,
             payload.conversationId,
             payload.messageId,
@@ -139,6 +190,8 @@ export class ReplyWorker {
         content: message.content,
         attachments: attachments.map((a) => ({ name: a.name, path: a.path })),
         history,
+        economy: project.options.economy,
+        takeoverFrom: payload.failoverFrom?.length ? payload.failoverFrom.map((a) => AGENT_INFO[a].name).join(' y ') : null,
       });
 
       // Mensaje del asistente que se va llenando en vivo.
@@ -151,7 +204,7 @@ export class ReplyWorker {
         payload.conversationId,
         AGENT_INFO[agent].name,
         now,
-        JSON.stringify({ agent, phase, access, runId, replyTo: payload.messageId }),
+        JSON.stringify({ agent, phase, access, runId, replyTo: payload.messageId, ...(route.route ? { route: route.route } : {}), economy: project.options.economy }),
       );
       run(
         this.#db,
@@ -163,7 +216,7 @@ export class ReplyWorker {
         access,
         now,
       );
-      audit(this.#db, { actor: AGENT_INFO[agent].name, action: 'agent.run', target: project.id, outcome: 'ok', details: { access, phase, resumed: Boolean(session) } });
+      audit(this.#db, { actor: AGENT_INFO[agent].name, action: 'agent.run', target: project.id, outcome: 'ok', details: { access, phase, resumed: Boolean(session), route: route.route } });
 
       let pending: string | null = null;
       const flush = () => {
@@ -171,7 +224,7 @@ export class ReplyWorker {
         pending = null;
       };
       const streamTimer = setInterval(flush, STREAM_FLUSH_MS);
-
+      const currentAgent = agent;
       const attachmentDirs = attachments.length ? [path.join(this.#attachmentsDir, project.id)] : [];
       const result = await this.#runner(
         {
@@ -182,26 +235,24 @@ export class ReplyWorker {
           sessionId: session?.session_id ?? null,
           addDirs: attachmentDirs.filter((d) => d !== cwd),
           images: attachments.filter((a) => a.mime.startsWith('image/')).map((a) => a.path),
+          economy: project.options.economy,
         },
         {
           onText: (text) => (pending = extractProposal(text).text),
-          onSession: (id) => this.#saveSession(payload.conversationId, agent, id),
-          onQuota: (windows) => saveQuota(this.#db, agent, windows, 'última respuesta'),
+          onSession: (id) => this.#saveSession(payload.conversationId, currentAgent, id),
+          onQuota: (windows) => saveQuota(this.#db, currentAgent, windows, 'última respuesta'),
         },
         controller.signal,
       );
       clearInterval(streamTimer);
       pending = null;
       if (result.sessionId) this.#saveSession(payload.conversationId, agent, result.sessionId);
-
       const duration = Date.now() - started;
       const usage = [result.inputTokens, result.outputTokens, result.costUsdEstimated, duration];
 
       if (!result.ok || result.error) {
         const kind = result.error?.kind ?? 'other';
         const cancelled = kind === 'cancelled' || controller.signal.aborted;
-        const partial = result.text ? `${extractProposal(result.text).text}\n\n— ` : '';
-        run(this.#db, 'UPDATE messages SET content = ?, status = ? WHERE id = ?', `${partial}${result.error?.message ?? 'Error desconocido.'}`, cancelled ? 'cancelled' : 'error', replyId);
         run(
           this.#db,
           'UPDATE agent_runs SET status = ?, error_kind = ?, error = ?, input_tokens = ?, output_tokens = ?, cost_usd_estimated = ?, duration_ms = ?, ended_at = ? WHERE id = ?',
@@ -213,17 +264,23 @@ export class ReplyWorker {
           runId,
         );
         if (cancelled) {
+          run(this.#db, "UPDATE messages SET content = ?, status = 'cancelled' WHERE id = ?", `${result.text ? `${extractProposal(result.text).text}\n\n— ` : ''}${result.error?.message ?? 'Detenida.'}`, replyId);
           try {
             this.#queue.acknowledgeCancel(task.id, this.#owner);
           } catch (e) {
             if (!(e instanceof LeaseLostError)) throw e;
           }
-        } else {
-          this.#fail(task, kind, result.error?.message ?? 'Error', !NON_RETRYABLE.includes(kind));
+          return;
         }
+        const pause = recordFailure(this.#db, agent, kind);
+        if (this.#tryFailover(task, payload, agent, kind, replyId, result.error?.message ?? '', pause?.reason ?? null)) return;
+        const partial = result.text ? `${extractProposal(result.text).text}\n\n— ` : '';
+        run(this.#db, "UPDATE messages SET content = ?, status = 'error' WHERE id = ?", `${partial}${result.error?.message ?? 'Error desconocido.'}`, replyId);
+        this.#fail(task, kind, result.error?.message ?? 'Error', !NON_RETRYABLE.includes(kind));
         return;
       }
 
+      recordSuccess(this.#db, agent);
       const { text, proposal } = extractProposal(result.text);
       const status = proposal && needsApproval(project.supervisionMode) && phase === 'answer' && hasFolder ? 'proposal' : 'complete';
       run(this.#db, 'UPDATE messages SET content = ?, status = ? WHERE id = ?', text, status, replyId);
@@ -236,14 +293,24 @@ export class ReplyWorker {
       );
       run(this.#db, 'UPDATE conversations SET updated_at = ? WHERE id = ?', new Date().toISOString(), payload.conversationId);
       indexEntity(this.#db, 'message', `${project.id}:${payload.conversationId}:${replyId}`, AGENT_INFO[agent].name, text);
+      const name = AGENT_INFO[agent].name;
       addEvent(
         this.#db,
         project.id,
-        phase === 'apply' ? 'agent.applied' : access === 'write' ? 'agent.worked' : 'agent.replied',
-        phase === 'apply' ? `${AGENT_INFO[agent].name} aplicó el plan aprobado` : status === 'proposal' ? `${AGENT_INFO[agent].name} propuso cambios (pendiente de aprobación)` : `${AGENT_INFO[agent].name} respondió`,
-        { durationMs: duration, access },
+        phase === 'apply' ? 'agent.applied' : phase === 'review' ? 'agent.reviewed' : access === 'write' ? 'agent.worked' : 'agent.replied',
+        phase === 'apply'
+          ? `${name} aplicó el plan aprobado`
+          : phase === 'review'
+            ? `${name} hizo una revisión independiente`
+            : status === 'proposal'
+              ? `${name} propuso cambios (pendiente de aprobación)`
+              : `${name} respondió`,
+        { durationMs: duration, access, ...(route.route ? { route: route.route } : {}) },
       );
-      this.#queue.complete(task.id, this.#owner, { replyId, runId, status });
+      this.#queue.complete(task.id, this.#owner, { replyId, runId, status, agent });
+
+      // Revisión independiente (§11): tras aplicar cambios, otra IA los revisa en solo lectura.
+      if ((phase === 'apply' || (phase === 'answer' && access === 'write')) && project.options.collabReview) this.#enqueueReview(project, payload.conversationId, agent, text);
     } catch (error) {
       if (error instanceof LeaseLostError) return;
       const message = error instanceof Error ? error.message : String(error);
@@ -254,6 +321,64 @@ export class ReplyWorker {
       clearInterval(heartbeat);
       this.#active.delete(task.id);
     }
+  }
+
+  /** Relevo: la tarea pasa a otra IA disponible. Devuelve true si se hizo. */
+  #tryFailover(task: Task, payload: ReplyPayload, agent: AgentId, kind: ErrorKind, replyId: string, errorMessage: string, pauseReason: string | null): boolean {
+    if (!FAILOVER_KINDS.includes(kind) || !getSetting(this.#db, 'agents.failover')) return false;
+    const tried = [...(payload.failoverFrom ?? []), agent];
+    if (tried.length > MAX_FAILOVERS) return false;
+    const project = getProject(this.#db, payload.projectId);
+    const content = getRow<{ content: string }>(this.#db, 'SELECT content FROM messages WHERE id = ?', payload.messageId)?.content ?? '';
+    const next = chooseAgent(this.#db, { content, projectKind: project.kind, hasFolder: Boolean(project.path && project.folderExists), exclude: payload.reviewOf ? [...tried, payload.reviewOf] : tried });
+    if (!next) return false;
+    const name = AGENT_INFO[agent].name;
+    transaction(this.#db, () => {
+      run(
+        this.#db,
+        "UPDATE messages SET content = ?, status = 'error' WHERE id = ?",
+        `${errorMessage}\n\nContinúa ${AGENT_INFO[next.agent].name} automáticamente.${pauseReason ? ` ${name} queda en pausa: ${pauseReason.toLowerCase()}.` : ''}`,
+        replyId,
+      );
+      this.#queue.complete(task.id, this.#owner, { failover: true, from: agent, to: next.agent });
+      const { task: nextTask } = this.#queue.enqueue({
+        kind: 'chat.reply',
+        idempotencyKey: `chat.reply:${payload.messageId}:relevo:${tried.length}`,
+        payload: { ...payload, title: `${AGENT_INFO[next.agent].name} continúa la tarea de ${name}`, agent: next.agent, failoverFrom: tried },
+        resumePolicy: payload.phase === 'apply' ? 'verify' : 'retry',
+      });
+      run(this.#db, 'UPDATE messages SET task_id = ? WHERE id = ?', nextTask.id, payload.messageId);
+    });
+    addEvent(this.#db, payload.projectId, 'agent.failover', `${name} no pudo (${kind}); continúa ${AGENT_INFO[next.agent].name}`);
+    audit(this.#db, { actor: 'sistema', action: 'agent.failover', target: payload.projectId, outcome: 'ok', details: { from: agent, to: next.agent, kind } });
+    return true;
+  }
+
+  #enqueueReview(project: Project, conversationId: string, applier: AgentId, applyText: string): void {
+    const reviewer = chooseAgent(this.#db, { content: 'revisa el código', projectKind: project.kind, hasFolder: true, exclude: [applier] });
+    if (!reviewer) {
+      addEvent(this.#db, project.id, 'agent.review_skipped', 'Revisión independiente pendiente: no hay otra IA disponible');
+      return;
+    }
+    const messageId = randomUUID();
+    transaction(this.#db, () => {
+      run(
+        this.#db,
+        "INSERT INTO messages (id, conversation_id, role, content, created_at, meta) VALUES (?, ?, 'system', ?, ?, ?)",
+        messageId,
+        conversationId,
+        `Revisión independiente: revisa los cambios que acaba de aplicar ${AGENT_INFO[applier].name}. Su resumen fue:\n${applyText.slice(0, 3000)}`,
+        new Date().toISOString(),
+        JSON.stringify({ agent: reviewer.agent, review: true }),
+      );
+      const { task } = this.#queue.enqueue({
+        kind: 'chat.reply',
+        idempotencyKey: `chat.review:${messageId}`,
+        payload: { title: `${AGENT_INFO[reviewer.agent].name} revisa los cambios de ${AGENT_INFO[applier].name}`, projectId: project.id, conversationId, messageId, agent: 'auto', phase: 'review', reviewOf: applier },
+        resumePolicy: 'retry',
+      });
+      run(this.#db, 'UPDATE messages SET task_id = ? WHERE id = ?', task.id, messageId);
+    });
   }
 
   #saveSession(conversationId: string, agent: AgentId, sessionId: string): void {

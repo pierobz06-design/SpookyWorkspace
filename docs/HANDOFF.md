@@ -1,11 +1,15 @@
 # HANDOFF — estado actual (se reemplaza en cada sesión, no se acumula)
 
 **Actualizado:** 2026-12-04 · **Agente:** Claude Code (Opus 5.5)
-**Fase actual:** 4 completada → **Fase 5 autorizada, sin empezar el código.** Plan detallado: `docs/fase-5/PLAN.md` (empezar por la subetapa 1).
-**Pausa voluntaria:** el 2026-12-05 se detuvo el trabajo con el 91 % del límite de 5 h de Claude usado, para no cortar a medias. Se retoma a la 01:00 (renovación del límite). Para ver el uso sin gastar casi nada: un `claude -p --model haiku` mínimo y leer `rate_limit_event` (ventanas `five_hour` y `seven_day`). Si Claude no está disponible, Codex o Gemini pueden continuar desde este archivo.
+**Fase actual:** 5 — Orquestación · **Estado:** completada (2026-12-05), pendiente de aprobación. Siguiente: Fase 6 — Repositorios y contexto.
+**Medidor de límite:** `node tools/claude-usage.ts` (consulta mínima con haiku). Pausar cerca del 98 % de la ventana de 5 h y dejar este archivo al día.
 **Repositorio:** https://github.com/pierobz06-design/SpookyWorkspace (público, `main`). Identidad de commits solo de este repositorio: `pierobz06-design <249880928+pierobz06-design@users.noreply.github.com>`.
 
-## Hecho en esta sesión
+## Fase 5 (2026-12-05)
+- `app/core/ai/router.ts` (Auto, disponibilidad, disyuntor y presupuesto), `ReplyWorker` reescrito (relevo, revisión, económico, aplazar), migración 4 (`projects.options`, `agent_health`), `TaskQueue.defer`, interfaz (Auto en el chat, motivo visible, Agentes IA con pausas, relevo y presupuesto, ajustes de orquestación por proyecto).
+- Pruebas: 96/96 y 20/20 E2E. Reales: relevo Claude (en pausa) → Gemini 12,5 s; Codex creó `suma.js` y Claude hizo la revisión independiente.
+
+## Hecho en la sesión anterior (Fase 4)
 - Fase 3 verificada: VS Code se abrió de verdad desde la app (carpeta + archivo) y reutilizó la ventana al repetir (§33). El usuario inició sesión en Antigravity CLI; su cuota está visible.
 - Política: los términos oficiales de Antigravity (sección 6) permiten el CLI sin modificar en modo headless → Gemini pasa a automático (D-027). Detalle y verificación en `docs/fase-4/PLAN.md`.
 - Fase 4: migración 3 (`messages.status/meta`, `agent_sessions`, `agent_runs`, `agent_quota`), `app/core/ai/*`, `app/workspace/replies.ts`, `app/server/routes/agents.ts`, chat con selector de IA, respuesta en vivo, propuesta → "Aprobar y aplicar", página **Agentes IA**.

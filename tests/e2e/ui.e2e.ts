@@ -34,6 +34,10 @@ const skip = !findEdge() || !fs.existsSync(path.join(ROOT_DIR, 'dist', 'web', 'i
  */
 const simulatedAgent: AgentRunner = async (req, cb) => {
   const step = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  if (req.agent === 'claude' && req.prompt.includes('PRUEBA_RELEVO')) {
+    return { ok: false, text: '', sessionId: null, inputTokens: null, outputTokens: null, costUsdEstimated: null, error: { kind: 'quota', message: 'Claude alcanzó su límite de uso.' } };
+  }
+  if (req.prompt.includes('PRUEBA_RELEVO')) return { ok: true, text: `Respondo yo (${req.agent}) porque Claude no pudo.`, sessionId: 's2', inputTokens: 10, outputTokens: 5, costUsdEstimated: null, error: null };
   cb.onSession?.('sesion-simulada');
   if (req.access === 'read') {
     const full = 'Propongo crear catalogo.html con la lista de productos y el carrito.';
@@ -73,7 +77,7 @@ after(async () => {
   if (skip) return;
   await browser?.close();
   await server?.stop('fin de pruebas');
-  cleanupTemp();
+  await cleanupTemp();
 });
 
 test('sin sesión no se muestra la aplicación', { skip }, async () => {
@@ -242,7 +246,7 @@ test('proyectos: estado vacío útil y creación real de un proyecto con carpeta
 
 test('chat con IA: respuesta en vivo, propuesta y aplicación solo tras aprobar', { skip }, async () => {
   await page.waitFor(bodyHas('Empieza la conversación'));
-  await page.waitFor(`document.querySelectorAll('.composer-bar label').length === 3`, 15_000);
+  await page.waitFor(`document.querySelectorAll('.composer-bar label').length === 4`, 15_000);
   await page.type('#composer', 'Necesito un catálogo con carrito y pagos.');
   await page.press('Enter');
   await page.waitFor(`document.querySelectorAll('.msg-user').length === 1`);
@@ -263,13 +267,25 @@ test('chat con IA: respuesta en vivo, propuesta y aplicación solo tras aprobar'
   await page.screenshot(path.join(SHOTS, '12-chat-aplicado.png'));
 });
 
+test('relevo visible: si Claude agota la cuota, otra IA continúa y se explica en el chat', { skip }, async () => {
+  await page.type('#composer', 'Pregunta general PRUEBA_RELEVO');
+  await page.press('Enter');
+  await page.waitFor(bodyHas('Continúa Gemini automáticamente'), 15_000);
+  await page.waitFor(bodyHas('porque Claude no pudo'), 15_000);
+  assert.match(await page.eval<string>('document.querySelector(".messages").innerText'), /Relevo: continúa Gemini/);
+  await settle();
+  await page.screenshot(path.join(SHOTS, '17-chat-relevo.png'));
+  await page.eval("fetch('/api/agents/claude/resume', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })");
+});
+
 test('Agentes IA: estado real de cada proveedor y actividad registrada', { skip }, async () => {
   await page.click('.nav-link', 'Agentes IA');
   await page.waitFor(`document.querySelector('h1')?.textContent === 'Agentes IA'`);
   await page.waitFor(bodyHas('Antigravity CLI'), 20_000);
   const text = await page.eval<string>('document.querySelector("main").innerText');
   for (const t of ['Claude', 'Codex', 'Gemini', 'Actividad reciente']) assert.ok(text.includes(t), t);
-  assert.equal(await page.eval(`document.querySelectorAll('main .switch').length`), 3);
+  assert.equal(await page.eval(`document.querySelectorAll('main .switch').length`), 4, '3 IA + relevo automático');
+  assert.match(text, /Presupuesto/);
   assert.match(text, /solo lectura/);
   assert.match(text, /con cambios/);
   await settle();
@@ -300,7 +316,7 @@ test('archivos: se ven los cambios hechos fuera de la app (como guardar en VS Co
 test('ejecución: comando real con salida en vivo y estado', { skip }, async () => {
   await page.click('.segmented button', 'Ejecución');
   await page.waitFor(bodyHas('Aún no has ejecutado nada'));
-  assert.match(await page.eval<string>('document.body.innerText'), /npm run dev/, 'sugerencias reales de package.json');
+  await page.waitFor(bodyHas('npm run dev'), 5000); // sugerencias reales de package.json (se cargan aparte)
   await page.type('input[aria-label="Comando"]', 'echo Compilación lista en http://localhost:5173/');
   await page.click('button.btn-primary', 'Ejecutar');
   await page.waitFor(`document.querySelector('.console')?.textContent.includes('Compilación lista')`, 8000);
@@ -315,6 +331,9 @@ test('ajustes del proyecto: supervisión y quitar sin borrar archivos', { skip }
   await page.waitFor(bodyHas('Modo de supervisión'));
   await page.click('label.row', 'Auditoría');
   await page.waitFor(bodyHas('Modo cambiado a Auditoría'));
+  await page.click('#ps-review');
+  await page.waitFor(bodyHas('Revisión independiente activada'));
+  assert.equal(await page.eval(`document.querySelector('#ps-review').checked`), true);
   await page.type('#ps-confirm', 'Tienda online');
   await page.click('button.btn-danger', 'Quitar');
   await page.waitFor(`location.pathname === '/proyectos'`);

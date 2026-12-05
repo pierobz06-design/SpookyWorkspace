@@ -14,6 +14,13 @@ export const SETTINGS = {
   'agents.default': z.enum(['claude', 'codex', 'gemini']).default('claude'),
   /** IA desactivadas por el usuario (p. ej. al cancelar una suscripción, §13). */
   'agents.disabled': z.array(z.enum(['claude', 'codex', 'gemini'])).max(3).default([]),
+  /** Si una IA falla por cuota, sesión o conexión, otra continúa la tarea (§12). */
+  'agents.failover': z.boolean().default(true),
+  /** Presupuesto preventivo (§52): respuestas de IA por día en total y por proyecto. 0 = sin límite. */
+  'budget.dailyRuns': z.number().int().min(0).max(1000).default(60),
+  'budget.projectDailyRuns': z.number().int().min(0).max(1000).default(0),
+  /** Ampliación puntual del presupuesto de hoy, decidida por el usuario. */
+  'budget.extraToday': z.object({ date: z.string().max(10), runs: z.number().int().min(0).max(1000) }).default({ date: '', runs: 0 }),
   'projects.defaultRoot': z.string().min(3).max(500).default('C:\\SpookyProjects'),
   /** Abrir Visual Studio Code automáticamente al crear o importar un proyecto de software. */
   'vscode.autoOpen': z.boolean().default(false),

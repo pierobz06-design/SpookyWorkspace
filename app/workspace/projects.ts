@@ -36,7 +36,18 @@ export interface Project {
   lastOpenedAt: string | null;
   /** La carpeta existe ahora mismo en el disco (null si el proyecto no tiene carpeta). */
   folderExists: boolean | null;
+  options: ProjectOptions;
 }
+
+/** Opciones de orquestación por proyecto (Fase 5). */
+export interface ProjectOptions {
+  /** Otra IA revisa en solo lectura los cambios aplicados (§11: sin autoaprobación). */
+  collabReview: boolean;
+  /** Menos razonamiento e historial más corto para ahorrar cuota (§16). */
+  economy: boolean;
+}
+
+const DEFAULT_OPTIONS: ProjectOptions = { collabReview: false, economy: false };
 
 export class ProjectError extends Error {
   override name = 'ProjectError';
@@ -60,6 +71,16 @@ interface ProjectRow {
   created_at: string;
   updated_at: string;
   last_opened_at: string | null;
+  options: string | null;
+}
+
+function parseOptions(raw: string | null): ProjectOptions {
+  try {
+    const o = JSON.parse(raw ?? '{}') as Partial<ProjectOptions>;
+    return { collabReview: o.collabReview === true, economy: o.economy === true };
+  } catch {
+    return { ...DEFAULT_OPTIONS };
+  }
 }
 
 function toProject(r: ProjectRow): Project {
@@ -77,6 +98,7 @@ function toProject(r: ProjectRow): Project {
     updatedAt: r.updated_at,
     lastOpenedAt: r.last_opened_at,
     folderExists: r.path ? fs.existsSync(r.path) : null,
+    options: parseOptions(r.options),
   };
 }
 
@@ -258,6 +280,7 @@ export interface ProjectPatch {
   instructions?: string;
   supervisionMode?: SupervisionMode;
   status?: 'active' | 'archived';
+  options?: Partial<ProjectOptions>;
 }
 
 const MODE_LABELS: Record<SupervisionMode, string> = {
@@ -297,6 +320,14 @@ export function updateProject(db: Db, id: string, patch: ProjectPatch, actor = '
       audit(db, { actor, action: 'project.supervision', target: id, outcome: 'ok', details: { from: before.supervisionMode, to: next.supervisionMode } });
     }
     if (next.status !== before.status) addEvent(db, id, 'project.status', next.status === 'archived' ? 'Proyecto archivado' : 'Proyecto reactivado');
+    if (patch.options) {
+      const options: ProjectOptions = { ...before.options, ...Object.fromEntries(Object.entries(patch.options).filter(([, v]) => typeof v === 'boolean')) };
+      run(db, 'UPDATE projects SET options = ? WHERE id = ?', JSON.stringify(options), id);
+      if (options.collabReview !== before.options.collabReview) {
+        addEvent(db, id, 'project.options', options.collabReview ? 'Revisión independiente activada' : 'Revisión independiente desactivada');
+      }
+      if (options.economy !== before.options.economy) addEvent(db, id, 'project.options', options.economy ? 'Modo económico activado' : 'Modo económico desactivado');
+    }
     index(db, { id, ...next });
   });
   return getProject(db, id);

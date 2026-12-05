@@ -105,6 +105,9 @@ const settingsPatch = z
     vscodeAutoOpen: SETTINGS['vscode.autoOpen'].removeDefault(),
     agentsDefault: SETTINGS['agents.default'].removeDefault(),
     agentsDisabled: SETTINGS['agents.disabled'].removeDefault(),
+    agentsFailover: SETTINGS['agents.failover'].removeDefault(),
+    budgetDailyRuns: SETTINGS['budget.dailyRuns'].removeDefault(),
+    budgetProjectDailyRuns: SETTINGS['budget.projectDailyRuns'].removeDefault(),
   })
   .partial()
   .strict();
@@ -123,6 +126,9 @@ function readSettings(db: Db) {
     vscodeAutoOpen: getSetting(db, 'vscode.autoOpen'),
     agentsDefault: getSetting(db, 'agents.default'),
     agentsDisabled: getSetting(db, 'agents.disabled'),
+    agentsFailover: getSetting(db, 'agents.failover'),
+    budgetDailyRuns: getSetting(db, 'budget.dailyRuns'),
+    budgetProjectDailyRuns: getSetting(db, 'budget.projectDailyRuns'),
   };
 }
 
@@ -259,6 +265,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     if (patch.vscodeAutoOpen !== undefined) changed['vscode.autoOpen'] = setSetting(db, 'vscode.autoOpen', patch.vscodeAutoOpen);
     if (patch.agentsDefault !== undefined) changed['agents.default'] = setSetting(db, 'agents.default', patch.agentsDefault);
     if (patch.agentsDisabled !== undefined) changed['agents.disabled'] = setSetting(db, 'agents.disabled', [...new Set(patch.agentsDisabled)]);
+    if (patch.agentsFailover !== undefined) changed['agents.failover'] = setSetting(db, 'agents.failover', patch.agentsFailover);
+    if (patch.budgetDailyRuns !== undefined) changed['budget.dailyRuns'] = setSetting(db, 'budget.dailyRuns', patch.budgetDailyRuns);
+    if (patch.budgetProjectDailyRuns !== undefined) changed['budget.projectDailyRuns'] = setSetting(db, 'budget.projectDailyRuns', patch.budgetProjectDailyRuns);
     // Cambios de apariencia no se auditan (son frecuentes y no afectan a la seguridad).
     const relevant = Object.keys(changed).filter((k) => !k.startsWith('appearance.'));
     if (relevant.length) audit(db, { actor: 'usuario', action: 'settings.update', outcome: 'ok', details: Object.fromEntries(relevant.map((k) => [k, changed[k]])) });

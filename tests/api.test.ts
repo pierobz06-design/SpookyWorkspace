@@ -52,6 +52,9 @@ test('ajustes: lectura con valores por defecto y cambios validados', async () =>
     vscodeAutoOpen: false,
     agentsDefault: 'claude',
     agentsDisabled: [],
+    agentsFailover: true,
+    budgetDailyRuns: 60,
+    budgetProjectDailyRuns: 0,
   });
   const changed = await app.inject({ method: 'PATCH', url: '/api/settings', headers: AUTH, payload: { theme: 'mixed', idleShutdownMinutes: 0 } });
   assert.equal(changed.statusCode, 200);

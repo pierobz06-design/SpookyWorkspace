@@ -1,4 +1,5 @@
 import { AGENT_INFO, type AgentId } from './ai/agents.ts';
+import { budgetState } from './ai/router.ts';
 import { getRows, type Db } from './db/database.ts';
 import { TaskQueue, type Task } from './queue/taskQueue.ts';
 import { isEmergencyStopped } from './system.ts';
@@ -10,7 +11,7 @@ import { isEmergencyStopped } from './system.ts';
 
 export interface AttentionItem {
   id: string;
-  type: 'emergency_stop' | 'task_review' | 'task_failed';
+  type: 'emergency_stop' | 'task_review' | 'task_failed' | 'budget_exceeded';
   title: string;
   detail: string | null;
   taskId?: string;
@@ -62,6 +63,16 @@ export function homeSummary(db: Db, now = new Date()): HomeSummary {
       type: 'emergency_stop',
       title: 'Parada de emergencia activa',
       detail: 'Ninguna tarea se ejecutará hasta que la reanudes en Configuración.',
+      at: now.toISOString(),
+    });
+  }
+  const budget = budgetState(db, null, now);
+  if (budget.exceeded && queue.counts().pending > 0) {
+    attention.push({
+      id: 'budget',
+      type: 'budget_exceeded',
+      title: 'Presupuesto diario de IA alcanzado',
+      detail: `Se usaron ${budget.used} de ${budget.limit} respuestas hoy. Las tareas esperan en la cola hasta mañana o hasta que amplíes el límite.`,
       at: now.toISOString(),
     });
   }

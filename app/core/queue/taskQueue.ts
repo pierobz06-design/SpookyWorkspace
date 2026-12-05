@@ -276,6 +276,26 @@ export class TaskQueue {
     });
   }
 
+  /**
+   * Devuelve la tarea a la cola para más tarde SIN contarla como fallo (no hay IA disponible,
+   * presupuesto alcanzado…). El intento no se descuenta.
+   */
+  defer(id: string, owner: string, until: Date, note: string): Task {
+    return transaction(this.#db, () => {
+      this.#assertOwner(id, owner);
+      run(
+        this.#db,
+        `UPDATE tasks SET status = 'pending', attempts = max(0, attempts - 1), next_run_at = ?, last_error = ?,
+                          lease_owner = NULL, lease_expires_at = NULL, updated_at = ? WHERE id = ?`,
+        until.toISOString(),
+        note.slice(0, MAX_ERROR_LENGTH),
+        this.#iso(),
+        id,
+      );
+      return this.get(id)!;
+    });
+  }
+
   /** Pendiente → se cancela ya. En curso → se marca y el trabajador la detiene en su próximo heartbeat. */
   requestCancel(id: string): Task {
     return transaction(this.#db, () => {

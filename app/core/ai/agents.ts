@@ -198,6 +198,11 @@ export async function checkAgent(db: Db, id: AgentId): Promise<AgentStatus> {
 
 const CACHE_MS = 10 * 60_000;
 let cache: { at: number; statuses: AgentStatus[] } | null = null;
+
+/** Último estado conocido sin lanzar comprobaciones (null si aún no se comprobó). */
+export function cachedAgentStatuses(): AgentStatus[] | null {
+  return cache?.statuses ?? null;
+}
 let inflight: Promise<AgentStatus[]> | null = null;
 
 /**

@@ -51,7 +51,15 @@ app/core/ai ── núcleo de IA (Fase 4)
 app/workspace/replies.ts  trabajador que procesa las tareas chat.reply de la cola
 app/server/routes/agents.ts  API de agentes y aprobación de propuestas
 ```
-Módulo futuro: `app/business` (Fase 9+). Orquestación avanzada (failover y modos colaborativo y económico) en la Fase 5.
+Módulo futuro: `app/business` (Fase 9+).
+
+## Orquestación (Fase 5, `app/core/ai/router.ts`)
+- **Auto**: tipo de petición (desarrollo, investigación o pregunta, por palabras clave y tipo de proyecto) → orden de preferencia → se descartan las IA no disponibles (desactivadas, sin sesión, en pausa o sin cuota) → en preguntas, la más rápida según la mediana medida. El motivo se guarda en el mensaje y se ve en el chat.
+- **Relevo**: ante `quota`, `auth`, `not_installed`, `network` o `timeout`, la tarea se cierra y se reencola con otra IA (`failoverFrom`), como máximo 2 veces. La nueva IA recibe el historial e instrucciones de revisar el estado real.
+- **Disyuntor** (`agent_health`): cuota → pausa hasta la renovación conocida (o 30 min); sesión o instalación → 30 min; 3 fallos de red en 10 min → 10 min. Se puede quitar desde Agentes IA.
+- **Presupuesto**: `budget.dailyRuns` (60) y `budget.projectDailyRuns`; al superarlo no se toman tareas (o se aplazan hasta medianoche) y aparece un aviso en Inicio con "Ampliar hoy".
+- **Revisión independiente** (`projects.options.collabReview`): tras escribir cambios se encola una tarea `review` para otra IA, en solo lectura.
+- **Económico** (`projects.options.economy`): menos razonamiento y 6 mensajes de historial.
 
 ## IA (Fase 4)
 Flujo: el usuario envía un mensaje eligiendo la IA → se guarda y se encola `chat.reply { agent, phase }` → `ReplyWorker` (1 a la vez por defecto) la toma → arma las instrucciones según el modo de supervisión → ejecuta el CLI oficial en la carpeta del proyecto → va guardando el texto en el mensaje del asistente (la interfaz lo consulta cada 1,2 s mientras responde) → guarda la sesión del agente para la próxima vez → registra el consumo en `agent_runs`.

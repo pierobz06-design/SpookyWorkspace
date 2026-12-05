@@ -148,6 +148,11 @@ function AttentionRow({ item, busy, act }: { item: AttentionItem; busy: string |
         {item.detail && <div className="row-subtitle">{item.detail}</div>}
       </div>
       <div className="row-actions">
+        {item.type === 'budget_exceeded' && (
+          <button type="button" className="btn btn-sm" disabled={disabled} onClick={() => act('budget', () => api.extendBudget(20))}>
+            Ampliar hoy (+20)
+          </button>
+        )}
         {item.type === 'emergency_stop' && (
           <button type="button" className="btn btn-sm" disabled={disabled} onClick={() => act('resume', () => api.resume())}>
             Reanudar

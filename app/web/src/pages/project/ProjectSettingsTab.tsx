@@ -113,6 +113,46 @@ export default function ProjectSettingsTab({ project, onChanged }: { project: Pr
         </div>
       </section>
 
+      <section className="section" aria-labelledby="ps-orch">
+        <SectionHeader title="Orquestación de IA" id="ps-orch" />
+        <div className="group">
+          <div className="row">
+            <div className="row-main">
+              <label className="row-title" htmlFor="ps-review">
+                Revisión independiente
+              </label>
+              <div className="row-subtitle">Cuando una IA aplica cambios, otra IA distinta los revisa en solo lectura y publica su revisión en el chat. Ninguna IA aprueba su propio trabajo.</div>
+            </div>
+            <input
+              id="ps-review"
+              type="checkbox"
+              role="switch"
+              className="switch"
+              checked={project.options.collabReview}
+              disabled={busy || !project.path}
+              onChange={(e) => void update({ options: { collabReview: e.target.checked } }, e.target.checked ? 'Revisión independiente activada.' : 'Revisión independiente desactivada.')}
+            />
+          </div>
+          <div className="row">
+            <div className="row-main">
+              <label className="row-title" htmlFor="ps-economy">
+                Modo económico
+              </label>
+              <div className="row-subtitle">Menos razonamiento e historial más corto para gastar menos cuota. Útil para preguntas sencillas; para tareas complejas conviene desactivarlo.</div>
+            </div>
+            <input
+              id="ps-economy"
+              type="checkbox"
+              role="switch"
+              className="switch"
+              checked={project.options.economy}
+              disabled={busy}
+              onChange={(e) => void update({ options: { economy: e.target.checked } }, e.target.checked ? 'Modo económico activado.' : 'Modo económico desactivado.')}
+            />
+          </div>
+        </div>
+      </section>
+
       <section className="section" aria-labelledby="ps-data">
         <SectionHeader title="Datos del proyecto" id="ps-data" />
         <div className="group">

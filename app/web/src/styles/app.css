@@ -1347,3 +1347,16 @@ code,
     transition: none !important;
   }
 }
+
+.msg-route {
+  font-weight: 400;
+}
+.msg-system {
+  align-self: center;
+  max-width: 90%;
+  background: transparent;
+  border: 0.5px dashed var(--border-strong);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+}

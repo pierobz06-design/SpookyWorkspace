@@ -7,13 +7,14 @@ import { AGENT_INFO, type AgentId } from './agents.ts';
  */
 
 export type SupervisionMode = 'conversation' | 'learning' | 'supervised' | 'autonomous' | 'audit';
-export type Phase = 'answer' | 'apply';
+/** answer: responder · apply: aplicar un plan aprobado · review: revisión independiente por otra IA. */
+export type Phase = 'answer' | 'apply' | 'review';
 
 /** Marca con la que el agente indica que propone cambios y necesita aprobación. */
 export const PROPOSAL_MARKER = '[[PROPUESTA]]';
 
 export function accessFor(mode: SupervisionMode, phase: Phase, hasFolder: boolean): Access {
-  if (!hasFolder) return 'read';
+  if (!hasFolder || phase === 'review') return 'read';
   if (phase === 'apply') return 'write';
   return mode === 'autonomous' ? 'write' : 'read';
 }
@@ -45,6 +46,10 @@ export interface PromptInput {
   attachments: { name: string; path: string }[];
   /** Solo cuando no hay sesión que retomar. */
   history: HistoryItem[];
+  /** Modo económico: historial más corto. */
+  economy?: boolean;
+  /** La IA anterior no pudo responder y esta continúa (relevo). */
+  takeoverFrom?: string | null;
 }
 
 const MODE_LABEL: Record<SupervisionMode, string> = {
@@ -73,7 +78,13 @@ export function buildPrompt(p: PromptInput): string {
       'Para inspeccionar usa comandos simples (por ejemplo Get-ChildItem, Get-Content o git status), sin redirecciones ni bloques de código.',
     );
   }
-  if (p.phase === 'apply') {
+  if (p.takeoverFrom) rules.push(`Continúas una tarea que ${p.takeoverFrom} no pudo terminar. Revisa el estado real de los archivos antes de actuar para no repetir trabajo.`);
+  if (p.phase === 'review') {
+    rules.push(
+      'Haz una REVISIÓN INDEPENDIENTE de los cambios que otra IA acaba de aplicar. Usa git status / git diff si el proyecto usa Git, o revisa los archivos mencionados.',
+      'Señala errores, riesgos de seguridad, requisitos no cumplidos y mejoras concretas. No modifiques nada. Si todo está bien, dilo con claridad.',
+    );
+  } else if (p.phase === 'apply') {
     rules.push(
       'El usuario APROBÓ el plan que propusiste. Aplícalo ahora creando o modificando los archivos necesarios dentro de la carpeta del proyecto.',
       'No instales dependencias ni ejecutes nada fuera de la carpeta. Al terminar, resume qué archivos cambiaste y cómo comprobar el resultado.',
@@ -104,7 +115,7 @@ export function buildPrompt(p: PromptInput): string {
   if (p.history.length) {
     let budget = MAX_HISTORY_CHARS;
     const lines: string[] = [];
-    for (const h of p.history.slice(-MAX_HISTORY_ITEMS).reverse()) {
+    for (const h of p.history.slice(p.economy ? -6 : -MAX_HISTORY_ITEMS).reverse()) {
       const who = h.role === 'user' ? 'Usuario' : (h.author ?? AGENT_INFO[p.agent].name);
       const text = h.content.length > MAX_ITEM_CHARS ? `${h.content.slice(0, MAX_ITEM_CHARS)}…` : h.content;
       if (budget - text.length < 0) break;

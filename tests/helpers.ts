@@ -18,9 +18,21 @@ export function removeDir(dir: string): void {
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 }
 
-/** Borra todas las carpetas temporales creadas por este archivo de pruebas. */
-export function cleanupTemp(): void {
-  removeDir(TEMP_ROOT);
+/**
+ * Borra todas las carpetas temporales creadas por este archivo de pruebas. Windows puede mantener
+ * un archivo bloqueado unos instantes (Edge, antivirus): se reintenta y, si persiste, solo se avisa,
+ * porque tmp/ es desechable y no debe hacer fallar las pruebas.
+ */
+export async function cleanupTemp(): Promise<void> {
+  for (let i = 0; i < 6; i++) {
+    try {
+      removeDir(TEMP_ROOT);
+      return;
+    } catch {
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+  console.warn(`Aviso: no se pudo borrar ${TEMP_ROOT} (archivo bloqueado). Se puede borrar a mano.`);
 }
 
 export function testConfig(baseDir: string): AppConfig {

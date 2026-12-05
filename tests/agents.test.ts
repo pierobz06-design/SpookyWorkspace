@@ -5,6 +5,7 @@ import { after, test } from 'node:test';
 import { AGY_READONLY_COMMANDS, buildArgs, classifyError, newParseState, parseLine, type AgentRequest, type AgentResult, type AgentRunner } from '../app/core/ai/adapters.ts';
 import { loadQuota, parseAgyUsage, parseClaudeRateLimit } from '../app/core/ai/agents.ts';
 import { accessFor, buildPrompt, extractProposal, PROPOSAL_MARKER } from '../app/core/ai/prompt.ts';
+import { availability, budgetState, chooseAgent, classifyRequest, clearPause, extendBudgetToday, pauseOf } from '../app/core/ai/router.ts';
 import { getRow, getRows } from '../app/core/db/database.ts';
 import { TaskQueue } from '../app/core/queue/taskQueue.ts';
 import { setSetting } from '../app/core/settings.ts';
@@ -286,8 +287,9 @@ test('autónomo escribe directamente; sin carpeta, siempre solo lectura', async 
   b.db.close();
 });
 
-test('cuota agotada: mensaje claro, sin reintentos y registro del fallo', async () => {
+test('cuota agotada sin relevo: mensaje claro, sin reintentos y registro del fallo', async () => {
   const { db, conv, attachments } = setup('conversation');
+  setSetting(db, 'agents.failover', false);
   const { runner } = fakeRunner(async (_r, _s, cb) => {
     cb.onQuota?.([{ label: 'Ventana de 5 h', remainingPercent: 0, resetsAt: null }]);
     return { ok: false, text: '', error: { kind: 'quota', message: 'Claude alcanzó su límite de uso.' } };
@@ -334,10 +336,17 @@ test('respeta IA desactivadas, la parada de emergencia y el límite de agentes s
   const worker = new ReplyWorker(db, { attachmentsDir: attachments, runner });
 
   setSetting(db, 'agents.disabled', ['codex']);
+  setSetting(db, 'agents.failover', false);
   const off = postUserMessage(db, conv.id, { content: 'x', agent: 'codex' }, attachments);
   await worker.tick();
-  assert.equal(calls.length, 0);
+  assert.equal(calls.length, 0, 'sin relevo: una IA desactivada no se usa');
   assert.equal(getRow<{ status: string }>(db, 'SELECT status FROM tasks WHERE id = ?', off.reply!.taskId)?.status, 'failed');
+  setSetting(db, 'agents.failover', true);
+  postUserMessage(db, conv.id, { content: 'x', agent: 'codex' }, attachments);
+  await worker.tick();
+  assert.notEqual(calls[0]?.req.agent, 'codex', 'con relevo: responde otra IA');
+  assert.match(listMessages(db, conv.id).at(-1)!.route ?? '', /Codex no está disponible \(desactivada\)/);
+  calls.length = 0;
 
   setEmergencyStop(db, true, 'prueba');
   postUserMessage(db, conv.id, { content: 'y', agent: 'claude' }, attachments);
@@ -350,5 +359,143 @@ test('respeta IA desactivadas, la parada de emergencia y el límite de agentes s
   await first;
   await worker.tick();
   assert.equal(calls.length, 2);
+  db.close();
+});
+
+// ---------- Fase 5: orquestación ----------
+
+test('selección automática según el tipo de petición y el rendimiento medido', () => {
+  const { db } = setup('conversation');
+  assert.equal(classifyRequest('Crea el componente de login en React', 'software', true), 'code');
+  assert.equal(classifyRequest('Investiga la competencia en Lima', 'general', false), 'research');
+  assert.equal(classifyRequest('¿Qué hora es en Tokio?', 'general', false), 'question');
+  assert.equal(chooseAgent(db, { content: 'Corrige el error del formulario', projectKind: 'software', hasFolder: true })?.agent, 'claude');
+  assert.equal(chooseAgent(db, { content: 'Compara tres proveedores de hosting', projectKind: 'general', hasFolder: false })?.agent, 'gemini');
+  // Con mediciones reales, en preguntas gana la más rápida.
+  const runs = (agent: string, ms: number) =>
+    db.exec(`INSERT INTO agent_runs (id, agent, access, status, duration_ms, started_at) VALUES ${[1, 2, 3].map((i) => `('${agent}-${i}', '${agent}', 'read', 'succeeded', ${ms}, '2026-12-01T0${i}:00:00Z')`).join(',')}`);
+  runs('claude', 15000);
+  runs('codex', 4000);
+  const q = chooseAgent(db, { content: '¿Cuánto es 2+2?', projectKind: 'general', hasFolder: false });
+  assert.equal(q?.agent, 'codex');
+  assert.match(q!.reason, /más rápida/);
+  setSetting(db, 'agents.disabled', ['claude', 'codex', 'gemini']);
+  assert.equal(chooseAgent(db, { content: 'x', projectKind: 'general', hasFolder: false }), null);
+  db.close();
+});
+
+test('relevo: si Claude agota la cuota, otra IA continúa y Claude queda en pausa', async () => {
+  const { db, conv, attachments } = setup('conversation');
+  const { runner, calls } = fakeRunner(async (req) => {
+    if (req.agent === 'claude') return { ok: false, text: '', error: { kind: 'quota', message: 'Claude alcanzó su límite de uso.' } };
+    return { text: `Respondo yo, ${req.agent}.` };
+  });
+  const worker = new ReplyWorker(db, { attachmentsDir: attachments, runner });
+  const sent = postUserMessage(db, conv.id, { content: '¿Qué es la fotosíntesis?', agent: 'claude' }, attachments);
+  await worker.tick();
+  await worker.tick();
+  assert.deepEqual(calls.map((c) => c.req.agent), ['claude', 'gemini']);
+  assert.match(calls[1]!.req.prompt, /Continúas una tarea que Claude no pudo terminar/);
+  const msgs = listMessages(db, conv.id);
+  assert.match(msgs[1]!.content, /Continúa Gemini automáticamente[\s\S]*Claude queda en pausa: claude agotó su cuota/);
+  assert.equal(msgs[2]?.content, 'Respondo yo, gemini.');
+  assert.match(msgs[2]!.route ?? '', /Relevo: continúa Gemini/);
+  assert.equal(listMessages(db, conv.id)[0]?.reply?.status, 'succeeded', 'el mensaje del usuario apunta a la tarea que terminó');
+  assert.ok(pauseOf(db, 'claude'), 'disyuntor: Claude en pausa');
+  assert.equal(availability(db).claude.ok, false);
+  assert.ok(sent.reply);
+  // Mientras está en pausa, "Claude" elegido a mano pasa directamente a otra IA sin intentarlo.
+  calls.length = 0;
+  postUserMessage(db, conv.id, { content: 'otra pregunta', agent: 'claude' }, attachments);
+  await worker.tick();
+  assert.deepEqual(calls.map((c) => c.req.agent), ['gemini']);
+  clearPause(db, 'claude');
+  assert.equal(availability(db).claude.ok, true);
+  db.close();
+});
+
+test('relevo limitado: si ninguna IA puede, la tarea termina con un mensaje claro (sin bucles)', async () => {
+  const { db, conv, attachments } = setup('conversation');
+  const { runner, calls } = fakeRunner(async () => ({ ok: false, text: '', error: { kind: 'network', message: 'Sin conexión.' } }));
+  const worker = new ReplyWorker(db, { attachmentsDir: attachments, runner });
+  postUserMessage(db, conv.id, { content: 'hola', agent: 'auto' }, attachments);
+  for (let i = 0; i < 6; i++) await worker.tick();
+  assert.equal(calls.length, 3, 'una vez cada IA, como máximo');
+  assert.equal(new Set(calls.map((c) => c.req.agent)).size, 3);
+  db.close();
+});
+
+test('sin IA disponible la tarea espera (no falla) y se conserva', async () => {
+  const { db, conv, attachments } = setup('conversation');
+  setSetting(db, 'agents.disabled', ['claude', 'codex', 'gemini']);
+  const { runner, calls } = fakeRunner(async () => ({ text: 'x' }));
+  const worker = new ReplyWorker(db, { attachmentsDir: attachments, runner });
+  const sent = postUserMessage(db, conv.id, { content: 'hola', agent: 'auto' }, attachments);
+  await worker.tick();
+  const task = getRow<{ status: string; attempts: number; last_error: string }>(db, 'SELECT status, attempts, last_error FROM tasks WHERE id = ?', sent.reply!.taskId);
+  assert.equal(calls.length, 0);
+  assert.equal(task?.status, 'pending');
+  assert.equal(task?.attempts, 0, 'esperar no cuenta como intento');
+  assert.match(task?.last_error ?? '', /Ninguna IA disponible/);
+  db.close();
+});
+
+test('presupuesto preventivo: al llegar al límite las tareas esperan; ampliarlo las libera', async () => {
+  const { db, conv, attachments, project } = setup('conversation');
+  setSetting(db, 'budget.dailyRuns', 1);
+  const { runner, calls } = fakeRunner(async () => ({ text: 'ok' }));
+  const worker = new ReplyWorker(db, { attachmentsDir: attachments, runner });
+  postUserMessage(db, conv.id, { content: 'uno', agent: 'claude' }, attachments);
+  await worker.tick();
+  postUserMessage(db, conv.id, { content: 'dos', agent: 'claude' }, attachments);
+  assert.equal(worker.tick(), undefined, 'límite alcanzado: no se toma la tarea');
+  assert.deepEqual(budgetState(db, project.id).exceeded, true);
+  extendBudgetToday(db, 5);
+  await worker.tick();
+  assert.equal(calls.length, 2);
+
+  setSetting(db, 'budget.projectDailyRuns', 2);
+  const third = postUserMessage(db, conv.id, { content: 'tres', agent: 'claude' }, attachments);
+  await worker.tick();
+  const t = getRow<{ status: string; next_run_at: string }>(db, 'SELECT status, next_run_at FROM tasks WHERE id = ?', third.reply!.taskId);
+  assert.equal(t?.status, 'pending', 'presupuesto del proyecto: espera hasta mañana');
+  assert.ok(t!.next_run_at > new Date().toISOString());
+  assert.equal(calls.length, 2);
+  db.close();
+});
+
+test('revisión independiente: tras aplicar, OTRA IA revisa en solo lectura', async () => {
+  const { db, conv, attachments, project } = setup('supervised');
+  updateProject(db, project.id, { options: { collabReview: true } });
+  const { runner, calls } = fakeRunner(async (req) => {
+    if (calls.length === 1) return { text: `Plan: crear a.txt\n${PROPOSAL_MARKER}` };
+    if (req.access === 'write') return { text: 'Creé a.txt' };
+    return { text: 'Revisado: correcto.' };
+  });
+  const worker = new ReplyWorker(db, { attachmentsDir: attachments, runner });
+  postUserMessage(db, conv.id, { content: 'Crea a.txt', agent: 'claude' }, attachments);
+  await worker.tick();
+  approveProposal(db, listMessages(db, conv.id).at(-1)!.id);
+  await worker.tick();
+  await worker.tick();
+  assert.deepEqual(calls.map((c) => [c.req.agent, c.req.access]), [['claude', 'read'], ['claude', 'write'], ['gemini', 'read']]);
+  assert.match(calls[2]!.req.prompt, /REVISIÓN INDEPENDIENTE/);
+  const last = listMessages(db, conv.id).at(-1)!;
+  assert.equal(last.author, 'Gemini');
+  assert.match(last.route ?? '', /Gemini revisa lo que aplicó Claude/);
+  assert.ok(listEvents(db, project.id).some((e) => e.type === 'agent.reviewed'));
+  db.close();
+});
+
+test('modo económico: menos razonamiento e historial más corto', async () => {
+  const { db, conv, attachments, project } = setup('conversation');
+  updateProject(db, project.id, { options: { economy: true } });
+  const { runner, calls } = fakeRunner(async () => ({ text: 'ok' }));
+  const worker = new ReplyWorker(db, { attachmentsDir: attachments, runner });
+  postUserMessage(db, conv.id, { content: 'hola', agent: 'codex' }, attachments);
+  await worker.tick();
+  assert.equal(calls[0]?.req.economy, true);
+  assert.ok(buildArgs({ ...calls[0]!.req }).args.includes('model_reasoning_effort="low"'));
+  assert.ok(buildArgs({ ...calls[0]!.req, agent: 'claude' }).args.join(' ').includes('--effort low'));
   db.close();
 });

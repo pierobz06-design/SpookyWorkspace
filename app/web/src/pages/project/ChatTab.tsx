@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { IconArrowUp, IconChat, IconCheck, IconPaperclip, IconPlus, IconStop } from '../../components/icons';
 import { EmptyState } from '../../components/ui';
-import { api, type AgentId, type AgentStatus, type Conversation, type Message, type Project } from '../../lib/api';
+import { api, type AgentChoice, type AgentId, type AgentStatus, type Conversation, type Message, type Project } from '../../lib/api';
 import { formatBytes, timeAgo } from '../../lib/format';
 import { MODE_INFO } from '../../lib/labels';
 import { onLinkClick } from '../../lib/router';
@@ -26,11 +26,11 @@ function readAsBase64(file: File): Promise<string> {
   });
 }
 
-const AGENT_NAMES: Record<AgentId, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' };
+const AGENT_NAMES: Record<AgentChoice, string> = { auto: 'Auto', claude: 'Claude', codex: 'Codex', gemini: 'Gemini' };
 
 function replyLabel(m: Message): string {
   const s = m.reply?.status;
-  const name = m.agent ? AGENT_NAMES[m.agent] : 'la IA';
+  const name = m.agent && m.agent !== 'auto' ? AGENT_NAMES[m.agent] : 'la IA';
   if (s === 'pending') return `En cola para ${name}`;
   if (s === 'cancelled') return 'Cancelada';
   if (s === 'needs_review') return 'Interrumpida: revísala en Inicio';
@@ -47,7 +47,7 @@ export default function ChatTab({ project, initialConversation }: { project: Pro
   const [current, setCurrent] = useState<string | null>(initialConversation);
   const [messages, setMessages] = useState<Message[]>([]);
   const [agents, setAgents] = useState<AgentStatus[] | null>(null);
-  const [agent, setAgent] = useState<AgentId | null>(null);
+  const [agent, setAgent] = useState<AgentChoice | null>(null);
   const [text, setText] = useState('');
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [busy, setBusy] = useState(false);
@@ -238,7 +238,13 @@ export default function ChatTab({ project, initialConversation }: { project: Pro
             ) : (
               messages.map((m) => (
                 <div key={m.id} style={{ display: 'contents' }}>
-                  {m.role === 'assistant' && <div className="msg-author">{m.author ?? 'IA'}</div>}
+                  {m.role === 'assistant' && (
+                    <div className="msg-author">
+                      {m.author ?? 'IA'}
+                      {m.route && <span className="msg-route"> · {m.route}</span>}
+                    </div>
+                  )}
+                  {m.role === 'system' && <div className="msg-author">Revisión independiente solicitada</div>}
                   <div className={`msg msg-${m.role}`} data-status={m.status}>
                     {m.status === 'streaming' && !m.content ? <span className="typing" aria-label="Escribiendo">•••</span> : m.content}
                     {m.attachments.length > 0 && (
@@ -301,11 +307,12 @@ export default function ChatTab({ project, initialConversation }: { project: Pro
           <div className="composer-bar">
             <div className="segmented segmented-sm" role="radiogroup" aria-label="IA que responde">
               {/* Se muestra al instante; la disponibilidad real se aplica cuando llega el estado. */}
-              {(['claude', 'codex', 'gemini'] as const).map((id) => {
-                const a = agents?.find((x) => x.id === id);
-                const available = a ? a.available : true;
+              {(['auto', 'claude', 'codex', 'gemini'] as const).map((id) => {
+                const a = id === 'auto' ? undefined : agents?.find((x) => x.id === id);
+                const available = id === 'auto' ? !noneAvailable : a ? a.available : true;
+                const title = id === 'auto' ? 'SpookyWorkspace elige la IA según la petición y su disponibilidad' : a ? (a.available ? `${a.name} (${a.tool})` : `${a.name}: ${a.unavailableReason ?? 'no disponible'}`) : AGENT_NAMES[id];
                 return (
-                  <label key={id} title={a ? (a.available ? `${a.name} (${a.tool})` : (a.detail ?? `${a.name} no disponible`)) : AGENT_NAMES[id]}>
+                  <label key={id} title={title}>
                     <input type="radio" name="agent" value={id} checked={(agent ?? 'claude') === id} disabled={!available} onChange={() => setAgent(id)} />
                     {AGENT_NAMES[id]}
                   </label>

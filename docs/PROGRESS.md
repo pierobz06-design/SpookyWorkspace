@@ -6,8 +6,8 @@
 | 1 | Fundamentos | Aprobada | 2026-12-04 | 48 pruebas; commit 24b83a5 |
 | 2 | Interfaz | Aprobada (con rediseño de estilo pedido) | 2026-12-04 | Rediseño al estilo macOS incluido en la entrega de la Fase 3 |
 | 3 | Proyectos y VS Code | Aprobada | 2026-12-04 | Apertura real en VS Code verificada (sin ventanas repetidas) |
-| 4 | IA inicial | Completada, pendiente de aprobación | 2026-12-04 | Claude, Codex y Gemini reales en el chat; 89 + 19 E2E. Ver HANDOFF y docs/fase-4/PLAN.md |
-| 5 | Orquestación | Autorizada; plan listo, sin empezar | 2026-12-05 | docs/fase-5/PLAN.md · se retoma a las 01:00 |
+| 4 | IA inicial | Aprobada | 2026-12-05 | |
+| 5 | Orquestación | Completada, pendiente de aprobación | 2026-12-05 | 96 + 20 E2E; relevo y revisión independiente probados con IA reales |
 | 6 | Repositorios y contexto | No iniciada | — | |
 | 7 | Memoria y aprendizaje | No iniciada | — | |
 | 8 | Validación Workspace | No iniciada | — | |

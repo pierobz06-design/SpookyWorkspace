@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { IconAgent } from '../components/icons';
 import { EmptyState, PageHeader, SectionHeader, StatusDot } from '../components/ui';
-import { api, type AgentId, type AgentRun, type AgentStatus, type Settings } from '../lib/api';
+import { api, type AgentId, type AgentRun, type AgentStatus, type BudgetState, type Settings } from '../lib/api';
 import { formatDateTime, timeAgo } from '../lib/format';
 import { onLinkClick } from '../lib/router';
 
@@ -19,6 +19,8 @@ function statusOf(a: AgentStatus): { state: string; text: string } {
   if (!a.installed) return { state: 'failed', text: `${a.tool} no está instalado` };
   if (!a.enabled) return { state: 'stopped', text: 'Desactivada por ti' };
   if (a.signedIn === false) return { state: 'failed', text: 'Sin sesión iniciada' };
+  if (a.pause) return { state: 'waiting', text: `En pausa hasta ${new Date(a.pause.until).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}: ${a.pause.reason}` };
+  if (!a.available && a.unavailableReason) return { state: 'waiting', text: a.unavailableReason };
   if (a.signedIn === null) return { state: 'waiting', text: 'Sesión sin comprobar' };
   return { state: 'succeeded', text: 'Disponible' };
 }
@@ -33,6 +35,7 @@ function quotaText(a: AgentStatus): string {
 export default function Agents({ settings, onUpdate }: { settings: Settings | null; onUpdate: (patch: Partial<Settings>) => Promise<void> }) {
   const [agents, setAgents] = useState<AgentStatus[] | null>(null);
   const [runs, setRuns] = useState<AgentRun[]>([]);
+  const [budget, setBudget] = useState<BudgetState | null>(null);
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -42,6 +45,7 @@ export default function Agents({ settings, onUpdate }: { settings: Settings | nu
       const r = await api.agents(refresh);
       setAgents(r.agents);
       setRuns(r.runs);
+      setBudget(r.budget);
     } catch (e) {
       setMessage((e as Error).message);
     } finally {
@@ -104,6 +108,11 @@ export default function Agents({ settings, onUpdate }: { settings: Settings | nu
                     </div>
                     {a.installed && a.signedIn !== false && <div className="row-subtitle">{quotaText(a)}</div>}
                   </div>
+                  {a.pause && (
+                    <button type="button" className="btn btn-sm" onClick={() => void api.resumeAgent(a.id).then(() => load(false))}>
+                      Quitar pausa
+                    </button>
+                  )}
                   {a.id === 'gemini' && a.installed && a.signedIn === false && (
                     <button type="button" className="btn btn-sm" onClick={() => void api.geminiSignIn().then(() => setMessage(null))}>
                       Iniciar sesión
@@ -124,6 +133,15 @@ export default function Agents({ settings, onUpdate }: { settings: Settings | nu
           )}
           <div className="row">
             <div className="row-main">
+              <label className="row-title" htmlFor="ag-failover">
+                Relevo automático
+              </label>
+              <div className="row-subtitle">Si una IA agota su cuota, pierde la sesión o falla la conexión, otra continúa la tarea y la primera queda en pausa un tiempo.</div>
+            </div>
+            <input id="ag-failover" type="checkbox" role="switch" className="switch" checked={settings?.agentsFailover ?? true} onChange={(e) => void onUpdate({ agentsFailover: e.target.checked })} />
+          </div>
+          <div className="row">
+            <div className="row-main">
               <label className="row-title" htmlFor="ag-default">
                 IA predeterminada en el chat
               </label>
@@ -142,6 +160,51 @@ export default function Agents({ settings, onUpdate }: { settings: Settings | nu
           Cada IA trabaja solo en la carpeta del proyecto: Claude en modo restringido (sin consola ni navegación web), Codex y Gemini dentro de su entorno aislado. Los cambios se aplican según el modo de supervisión
           de cada proyecto. Si cancelas una suscripción, desactiva esa IA aquí: tus proyectos y conversaciones se conservan.
         </p>
+      </section>
+
+      <section className="section" aria-labelledby="ag-budget">
+        <SectionHeader title="Presupuesto" id="ag-budget" note={budget ? `Hoy: ${budget.used} respuestas${budget.limit ? ` de ${budget.limit}` : ''}` : undefined} />
+        <div className="group">
+          <div className="row">
+            <div className="row-main">
+              <label className="row-title" htmlFor="bg-daily">
+                Respuestas de IA por día
+              </label>
+              <div className="row-subtitle">Al llegar al límite, las tareas esperan en la cola (no se pierden) hasta el día siguiente o hasta que lo amplíes.</div>
+            </div>
+            <select id="bg-daily" className="select" value={settings?.budgetDailyRuns ?? 60} onChange={(e) => void onUpdate({ budgetDailyRuns: Number(e.target.value) }).then(() => load(false))}>
+              {[20, 40, 60, 100, 200, 0].map((n) => (
+                <option key={n} value={n}>
+                  {n === 0 ? 'Sin límite' : n}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="row">
+            <div className="row-main">
+              <label className="row-title" htmlFor="bg-project">
+                Por proyecto y día
+              </label>
+            </div>
+            <select id="bg-project" className="select" value={settings?.budgetProjectDailyRuns ?? 0} onChange={(e) => void onUpdate({ budgetProjectDailyRuns: Number(e.target.value) })}>
+              {[0, 10, 20, 40, 80].map((n) => (
+                <option key={n} value={n}>
+                  {n === 0 ? 'Sin límite' : n}
+                </option>
+              ))}
+            </select>
+          </div>
+          {budget?.exceeded && (
+            <div className="row">
+              <div className="row-main">
+                <div className="row-title">Límite de hoy alcanzado</div>
+              </div>
+              <button type="button" className="btn btn-sm" onClick={() => void api.extendBudget(20).then(setBudget)}>
+                Ampliar hoy (+20)
+              </button>
+            </div>
+          )}
+        </div>
       </section>
 
       <section className="section" aria-labelledby="ag-runs">

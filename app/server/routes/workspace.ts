@@ -59,6 +59,7 @@ const patchBody = z
     instructions: z.string().max(20000),
     supervisionMode: z.enum(SUPERVISION_MODES),
     status: z.enum(['active', 'archived']),
+    options: z.object({ collabReview: z.boolean(), economy: z.boolean() }).partial().strict(),
   })
   .partial()
   .strict();
@@ -68,7 +69,7 @@ const openBody = z
 const messageBody = z
   .object({
     content: z.string().max(100_000),
-    agent: z.enum(['claude', 'codex', 'gemini']).optional(),
+    agent: z.enum(['auto', 'claude', 'codex', 'gemini']).optional(),
     attachments: z
       .array(z.object({ name: z.string().min(1).max(255), mime: z.string().max(150), data: z.base64() }).strict())
       .max(10)
@@ -148,6 +149,7 @@ export function registerWorkspaceRoutes(app: FastifyInstance, db: Db, workspace:
       ...(patch.instructions !== undefined ? { instructions: patch.instructions } : {}),
       ...(patch.supervisionMode !== undefined ? { supervisionMode: patch.supervisionMode } : {}),
       ...(patch.status !== undefined ? { status: patch.status } : {}),
+      ...(patch.options !== undefined ? { options: Object.fromEntries(Object.entries(patch.options).filter(([, v]) => v !== undefined)) } : {}),
     });
     if (patch.status) workspace.syncWatchers();
     return updated;

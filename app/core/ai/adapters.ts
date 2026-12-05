@@ -28,6 +28,8 @@ export interface AgentRequest {
   /** Imágenes adjuntas (Codex las recibe como -i). */
   images?: string[];
   timeoutMs?: number;
+  /** Modo económico: menos razonamiento (menos tokens) cuando el CLI lo permite. */
+  economy?: boolean;
 }
 
 export interface AgentCallbacks {
@@ -107,6 +109,7 @@ export function buildArgs(req: AgentRequest): { args: string[]; stdin: string | 
         '--permission-mode',
         req.access === 'write' ? 'acceptEdits' : 'plan',
         ...dirs.flatMap((d) => ['--add-dir', d]),
+        ...(req.economy ? ['--effort', 'low'] : []),
         ...(req.sessionId ? ['--resume', req.sessionId] : []),
       ],
       stdin: req.prompt,
@@ -122,6 +125,7 @@ export function buildArgs(req: AgentRequest): { args: string[]; stdin: string | 
       req.access === 'write' ? 'workspace-write' : 'read-only',
       '-c',
       'approval_policy="never"',
+      ...(req.economy ? ['-c', 'model_reasoning_effort="low"'] : []),
       ...(req.images ?? []).flatMap((i) => ['-i', i]),
     ];
     return { args: req.sessionId ? ['exec', ...common, 'resume', req.sessionId, '-'] : ['exec', ...common, '-'], stdin: req.prompt };
@@ -139,6 +143,7 @@ export function buildArgs(req: AgentRequest): { args: string[]; stdin: string | 
       JSON.stringify({ permissions: { allow: [`command(${AGY_READONLY_COMMANDS})`] } }),
       '--print-timeout',
       '0',
+      ...(req.economy ? ['--effort', 'low'] : []),
       ...dirs.flatMap((d) => ['--add-dir', d]),
       ...(req.sessionId ? ['--conversation', req.sessionId] : []),
     ],
