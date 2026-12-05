@@ -27,7 +27,7 @@ function readAsBase64(file: File): Promise<string> {
   });
 }
 
-const AGENT_NAMES: Record<AgentChoice, string> = { auto: 'Auto', claude: 'Claude', codex: 'Codex', gemini: 'Gemini' };
+const AGENT_NAMES: Record<AgentChoice, string> = { auto: 'Auto', claude: 'Claude', codex: 'Codex', gemini: 'Gemini', local: 'Local' };
 
 function replyLabel(m: Message): string {
   const s = m.reply?.status;
@@ -343,7 +343,7 @@ export default function ChatTab({ project, initialConversation }: { project: Pro
           <div className="composer-bar">
             <div className="segmented segmented-sm" role="radiogroup" aria-label="IA que responde">
               {/* Se muestra al instante; la disponibilidad real se aplica cuando llega el estado. */}
-              {(['auto', 'claude', 'codex', 'gemini'] as const).map((id) => {
+              {(['auto', 'claude', 'codex', 'gemini', 'local'] as const).map((id) => {
                 const a = id === 'auto' ? undefined : agents?.find((x) => x.id === id);
                 const available = id === 'auto' ? !noneAvailable : a ? a.available : true;
                 const title = id === 'auto' ? 'SpookyWorkspace elige la IA según la petición y su disponibilidad' : a ? (a.available ? `${a.name} (${a.tool})` : `${a.name}: ${a.unavailableReason ?? 'no disponible'}`) : AGENT_NAMES[id];

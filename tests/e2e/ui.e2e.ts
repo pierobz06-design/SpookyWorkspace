@@ -245,7 +245,7 @@ test('proyectos: estado vacío útil y creación real de un proyecto con carpeta
 
 test('chat con IA: respuesta en vivo, propuesta y aplicación solo tras aprobar', { skip }, async () => {
   await page.waitFor(bodyHas('Empieza la conversación'));
-  await page.waitFor(`document.querySelectorAll('.composer-bar label').length === 4`, 15_000);
+  await page.waitFor(`document.querySelectorAll('.composer-bar label').length === 5`, 15_000);
   await page.type('#composer', 'Necesito un catálogo con carrito y pagos.');
   await page.press('Enter');
   await page.waitFor(`document.querySelectorAll('.msg-user').length === 1`);
@@ -283,7 +283,7 @@ test('Agentes IA: estado real de cada proveedor y actividad registrada', { skip 
   await page.waitFor(bodyHas('Antigravity CLI'), 20_000);
   const text = await page.eval<string>('document.querySelector("main").innerText');
   for (const t of ['Claude', 'Codex', 'Gemini', 'Actividad reciente']) assert.ok(text.includes(t), t);
-  assert.equal(await page.eval(`document.querySelectorAll('main .switch').length`), 5, '3 IA + relevo automático + trabajo nocturno');
+  assert.equal(await page.eval(`document.querySelectorAll('main .switch').length`), 6, '4 IA (con la local) + relevo automático + trabajo nocturno');
   assert.match(text, /Presupuesto/);
   assert.match(text, /solo lectura/);
   assert.match(text, /con cambios/);

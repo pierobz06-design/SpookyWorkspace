@@ -102,7 +102,7 @@ export interface Conversation {
   waitingReplies: number;
 }
 
-export type AgentId = 'claude' | 'codex' | 'gemini';
+export type AgentId = 'claude' | 'codex' | 'gemini' | 'local';
 export type AgentChoice = AgentId | 'auto';
 
 export interface BudgetState {

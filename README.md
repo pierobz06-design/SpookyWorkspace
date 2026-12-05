@@ -29,6 +29,7 @@ Cada IA se usa **solo con su herramienta oficial y tu propia sesión**. SpookyWo
 | Claude | Extensión **Claude Code** de VS Code | Tu plan de Claude (Pro, Max…) |
 | Codex | Extensión **ChatGPT/Codex** de VS Code | Tu plan de ChatGPT |
 | Gemini | Agentes IA → **Iniciar sesión** (abre Antigravity CLI) | Tu cuenta de Google |
+| IA local | Nada: Ollama ya está instalado con el modelo Llama 3.2 3B (no hace falta cuenta) | Gratis, sin Internet; solo responde y usa ~2,6 GB de RAM mientras trabaja |
 
 - **Desactivar una IA:** Agentes IA → interruptor de esa IA. El modo **Auto** del chat elige entre las activas y salta a otra si una se queda sin cuota (relevo).
 - **Si cambias de plan** (por ejemplo, de Plus a Free): no hay que configurar nada. Cuando una IA agota su cuota, se pausa sola, Agentes IA muestra el motivo y el relevo usa otra. **Quitar pausa** la reactiva (por ejemplo, tras renovar el plan).

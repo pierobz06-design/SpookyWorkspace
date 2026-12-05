@@ -465,7 +465,7 @@ export interface AgentStats {
 
 /** Estadísticas reales por IA (sin puntuaciones inventadas: solo recuentos y medianas). */
 export function agentStats(db: Db): AgentStats[] {
-  return (['claude', 'codex', 'gemini'] as const).map((agent) => {
+  return (['claude', 'codex', 'gemini', 'local'] as const).map((agent) => {
     const counts = getRow<{ runs: number; ok: number; failed: number; writes: number }>(
       db,
       `SELECT count(*) AS runs, sum(status = 'succeeded') AS ok, sum(status = 'failed') AS failed, sum(access = 'write') AS writes

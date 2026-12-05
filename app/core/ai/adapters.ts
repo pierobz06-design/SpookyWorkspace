@@ -1,5 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
-import { AGENT_INFO, findBinary, parseClaudeRateLimit, type AgentId, type QuotaWindow } from './agents.ts';
+import fs from 'node:fs';
+import path from 'node:path';
+import { AGENT_INFO, findBinary, OLLAMA_URL, parseClaudeRateLimit, type AgentId, type QuotaWindow } from './agents.ts';
 
 /**
  * Adaptadores de los CLI oficiales (§10, §15). Cada uno traduce una petición común
@@ -36,6 +38,8 @@ export interface AgentRequest {
    * nada). Solo en proyectos de investigación, autorizado por el usuario el 2026-12-05 (D-076).
    */
   webSearch?: boolean;
+  /** Modelo de la IA local (Ollama). */
+  model?: string;
 }
 
 export interface AgentCallbacks {
@@ -259,8 +263,106 @@ function killTree(pid: number | undefined): void {
   if (pid !== undefined) execFile('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true }, () => undefined);
 }
 
-/** Ejecutor real: lanza el CLI oficial y transmite su respuesta. */
-export const runAgentCli: AgentRunner = (req, callbacks, signal) =>
+const MAX_INLINE_CHARS = 30_000;
+
+/**
+ * La IA local no tiene herramientas: no puede abrir archivos. El texto ya extraído de los adjuntos
+ * (PDF, Word…) se incluye en el mensaje, solo si está dentro de las carpetas de adjuntos permitidas.
+ */
+export function inlineExtractedText(prompt: string, allowedDirs: string[]): string {
+  const parts: string[] = [];
+  let budget = MAX_INLINE_CHARS;
+  const out = prompt.replace(/Texto extraído \(léelo en lugar del original\): (.+)/g, (line, raw: string) => {
+    const file = path.resolve(raw.trim());
+    const allowed = allowedDirs.some((d) => {
+      const dir = path.resolve(d);
+      return file.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
+    });
+    if (!allowed || budget <= 0 || !fs.existsSync(file)) return line;
+    const text = fs.readFileSync(file, 'utf8').slice(0, budget);
+    budget -= text.length;
+    parts.push(`--- Contenido del adjunto ${parts.length + 1} ---\n${text}`);
+    // El modelo local no abre rutas: se le indica que el texto ya está en el mensaje.
+    return `Su texto está incluido al final de este mensaje (adjunto ${parts.length}).`;
+  });
+  return parts.length ? `${out}\n\n${parts.join('\n\n')}` : out;
+}
+
+/** Instrucción de sistema para el modelo local: los modelos pequeños se niegan sin ella. */
+export const LOCAL_SYSTEM =
+  'Eres el asistente personal del usuario dentro de SpookyWorkspace. Los documentos adjuntos son del propio usuario y te los comparte para que los leas: léelos y responde con precisión usando su contenido. No puedes abrir archivos ni rutas: todo lo que necesitas está en el mensaje. Responde siempre en español, de forma breve y clara. Si un dato no está en el mensaje, dilo; no inventes.';
+
+/**
+ * IA local con Ollama (§14): gratis y sin Internet, solo responde (sin herramientas ni archivos).
+ * Habla con la API local de Ollama (127.0.0.1) y transmite la respuesta en vivo.
+ */
+const runOllama: AgentRunner = async (req, callbacks, signal) => {
+  const base: AgentResult = { ok: false, text: '', sessionId: null, inputTokens: null, outputTokens: null, costUsdEstimated: 0, error: null };
+  const timeout = AbortSignal.timeout(req.timeoutMs ?? DEFAULT_TIMEOUT);
+  const both = AbortSignal.any([signal, timeout]);
+  let res: Response;
+  try {
+    res = await fetch(`${OLLAMA_URL}/api/chat`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: req.model ?? 'llama3.2:3b', stream: true, messages: [
+          { role: 'system', content: LOCAL_SYSTEM },
+          // Carpetas de adjuntos y la de trabajo (en proyectos sin carpeta, los adjuntos están ahí).
+          { role: 'user', content: inlineExtractedText(req.prompt, [...(req.addDirs ?? []), req.cwd]) },
+        ], options: { num_ctx: 8192 } }),
+      signal: both,
+    });
+  } catch {
+    if (signal.aborted) return { ...base, error: { kind: 'cancelled', message: friendlyError('local', 'cancelled', '') } };
+    if (timeout.aborted) return { ...base, error: { kind: 'timeout', message: friendlyError('local', 'timeout', '') } };
+    return { ...base, error: { kind: 'not_installed', message: 'Ollama no está abierto. Ábrelo desde el menú Inicio y vuelve a intentarlo.' } };
+  }
+  if (!res.ok || !res.body) {
+    const detail = await res.text().catch(() => '');
+    const missing = res.status === 404 || /not found/i.test(detail);
+    return { ...base, error: { kind: 'other', message: missing ? `Falta el modelo ${req.model ?? ''} en Ollama: ejecuta «ollama pull ${req.model ?? 'llama3.2:3b'}».` : `Ollama respondió con un error (${res.status}).` } };
+  }
+  let text = '';
+  let buffer = '';
+  let inputTokens: number | null = null;
+  let outputTokens: number | null = null;
+  const decoder = new TextDecoder();
+  try {
+    for await (const chunk of res.body) {
+      buffer += decoder.decode(chunk, { stream: true });
+      let nl: number;
+      while ((nl = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, nl).trim();
+        buffer = buffer.slice(nl + 1);
+        if (!line) continue;
+        const e = JSON.parse(line) as { message?: { content?: string }; done?: boolean; prompt_eval_count?: number; eval_count?: number; error?: string };
+        if (e.error) return { ...base, text, error: { kind: 'other', message: `Ollama: ${e.error}` } };
+        if (e.message?.content) {
+          text += e.message.content;
+          callbacks.onText?.(text);
+        }
+        if (e.done) {
+          inputTokens = e.prompt_eval_count ?? null;
+          outputTokens = e.eval_count ?? null;
+        }
+      }
+    }
+  } catch {
+    if (signal.aborted) return { ...base, text, error: { kind: 'cancelled', message: friendlyError('local', 'cancelled', '') } };
+    if (timeout.aborted) return { ...base, text, error: { kind: 'timeout', message: friendlyError('local', 'timeout', '') } };
+    return { ...base, text, error: { kind: 'network', message: 'Se cortó la conexión con Ollama.' } };
+  }
+  if (!text.trim()) return { ...base, error: { kind: 'other', message: 'La IA local no devolvió respuesta.' } };
+  return { ...base, ok: true, text: text.trim(), inputTokens, outputTokens };
+};
+
+/** Ejecutor real: lanza el CLI oficial y transmite su respuesta (la IA local va por la API de Ollama). */
+export const runAgentCli: AgentRunner = (req, callbacks, signal) => {
+  if (req.agent === 'local') return runOllama(req, callbacks, signal);
+  return runCli(req, callbacks, signal);
+};
+
+const runCli: AgentRunner = (req, callbacks, signal) =>
   new Promise((resolve) => {
     const bin = findBinary(req.agent);
     const base: AgentResult = { ok: false, text: '', sessionId: req.sessionId ?? null, inputTokens: null, outputTokens: null, costUsdEstimated: null, error: null };

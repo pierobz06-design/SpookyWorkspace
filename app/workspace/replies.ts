@@ -171,7 +171,8 @@ export class ReplyWorker {
       agent = route.agent;
       if (getSetting(this.#db, 'agents.disabled').includes(agent)) return this.#fail(task, null, `${AGENT_INFO[agent].name} está desactivada en Agentes IA.`, false);
 
-      const hasFolder = Boolean(project.path && project.folderExists);
+      // La IA local (Ollama) no tiene herramientas: nunca escribe ni ve la carpeta (§14).
+      const hasFolder = Boolean(project.path && project.folderExists) && agent !== 'local';
       const access = accessFor(project.supervisionMode, phase, hasFolder);
       const cwd = hasFolder ? project.path! : path.join(this.#attachmentsDir, project.id);
       fs.mkdirSync(cwd, { recursive: true });
@@ -264,6 +265,7 @@ export class ReplyWorker {
           images: attachments.filter((a) => a.mime.startsWith('image/')).map((a) => a.path),
           economy: project.options.economy,
           webSearch: project.kind === 'research' && agent === 'claude',
+          ...(agent === 'local' ? { model: getSetting(this.#db, 'agents.localModel') } : {}),
         },
         {
           onText: (text) => (pending = extractMemoryProposals(extractProposal(text).text).text),

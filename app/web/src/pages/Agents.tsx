@@ -6,7 +6,7 @@ import { formatDateTime, timeAgo } from '../lib/format';
 import { onLinkClick } from '../lib/router';
 import { NightWork } from './agents/NightWork';
 
-const NAMES: Record<AgentId, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' };
+const NAMES: Record<AgentId, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', local: 'IA local' };
 const ERROR_LABEL: Record<string, string> = {
   quota: 'cuota agotada',
   auth: 'sin sesión',

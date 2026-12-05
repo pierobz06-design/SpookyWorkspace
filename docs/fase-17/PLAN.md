@@ -60,3 +60,12 @@ Proyectos académicos (§37) · investigación de negocios (§39) · búsqueda a
 
 ### Resultado
 - `npm run check`: 187/187. `npm run test:e2e`: 30/30.
+
+## IA local con Ollama (§14), pedida por el usuario el 2026-12-05 — hecha
+- Instalado Ollama 0.40.21 (winget, oficial, MIT; escucha solo en 127.0.0.1) y el modelo **Llama 3.2 3B** (2,0 GB; licencia comunitaria de Meta, permite uso comercial). Sin cuenta: la ventana de bienvenida ofrece una cuenta para modelos en la nube de Ollama, que no se usan.
+- Medido en este PC (Ryzen 5 4600G, 14 GB, sin GPU dedicada): 2,6 GB de RAM mientras está cargado (se descarga solo tras 5 min), ~12 tokens/s, 9–14 s por respuesta corta. Con poca RAM libre el PC se vuelve lento (una corrida E2E falló por tiempo mientras el modelo estaba cargado; repetida, 30/30).
+- Integración: cuarta IA «IA local» (`AGENT_IDS`), migración 16 (reconstruye `agent_sessions`, `agent_runs`, `agent_quota`, `agent_health` conservando los datos), ejecutor por la API de Ollama con respuesta en vivo, detección de Ollama abierto y del modelo (`agents.localModel`).
+- Reglas: solo responde (sin carpeta ni escritura aunque el proyecto sea autónomo); último recurso del modo Auto (nunca adelanta por velocidad); nunca hace trabajo nocturno; el texto de adjuntos se incluye en el mensaje solo desde las carpetas permitidas.
+- Prueba real: primero se negó a leer un contrato (el texto no le llegaba por un filtro demasiado estricto y las instrucciones largas lo confundían). Corregido: se incluye el texto y se añade una instrucción de sistema. Ahora responde «S/ 3 200 en dos cuotas de S/ 1 600» con y sin carpeta.
+- Calidad: bastante menor que Claude o Codex (español simple, algún error). Sirve como respaldo gratis y sin Internet.
+- Pruebas: `tests/localai.test.ts` (4). `npm run check`: 191/191. `npm run test:e2e`: 30/30.

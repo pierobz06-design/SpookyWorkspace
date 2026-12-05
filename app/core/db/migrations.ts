@@ -612,6 +612,66 @@ CREATE TABLE academic_deliveries (
 CREATE INDEX idx_academic_due ON academic_deliveries(done_at, due_date);
 `,
   },
+  {
+    version: 16,
+    name: 'ia_local',
+    // SQLite no permite cambiar un CHECK: se reconstruyen las tablas conservando todos los datos.
+    // Ninguna otra tabla las referencia. Los objetivos nocturnos siguen sin admitir la IA local.
+    sql: `
+CREATE TABLE agent_sessions_new (
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  agent           TEXT NOT NULL CHECK (agent IN ('claude', 'codex', 'gemini', 'local')),
+  session_id      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL,
+  PRIMARY KEY (conversation_id, agent)
+) STRICT;
+INSERT INTO agent_sessions_new SELECT conversation_id, agent, session_id, updated_at FROM agent_sessions;
+DROP TABLE agent_sessions;
+ALTER TABLE agent_sessions_new RENAME TO agent_sessions;
+
+CREATE TABLE agent_runs_new (
+  id                 TEXT PRIMARY KEY,
+  task_id            TEXT,
+  project_id         TEXT REFERENCES projects(id) ON DELETE SET NULL,
+  agent              TEXT NOT NULL CHECK (agent IN ('claude', 'codex', 'gemini', 'local')),
+  access             TEXT NOT NULL CHECK (access IN ('read', 'write')),
+  status             TEXT NOT NULL CHECK (status IN ('running', 'succeeded', 'failed', 'cancelled')),
+  error_kind         TEXT,
+  error              TEXT,
+  input_tokens       INTEGER,
+  output_tokens      INTEGER,
+  cost_usd_estimated REAL,
+  duration_ms        INTEGER,
+  started_at         TEXT NOT NULL,
+  ended_at           TEXT
+) STRICT;
+INSERT INTO agent_runs_new SELECT id, task_id, project_id, agent, access, status, error_kind, error, input_tokens, output_tokens, cost_usd_estimated, duration_ms, started_at, ended_at FROM agent_runs;
+DROP TABLE agent_runs;
+ALTER TABLE agent_runs_new RENAME TO agent_runs;
+CREATE INDEX idx_agent_runs_started ON agent_runs(started_at);
+
+CREATE TABLE agent_quota_new (
+  agent      TEXT PRIMARY KEY CHECK (agent IN ('claude', 'codex', 'gemini', 'local')),
+  data       TEXT NOT NULL CHECK (json_valid(data)),
+  updated_at TEXT NOT NULL
+) STRICT;
+INSERT INTO agent_quota_new SELECT agent, data, updated_at FROM agent_quota;
+DROP TABLE agent_quota;
+ALTER TABLE agent_quota_new RENAME TO agent_quota;
+
+CREATE TABLE agent_health_new (
+  agent          TEXT PRIMARY KEY CHECK (agent IN ('claude', 'codex', 'gemini', 'local')),
+  paused_until   TEXT,
+  reason         TEXT,
+  failures       INTEGER NOT NULL DEFAULT 0,
+  window_started TEXT,
+  updated_at     TEXT NOT NULL
+) STRICT;
+INSERT INTO agent_health_new SELECT agent, paused_until, reason, failures, window_started, updated_at FROM agent_health;
+DROP TABLE agent_health;
+ALTER TABLE agent_health_new RENAME TO agent_health;
+`,
+  },
 ];
 
 export class MigrationError extends Error {

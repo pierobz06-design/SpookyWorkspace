@@ -166,7 +166,8 @@ export function autonomyTick(db: Db, attachmentsDir: string, now = new Date()): 
   }
   if (getSetting(db, 'system.emergencyStop')) return { ...result, skipped: 'Parada de emergencia activa' };
   if (budgetState(db, null, now).exceeded) return { ...result, skipped: 'Presupuesto de IA agotado' };
-  if (!chooseAgent(db, { content: 'trabajo nocturno', projectKind: 'general', hasFolder: false })) return { ...result, skipped: 'Ninguna IA disponible (cuota o sesión)' };
+  // La IA local no cuenta: sin herramientas no puede avanzar un objetivo.
+  if (!chooseAgent(db, { content: 'trabajo nocturno', projectKind: 'general', hasFolder: false, exclude: ['local'] })) return { ...result, skipped: 'Ninguna IA disponible (cuota o sesión)' };
 
   const since = nightStart(now, win.from).toISOString();
   for (const job of listJobs(db).filter((j) => j.status === 'active')) {

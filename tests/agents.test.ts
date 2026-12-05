@@ -379,7 +379,7 @@ test('selección automática según el tipo de petición y el rendimiento medido
   const q = chooseAgent(db, { content: '¿Cuánto es 2+2?', projectKind: 'general', hasFolder: false });
   assert.equal(q?.agent, 'codex');
   assert.match(q!.reason, /más rápida/);
-  setSetting(db, 'agents.disabled', ['claude', 'codex', 'gemini']);
+  setSetting(db, 'agents.disabled', ['claude', 'codex', 'gemini', 'local']);
   assert.equal(chooseAgent(db, { content: 'x', projectKind: 'general', hasFolder: false }), null);
   db.close();
 });
@@ -427,7 +427,7 @@ test('relevo limitado: si ninguna IA puede, la tarea termina con un mensaje clar
 
 test('sin IA disponible la tarea espera (no falla) y se conserva', async () => {
   const { db, conv, attachments } = setup('conversation');
-  setSetting(db, 'agents.disabled', ['claude', 'codex', 'gemini']);
+  setSetting(db, 'agents.disabled', ['claude', 'codex', 'gemini', 'local']);
   const { runner, calls } = fakeRunner(async () => ({ text: 'x' }));
   const worker = new ReplyWorker(db, { attachmentsDir: attachments, runner });
   const sent = postUserMessage(db, conv.id, { content: 'hola', agent: 'auto' }, attachments);

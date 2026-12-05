@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { getRow, run, type Db } from '../db/database.ts';
+import { getSetting } from '../settings.ts';
 
 /**
  * Registro de agentes (§10, §14). Cada uno se usa SOLO mediante su CLI oficial, con la sesión
@@ -10,14 +11,29 @@ import { getRow, run, type Db } from '../db/database.ts';
  * Las rutas se detectan en cada comprobación: las extensiones cambian de carpeta al actualizarse.
  */
 
-export const AGENT_IDS = ['claude', 'codex', 'gemini'] as const;
+export const AGENT_IDS = ['claude', 'codex', 'gemini', 'local'] as const;
 export type AgentId = (typeof AGENT_IDS)[number];
 
 export const AGENT_INFO: Record<AgentId, { name: string; vendor: string; tool: string; signIn: string }> = {
   claude: { name: 'Claude', vendor: 'Anthropic', tool: 'Claude Code', signIn: 'Inicia sesión desde la extensión Claude Code de VS Code.' },
   codex: { name: 'Codex', vendor: 'OpenAI', tool: 'Codex CLI', signIn: 'Inicia sesión desde la extensión de ChatGPT/Codex en VS Code.' },
   gemini: { name: 'Gemini', vendor: 'Google', tool: 'Antigravity CLI', signIn: 'Abre Antigravity CLI y elige iniciar sesión con Google.' },
+  local: { name: 'IA local', vendor: 'Ollama', tool: 'Ollama (en tu PC)', signIn: 'Abre Ollama y descarga el modelo (ollama pull llama3.2:3b).' },
 };
+
+/** API de Ollama: solo en este PC (Ollama escucha en 127.0.0.1). */
+export const OLLAMA_URL = 'http://127.0.0.1:11434';
+
+/** Modelos descargados en Ollama (null si Ollama no responde). */
+export async function ollamaModels(timeoutMs = 3000): Promise<{ name: string; size: number }[] | null> {
+  try {
+    const res = await fetch(`${OLLAMA_URL}/api/tags`, { signal: AbortSignal.timeout(timeoutMs) });
+    if (!res.ok) return null;
+    return ((await res.json()) as { models?: { name: string; size: number }[] }).models ?? [];
+  } catch {
+    return null;
+  }
+}
 
 export interface QuotaWindow {
   label: string;
@@ -86,6 +102,10 @@ function fromPath(names: string[]): string | null {
 export function findBinary(id: AgentId): string | null {
   if (id === 'claude') return fromExtension(/^anthropic\.claude-code-([\d.]+)-win32-x64$/, 'resources/native-binary/claude.exe')?.file ?? fromPath(['claude.exe']);
   if (id === 'codex') return fromExtension(/^openai\.chatgpt-([\d.]+)-win32-x64$/, 'bin/windows-x86_64/codex.exe')?.file ?? fromPath(['codex.exe']);
+  if (id === 'local') {
+    const ollama = path.join(process.env['LOCALAPPDATA'] ?? path.join(os.homedir(), 'AppData', 'Local'), 'Programs', 'Ollama', 'ollama.exe');
+    return fs.existsSync(ollama) ? ollama : fromPath(['ollama.exe']);
+  }
   const agy = path.join(os.homedir(), '.gemini', 'bin', 'agy.exe');
   return fs.existsSync(agy) ? agy : fromPath(['agy.exe']);
 }
@@ -170,6 +190,15 @@ async function signInState(db: Db, id: AgentId, bin: string): Promise<{ signedIn
     } catch {
       return { signedIn: null, detail: null };
     }
+  }
+  if (id === 'local') {
+    // Sin cuenta: «con sesión» significa Ollama abierto y el modelo elegido descargado.
+    const models = await ollamaModels();
+    if (models === null) return { signedIn: false, detail: 'Ollama está instalado pero no está abierto. Ábrelo desde el menú Inicio.' };
+    const wanted = getSetting(db, 'agents.localModel');
+    const m = models.find((x) => x.name === wanted || x.name === `${wanted}:latest`);
+    if (!m) return { signedIn: false, detail: `Falta el modelo ${wanted}: ejecuta «ollama pull ${wanted}».` };
+    return { signedIn: true, detail: `Modelo ${m.name} (${(m.size / 1e9).toFixed(1)} GB) · gratis, sin Internet, solo responde` };
   }
   if (id === 'codex') {
     const r = await exec(bin, ['login', 'status']);

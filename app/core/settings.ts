@@ -11,9 +11,11 @@ export const SETTINGS = {
   /** Minutos sin actividad (ventana cerrada y sin tareas en curso) antes de liberar el servidor. 0 = nunca. */
   'system.idleShutdownMinutes': z.number().int().min(0).max(1440).default(30),
   'agents.maxConcurrency': z.number().int().min(1).max(4).default(1),
-  'agents.default': z.enum(['claude', 'codex', 'gemini']).default('claude'),
+  'agents.default': z.enum(['claude', 'codex', 'gemini', 'local']).default('claude'),
   /** IA desactivadas por el usuario (p. ej. al cancelar una suscripción, §13). */
-  'agents.disabled': z.array(z.enum(['claude', 'codex', 'gemini'])).max(3).default([]),
+  'agents.disabled': z.array(z.enum(['claude', 'codex', 'gemini', 'local'])).max(4).default([]),
+  /** Modelo de Ollama para la IA local (§14). */
+  'agents.localModel': z.string().regex(/^[\w.:/-]{1,80}$/).default('llama3.2:3b'),
   /** Si una IA falla por cuota, sesión o conexión, otra continúa la tarea (§12). */
   'agents.failover': z.boolean().default(true),
   /** Presupuesto preventivo (§52): respuestas de IA por día en total y por proyecto. 0 = sin límite. */

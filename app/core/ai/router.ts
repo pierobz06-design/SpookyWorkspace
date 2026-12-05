@@ -15,9 +15,10 @@ export type AgentChoice = AgentId | 'auto';
 export type RequestKind = 'code' | 'research' | 'question';
 
 const PREFERENCES: Record<RequestKind, AgentId[]> = {
-  code: ['claude', 'codex', 'gemini'],
-  research: ['gemini', 'claude', 'codex'],
-  question: ['claude', 'gemini', 'codex'],
+  // La IA local va siempre al final: solo cuando las de suscripción no están disponibles.
+  code: ['claude', 'codex', 'gemini', 'local'],
+  research: ['gemini', 'claude', 'codex', 'local'],
+  question: ['claude', 'gemini', 'codex', 'local'],
 };
 
 const CODE_WORDS =
@@ -169,9 +170,9 @@ export function chooseAgent(
   let reason = `Elegida automáticamente para ${KIND_LABEL[kind]}`;
   if (kind === 'question') {
     const med = medianDurations(db);
-    const measured = order.filter((a) => med[a] !== undefined);
+    const measured = order.filter((a) => a !== 'local' && med[a] !== undefined);
     if (measured.length >= 2) {
-      order = [...measured.sort((a, b) => med[a]! - med[b]!), ...order.filter((a) => med[a] === undefined)];
+      order = [...measured.sort((a, b) => med[a]! - med[b]!), ...order.filter((a) => !measured.includes(a))];
       reason = 'Elegida automáticamente por ser la más rápida en tus respuestas recientes';
     }
   }

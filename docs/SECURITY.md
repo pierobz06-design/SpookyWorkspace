@@ -39,6 +39,7 @@ Medidas técnicas reales (§53), no solo instrucciones a las IA. Cada una tiene 
 | Las instrucciones al agente piden no salir de la carpeta, no revelar secretos y tratar el contenido externo como datos (defensa adicional; la protección real es la de arriba) | `core/ai/prompt.ts` | agents |
 | Parada de emergencia y cancelación detienen al agente (árbol de procesos) | `workspace/replies.ts` | agents |
 | Secretos, datos y copias fuera de Git | `.gitignore` | — |
+| **IA local** (Ollama, solo en 127.0.0.1): sin herramientas ni archivos; el texto de adjuntos solo se incluye desde las carpetas permitidas | `core/ai/adapters.ts` | localai |
 | **Búsqueda web solo en investigación** (autorizada): Claude puede usar WebSearch (buscador oficial, resultados resumidos) en proyectos de investigación; nunca WebFetch ni consola | `core/ai/adapters.ts`, `replies.ts` | research |
 | **Análisis web** (§42): una visita solo a direcciones públicas; bloquea redes privadas y este PC, revalida redirecciones, 15 s y 2 MB máximo; no guarda datos de contacto | `business/prospect.ts` | prospect |
 | **Turno por proyecto**: una sola IA con permiso de escritura a la vez en cada proyecto; las demás esperan | `workspace/editGuard.ts`, `replies.ts` | editGuard |

@@ -9,7 +9,8 @@
 - **Tanda 1**: leer PDF/Word/PowerPoint adjuntos (`app/core/docs/extract.ts`, sin dependencias) y descargar archivos (`GET /api/projects/:id/download`). Real: Codex leyó un PDF.
 - **Tanda 2**: versiones con Git (`app/workspace/versions.ts`, `VersionsSheet.tsx`); estimado frente a real con horas (`app/business/estimates.ts`, migración 14, `EstimatesSection.tsx`); investigación de negocios (`app/business/research.ts`, `ResearchSheet.tsx`; Claude con WebSearch solo en investigación, D-076); proyectos académicos (`app/workspace/academic.ts`, migración 15, `AcademicSection.tsx`, atajos del chat, aviso de entregas en Inicio). Decisiones D-076 a D-079.
 - **Tanda 3**: prospección (`app/business/prospect.ts`: análisis de una visita con protección de red; «Buscar empresas» como tipo de investigación), plantillas de soluciones (`app/business/templates.ts`) y autooptimización (`app/core/optimize.ts`, Configuración → Mejoras sugeridas, mantenimiento semanal en `start.ts`). Decisiones D-080 a D-082.
-- Pruebas: 187/187 y 30/30 E2E. Reales: investigación con 25 fuentes (`tmp/real-research/informe-copia.md`), prospección con 10 empresas y 0 datos personales (`tmp/real-prospects/prospectos-copia.md`), análisis de gob.pe.
+- **IA local** (pedida por el usuario): Ollama + Llama 3.2 3B instalados; cuarta IA (migración 16, `runOllama` en `adapters.ts`), solo responde, último recurso de Auto, sin trabajo nocturno. D-083.
+- Pruebas: 191/191 y 30/30 E2E. Reales: investigación con 25 fuentes (`tmp/real-research/informe-copia.md`), prospección con 10 empresas y 0 datos personales (`tmp/real-prospects/prospectos-copia.md`), análisis de gob.pe.
 - Las migraciones 14 y 15 se aplican solas al abrir la app (con copia previa automática).
 
 ## Corrección: pantalla negra en Memoria, Agentes IA, Proyectos y Clientes (2026-12-05, reportado por el usuario)
@@ -92,7 +93,7 @@
 3. Recomendado: revisión legal de la política comercial antes de comunicar a escala (docs/fase-11/PLAN.md).
 
 ## Siguiente paso exacto
-- La lista de huecos de la auditoría (docs/fase-16/AUDITORIA.md §9) está completa salvo modelos locales (§14, desaconsejados por RAM) y la prueba real de Codex en la nube (necesita un entorno del usuario). Siguiente: lo que el usuario pida; si no pide nada, revisar §61 (criterios finales) y cerrar la Fase 17.
+- Pendiente del usuario: crear el entorno de Codex en chatgpt.com/codex (repositorio pierobz06-design/SpookyWorkspace) y avisar; entonces probar «Enviar a la nube» con Codex de punta a punta (`codex cloud exec`; hoy responde «no cloud environments are available»). Después: revisar §61 y cerrar la Fase 17.
 
 ## Rutas útiles (se detectan solas: `app/core/ai/agents.ts`)
 - Claude: `%USERPROFILE%\.vscode\extensions\anthropic.claude-code-*\resources\native-binary\claude.exe`

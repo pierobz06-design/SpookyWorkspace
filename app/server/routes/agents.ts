@@ -38,7 +38,8 @@ export function registerAgentRoutes(app: FastifyInstance, db: Db, cloudDeps: Clo
       projectId: z.uuid(),
       title: z.string().trim().min(2).max(120),
       instructions: z.string().trim().min(10).max(8000),
-      agent: z.enum(['auto', ...AGENT_IDS]),
+      // La IA local no hace trabajo nocturno: no tiene herramientas ni acceso a archivos.
+      agent: z.enum(['auto', 'claude', 'codex', 'gemini']),
       priority: z.number().int().min(-10).max(10),
       maxRunsPerNight: z.number().int().min(1).max(10),
       status: z.enum(['active', 'paused']),
