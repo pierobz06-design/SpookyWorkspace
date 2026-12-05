@@ -93,6 +93,22 @@ export default function Businesses() {
         title={editing?.id ? 'Editar negocio' : 'Nuevo negocio'}
         footer={
           <>
+            {editing?.id && (
+              <button
+                type="button"
+                className="btn btn-danger"
+                style={{ marginRight: 'auto' }}
+                onClick={() =>
+                  window.confirm('¿Eliminar este negocio? Solo es posible si no tiene empresas, proyectos ni movimientos.') &&
+                  void api.deleteBusiness(editing.id!).then(
+                    () => (setEditing(null), void load()),
+                    (e: Error) => setError(e.message),
+                  )
+                }
+              >
+                Eliminar
+              </button>
+            )}
             <button type="button" className="btn" onClick={() => setEditing(null)}>
               Cancelar
             </button>

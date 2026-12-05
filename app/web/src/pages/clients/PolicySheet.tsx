@@ -65,6 +65,16 @@ export function PolicySheet({ open, onClose }: { open: boolean; onClose: () => v
       title="Política comercial"
       footer={
         <>
+          {configuredAt && (
+            <button
+              type="button"
+              className="btn btn-danger"
+              style={{ marginRight: 'auto' }}
+              onClick={() => window.confirm('¿Desactivar la comunicación comercial? Se bloquearán los envíos y los borradores de IA hasta que vuelvas a configurarla.') && void api.clearPolicy().then(onClose, (e: Error) => setError(e.message))}
+            >
+              Desactivar
+            </button>
+          )}
           <button type="button" className="btn" onClick={onClose}>
             Cancelar
           </button>

@@ -110,6 +110,19 @@ export function listBusinesses(db: Db): Business[] {
   }));
 }
 
+/** Solo se elimina un negocio vacío: sus empresas, proyectos y movimientos nunca se borran en cascada. */
+export function deleteBusiness(db: Db, id: string): void {
+  if (!getRow(db, 'SELECT 1 FROM businesses WHERE id = ?', id)) fail(404, 'El negocio no existe.');
+  const used =
+    getRow(db, 'SELECT 1 FROM companies WHERE business_id = ?', id) ??
+    getRow(db, 'SELECT 1 FROM projects WHERE business_id = ?', id) ??
+    getRow(db, 'SELECT 1 FROM opportunities WHERE business_id = ?', id) ??
+    getRow(db, 'SELECT 1 FROM fin_entries WHERE business_id = ?', id);
+  if (used) fail(409, 'El negocio tiene empresas, proyectos, oportunidades o movimientos: archívalo en lugar de eliminarlo.');
+  run(db, 'DELETE FROM businesses WHERE id = ?', id);
+  audit(db, { actor: 'usuario', action: 'crm.business.delete', target: id, outcome: 'ok' });
+}
+
 export interface BusinessInput {
   name?: string;
   description?: string;

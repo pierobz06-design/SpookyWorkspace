@@ -636,6 +636,8 @@ export const api = {
   deleteSkill: (id: string) => request<{ removed: boolean }>('DELETE', `/api/skills/${id}`),
   businesses: () => request<{ businesses: Business[] }>('GET', '/api/businesses'),
   saveBusiness: (b: Partial<Business> & { name?: string }, id?: string) => request<Business>(id ? 'PATCH' : 'POST', id ? `/api/businesses/${id}` : '/api/businesses', b),
+  deleteBusiness: (id: string) => request<{ removed: boolean }>('DELETE', `/api/businesses/${id}`),
+  clearPolicy: () => request<{ cleared: boolean }>('DELETE', '/api/commercial/policy'),
   companies: (q?: string) => request<{ companies: Company[] }>('GET', `/api/companies${q ? `?q=${encodeURIComponent(q)}` : ''}`),
   company: (id: string) => request<{ company: Company; opportunities: Opportunity[]; activities: Activity[] }>('GET', `/api/companies/${id}`),
   saveCompany: (c: Record<string, unknown>, id?: string) => request<Company>(id ? 'PATCH' : 'POST', id ? `/api/companies/${id}` : '/api/companies', c),

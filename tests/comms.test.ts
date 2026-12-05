@@ -166,3 +166,13 @@ test('retención limitada: se cuentan y borran solo las conversaciones vencidas'
   assert.deepEqual(listMessages(db, opp.id).map((m) => m.body), ['Mensaje reciente']);
   db.close();
 });
+
+test('desactivar la política vuelve a bloquear los envíos', async () => {
+  const { clearPolicy, getPolicy } = await import('../app/business/comms.ts');
+  const { db, opp, contact } = setup();
+  savePolicy(db, POLICY);
+  clearPolicy(db);
+  assert.equal(getPolicy(db), null);
+  assert.match(canContact(db, { opportunityId: opp.id, contactId: contact.id, channel: 'email' }, NOON).reasons.join(), /política comercial/);
+  db.close();
+});

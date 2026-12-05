@@ -137,3 +137,15 @@ test('exportación CSV (separador ; con BOM) y borrado en cascada', () => {
   assert.throws(() => getCompany(db, c.id), ProjectError);
   db.close();
 });
+
+test('un negocio solo se elimina si está vacío', async () => {
+  const { deleteBusiness } = await import('../app/business/crm.ts');
+  const db = setup();
+  const b = saveBusiness(db, { name: 'Para borrar' });
+  const used = saveBusiness(db, { name: 'Con empresa' });
+  saveCompany(db, { name: 'Empresa X', businessId: used.id });
+  rejects(() => deleteBusiness(db, used.id), 409);
+  deleteBusiness(db, b.id);
+  assert.equal(listBusinesses(db).some((x) => x.id === b.id), false);
+  db.close();
+});

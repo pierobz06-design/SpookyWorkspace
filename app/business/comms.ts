@@ -107,6 +107,12 @@ export function savePolicy(db: Db, input: Omit<Policy, 'configuredAt'>): Policy 
   return policy!;
 }
 
+/** Desactiva la comunicación comercial: vuelve a bloquear envíos y borradores de IA. */
+export function clearPolicy(db: Db): void {
+  run(db, "DELETE FROM settings WHERE key = 'commercial.policy'");
+  audit(db, { actor: 'usuario', action: 'commercial.policy.clear', outcome: 'ok' });
+}
+
 // ---------- Mensajes ----------
 
 const SELECT = 'SELECT m.*, c.name AS contact_name FROM crm_messages m LEFT JOIN contacts c ON c.id = m.contact_id';

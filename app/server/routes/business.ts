@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
   addActivity,
+  deleteBusiness,
   completeActivity,
   deleteCompany,
   deleteContact,
@@ -25,7 +26,7 @@ import fs from 'node:fs';
 import { buildPackage, deleteMeeting, getMeeting, listMeetings, prepareWithAi, rehearse, saveMeeting } from '../../business/meetings.ts';
 import { openInExplorer } from '../../workspace/desktop.ts';
 import { deleteEntry, deleteRecurring, exportEntriesCsv, financeSummary, listEntries, listRecurring, markPaid, receivableFromQuote, saveEntry, saveRecurring } from '../../business/finances.ts';
-import { CHANNELS, inbox, canContact, discardMessage, draftWithAi, getPolicy, listMessages, markSent, purgeExpired, recordInbound, saveDraft, savePolicy } from '../../business/comms.ts';
+import { CHANNELS, clearPolicy, inbox, canContact, discardMessage, draftWithAi, getPolicy, listMessages, markSent, purgeExpired, recordInbound, saveDraft, savePolicy } from '../../business/comms.ts';
 import type { AgentRunner } from '../../core/ai/adapters.ts';
 import { AGENT_IDS } from '../../core/ai/agents.ts';
 import { ProjectError } from '../../workspace/projects.ts';
@@ -129,6 +130,11 @@ export function registerBusinessRoutes(app: FastifyInstance, db: Db, options: { 
   app.post('/api/businesses', async (req, reply) => reply.code(201).send(saveBusiness(db, strip(businessBody.extend({ name: z.string().min(2).max(120) }).parse(req.body ?? {})))));
   app.patch('/api/businesses/:id', async (req) => saveBusiness(db, { ...strip(businessBody.parse(req.body ?? {})), id: id.parse(req.params).id }));
 
+  app.delete('/api/businesses/:id', async (req) => {
+    deleteBusiness(db, id.parse(req.params).id);
+    return { removed: true };
+  });
+
   app.get('/api/companies', async (req) => {
     const q = z.object({ q: z.string().max(120).optional(), businessId: z.uuid().optional() }).parse(req.query ?? {});
     return { companies: listCompanies(db, strip(q)) };
@@ -196,6 +202,10 @@ export function registerBusinessRoutes(app: FastifyInstance, db: Db, options: { 
   // ---------- Comunicación (Fase 11) ----------
   app.get('/api/commercial/policy', async () => ({ policy: getPolicy(db), expiredMessages: purgeExpired(db, true) }));
   app.put('/api/commercial/policy', async (req) => ({ policy: savePolicy(db, policyBody.parse(req.body ?? {})) }));
+  app.delete('/api/commercial/policy', async () => {
+    clearPolicy(db);
+    return { cleared: true };
+  });
   app.post('/api/commercial/purge', async () => ({ removed: purgeExpired(db, false) }));
   app.get('/api/opportunities/:id/messages', async (req) => {
     const o = getOpportunity(db, id.parse(req.params).id);
