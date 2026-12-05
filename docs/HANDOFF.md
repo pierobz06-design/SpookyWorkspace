@@ -1,7 +1,8 @@
 # HANDOFF — estado actual (se reemplaza en cada sesión, no se acumula)
 
 **Actualizado:** 2026-12-04 · **Agente:** Claude Code (Opus 5.5)
-**Fase actual:** 4 — IA inicial · **Estado:** completada, **esperando aprobación del usuario** para la Fase 5.
+**Fase actual:** 4 completada → **Fase 5 autorizada, sin empezar el código.** Plan detallado: `docs/fase-5/PLAN.md` (empezar por la subetapa 1).
+**Pausa voluntaria:** el 2026-12-05 se detuvo el trabajo con el 91 % del límite de 5 h de Claude usado, para no cortar a medias. Se retoma a la 01:00 (renovación del límite). Para ver el uso sin gastar casi nada: un `claude -p --model haiku` mínimo y leer `rate_limit_event` (ventanas `five_hour` y `seven_day`). Si Claude no está disponible, Codex o Gemini pueden continuar desde este archivo.
 **Repositorio:** https://github.com/pierobz06-design/SpookyWorkspace (público, `main`). Identidad de commits solo de este repositorio: `pierobz06-design <249880928+pierobz06-design@users.noreply.github.com>`.
 
 ## Hecho en esta sesión
