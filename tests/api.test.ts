@@ -50,6 +50,8 @@ test('ajustes: lectura con valores por defecto y cambios validados', async () =>
     maxConcurrency: 1,
     projectsDefaultRoot: 'C:\\SpookyProjects',
     vscodeAutoOpen: false,
+    agentsDefault: 'claude',
+    agentsDisabled: [],
   });
   const changed = await app.inject({ method: 'PATCH', url: '/api/settings', headers: AUTH, payload: { theme: 'mixed', idleShutdownMinutes: 0 } });
   assert.equal(changed.statusCode, 200);

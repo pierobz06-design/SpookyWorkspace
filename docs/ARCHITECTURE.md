@@ -43,7 +43,28 @@ app/web/src ── interfaz
   ├─ pages/project/       espacio de proyecto: Chat, Archivos, Ejecución, Historial, Ajustes
   └─ styles/              tokens.css (temas) y app.css (componentes)
 ```
-Módulos futuros: `app/core/ai` (adaptadores y orquestador, Fases 4–5) y `app/business` (Fase 9+).
+```
+app/core/ai ── núcleo de IA (Fase 4)
+  ├─ agents.ts            detección de binarios, versión, sesión y cuota (sin gastar tokens; caché de 10 min)
+  ├─ adapters.ts          argumentos y lectura de eventos de claude / codex / agy; errores clasificados
+  └─ prompt.ts            acceso según el modo de supervisión e instrucciones al agente
+app/workspace/replies.ts  trabajador que procesa las tareas chat.reply de la cola
+app/server/routes/agents.ts  API de agentes y aprobación de propuestas
+```
+Módulo futuro: `app/business` (Fase 9+). Orquestación avanzada (failover y modos colaborativo y económico) en la Fase 5.
+
+## IA (Fase 4)
+Flujo: el usuario envía un mensaje eligiendo la IA → se guarda y se encola `chat.reply { agent, phase }` → `ReplyWorker` (1 a la vez por defecto) la toma → arma las instrucciones según el modo de supervisión → ejecuta el CLI oficial en la carpeta del proyecto → va guardando el texto en el mensaje del asistente (la interfaz lo consulta cada 1,2 s mientras responde) → guarda la sesión del agente para la próxima vez → registra el consumo en `agent_runs`.
+
+| Agente | Comando | Lectura | Escritura | Retomar |
+|---|---|---|---|---|
+| Claude | `claude -p --output-format stream-json --verbose --restricted --strict-mcp-config` (stdin) | `--permission-mode plan` | `acceptEdits` | `--resume` |
+| Codex | `codex exec --json --skip-git-repo-check -C <dir> -c approval_policy="never" -` (stdin) | `-s read-only` | `-s workspace-write` | `exec … resume <id> -` |
+| Gemini | `agy -p "<texto>" --output-format stream-json --sandbox --settings <reglas>` | `--mode plan` | `--mode accept-edits` | `--conversation` |
+
+- Supervisado y Aprendizaje: la primera etapa es de lectura. Si el agente termina con `[[PROPUESTA]]`, el mensaje queda como propuesta; **Aprobar y aplicar** encola la etapa de escritura (`resume_policy: verify`) en la misma sesión.
+- Errores: `quota`, `auth`, `not_installed` y `timeout` no se reintentan; `network` y `other`, hasta 3 intentos. La cancelación mata el árbol de procesos.
+- En el entorno de pruebas el trabajador solo existe con una IA simulada: las pruebas nunca gastan cuota real.
 
 ## Proyectos (§31–38)
 - **Crear**: se crea una carpeta vacía con el nombre del proyecto en la ubicación configurada (por defecto `C:\SpookyProjects`, que se crea y autoriza solo al hacer el primer proyecto). No se elige framework ni se instala nada.

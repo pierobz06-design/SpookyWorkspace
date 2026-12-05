@@ -10,7 +10,7 @@ Solo las **aprobadas** por el usuario son vinculantes.
 | D-003 | 2026-12-04 | Node 24 + TypeScript, monolito modular, Fastify, React + Vite | §9; ecosistema ya instalado | Aprobada (2026-12-04) |
 | D-004 | 2026-12-04 | SQLite integrado (`node:sqlite`) con WAL, FTS5 y migraciones propias | Cero dependencias nativas; verificado en este PC | Aprobada (2026-12-04) |
 | D-005 | 2026-12-04 | IA mediante los CLI oficiales (`claude -p`, `codex exec`, `agy -p`) en el propio PC; nunca leer tokens | Cumplir políticas de los proveedores (§8) | Aprobada (2026-12-04) |
-| D-006 | 2026-12-04 | Gemini: transferencia manual asistida hasta confirmar que la invocación automática está permitida | Sin política oficial encontrada | Aprobada (2026-12-04) |
+| D-006 | 2026-12-04 | Gemini: transferencia manual asistida hasta confirmar que la invocación automática está permitida | Sin política oficial encontrada | Sustituida por D-027 |
 | D-007 | 2026-12-04 | Concurrencia por defecto: 1 agente simultáneo (configurable) | 1,4 GB de RAM libre medidos | Aprobada (2026-12-04) |
 | D-008 | 2026-12-04 | Ubicación de proyectos por defecto: `C:\SpookyProjects` | §32 | Aprobada (2026-12-04) |
 | D-009 | 2026-12-04 | No usar `tsx`: Node 24 ejecuta TypeScript de forma nativa; código solo con sintaxis borrable | Una dependencia menos (§5) | Aplicada dentro de lo autorizado; revisable |
@@ -31,3 +31,9 @@ Solo las **aprobadas** por el usuario son vinculantes.
 | D-024 | 2026-12-04 | VS Code se invoca con `Code.exe` + el `cli.js` indicado por el `code.cmd` oficial | Las versiones nuevas guardan cli.js en una subcarpeta que cambia con cada actualización | Aplicada dentro de lo autorizado; revisable |
 | D-025 | 2026-12-04 | El lanzador reutiliza la ventana abierta y cierra solo ventanas de Edge de una sesión caducada | Evitar ventanas duplicadas (pedido del usuario) | Aplicada |
 | D-026 | 2026-12-04 | Quitar un proyecto nunca borra sus archivos; borrar archivos reales queda fuera de la aplicación | Acciones destructivas solo con autorización expresa (§4) | Aplicada dentro de lo autorizado; revisable |
+| D-027 | 2026-12-04 | Gemini en modo automático con el CLI oficial `agy -p` | La sección 6 de https://antigravity.google/terms permite usar el CLI sin modificar en modo headless desde otras interfaces; prohíbe reutilizar sus credenciales (aquí nunca se leen). La página no muestra fecha de revisión | Aplicada con la autorización de la Fase 4; revisable |
+| D-028 | 2026-12-04 | Gemini solo puede ejecutar comandos de lectura (lista blanca con la línea completa; tuberías solo hacia cmdlets de formato; sin `& ; > $ { }`). Nunca se usa `--dangerously-skip-permissions` | Mínimo privilegio; reglas por sesión con `--settings`, sin tocar la configuración global del usuario | Aplicada |
+| D-029 | 2026-12-04 | Claude con `--restricted` y `--strict-mcp-config`; Codex con sandbox y `approval_policy="never"` | Los agentes no tienen consola libre, navegación web ni conectores del usuario | Aplicada |
+| D-030 | 2026-12-04 | Supervisado y Aprendizaje: primero lectura y propuesta (marca `[[PROPUESTA]]`); los cambios se aplican solo tras "Aprobar y aplicar", en la misma sesión del agente | §36: aprobación por etapas | Aplicada |
+| D-031 | 2026-12-04 | Una sesión por conversación y por IA (`agent_sessions`): se retoma sin reenviar el historial | Ahorro de tokens (§18) | Aplicada |
+| D-032 | 2026-12-04 | Las pruebas automáticas nunca llaman a las IA reales (IA simulada); las pruebas reales se hacen a mano, pequeñas y sobre carpetas temporales | No gastar cuota (§17, §58) | Aplicada |

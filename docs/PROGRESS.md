@@ -5,8 +5,8 @@
 | 0 | Diagnóstico y viabilidad | Aprobada | 2026-12-04 | `docs/fase-0/DIAGNOSTICO.md` |
 | 1 | Fundamentos | Aprobada | 2026-12-04 | 48 pruebas; commit 24b83a5 |
 | 2 | Interfaz | Aprobada (con rediseño de estilo pedido) | 2026-12-04 | Rediseño al estilo macOS incluido en la entrega de la Fase 3 |
-| 3 | Proyectos y VS Code | Completada, pendiente de aprobación | 2026-12-04 | 75 unitarias/integración + 18 E2E; lanzador y migración probados en producción. Ver HANDOFF |
-| 4 | IA inicial | No iniciada | — | |
+| 3 | Proyectos y VS Code | Aprobada | 2026-12-04 | Apertura real en VS Code verificada (sin ventanas repetidas) |
+| 4 | IA inicial | Completada, pendiente de aprobación | 2026-12-04 | Claude, Codex y Gemini reales en el chat; 89 + 19 E2E. Ver HANDOFF y docs/fase-4/PLAN.md |
 | 5 | Orquestación | No iniciada | — | |
 | 6 | Repositorios y contexto | No iniciada | — | |
 | 7 | Memoria y aprendizaje | No iniciada | — | |

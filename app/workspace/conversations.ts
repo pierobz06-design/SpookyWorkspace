@@ -4,6 +4,7 @@ import path from 'node:path';
 import { getRow, getRows, run, transaction, type Db } from '../core/db/database.ts';
 import { TaskQueue, type TaskStatus } from '../core/queue/taskQueue.ts';
 import { indexEntity } from '../core/search.ts';
+import { AGENT_INFO, type AgentId } from '../core/ai/agents.ts';
 import { getProject, ProjectError } from './projects.ts';
 
 /**
@@ -35,12 +36,17 @@ export interface Attachment {
   size: number;
 }
 
+export type MessageStatus = 'streaming' | 'complete' | 'error' | 'proposal' | 'applied' | 'cancelled';
+
 export interface Message {
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
   author: string | null;
   createdAt: string;
+  status: MessageStatus;
+  /** IA a la que se dirige (mensaje del usuario) o que respondió (mensaje del asistente). */
+  agent: AgentId | null;
   attachments: Attachment[];
   /** Estado de la respuesta en cola (solo mensajes del usuario). */
   reply: { taskId: string; status: TaskStatus } | null;
@@ -130,14 +136,24 @@ export function conversationProjectId(db: Db, id: string): string {
 export function listMessages(db: Db, conversationId: string, options: { before?: string; limit?: number } = {}): Message[] {
   getConversationRow(db, conversationId);
   const limit = Math.min(Math.max(1, Math.trunc(options.limit ?? 100)), 300);
-  const rows = getRows<{ id: string; role: Message['role']; content: string; author: string | null; created_at: string; task_id: string | null; task_status: TaskStatus | null }>(
+  const rows = getRows<{
+    id: string;
+    role: Message['role'];
+    content: string;
+    author: string | null;
+    created_at: string;
+    task_id: string | null;
+    task_status: TaskStatus | null;
+    status: MessageStatus;
+    meta: string | null;
+  }>(
     db,
     `SELECT * FROM (
-       SELECT m.id, m.role, m.content, m.author, m.created_at, m.task_id, t.status AS task_status
+       SELECT m.id, m.role, m.content, m.author, m.created_at, m.task_id, m.status, m.meta, m.rowid AS seq, t.status AS task_status
          FROM messages m LEFT JOIN tasks t ON t.id = m.task_id
         WHERE m.conversation_id = ? ${options.before ? 'AND m.created_at < ?' : ''}
-        ORDER BY m.created_at DESC LIMIT ?)
-     ORDER BY created_at ASC`,
+        ORDER BY m.created_at DESC, m.rowid DESC LIMIT ?)
+     ORDER BY created_at ASC, seq ASC`,
     ...(options.before ? [conversationId, options.before, limit] : [conversationId, limit]),
   );
   const attachments = new Map<string, Attachment[]>();
@@ -158,9 +174,28 @@ export function listMessages(db: Db, conversationId: string, options: { before?:
     content: r.content,
     author: r.author,
     createdAt: r.created_at,
+    status: r.status,
+    agent: (r.meta ? ((JSON.parse(r.meta) as { agent?: AgentId }).agent ?? null) : null),
     attachments: attachments.get(r.id) ?? [],
     reply: r.task_id && r.task_status ? { taskId: r.task_id, status: r.task_status } : null,
   }));
+}
+
+function attachmentExt(name: string): string {
+  const ext = path.extname(name).toLowerCase();
+  return /^\.[a-z0-9]{1,8}$/.test(ext) ? ext : '';
+}
+
+/** Rutas de los adjuntos de un mensaje (para entregárselos a los agentes). */
+export function messageAttachmentFiles(db: Db, messageId: string, attachmentsDir: string): { name: string; mime: string; path: string }[] {
+  return getRows<{ id: string; project_id: string; name: string; mime: string }>(db, 'SELECT id, project_id, name, mime FROM attachments WHERE message_id = ?', messageId)
+    .map((a) => ({ name: a.name, mime: a.mime, path: attachmentFile(attachmentsDir, a.project_id, a.id, a.name) }))
+    .filter((a) => fs.existsSync(a.path));
+}
+
+function attachmentFile(attachmentsDir: string, projectId: string, id: string, name: string): string {
+  const withExt = path.join(attachmentsDir, projectId, `${id}${attachmentExt(name)}`);
+  return fs.existsSync(withExt) ? withExt : path.join(attachmentsDir, projectId, id);
 }
 
 export function safeFileName(name: string): string {
@@ -172,9 +207,10 @@ export function safeFileName(name: string): string {
 export function postUserMessage(
   db: Db,
   conversationId: string,
-  input: { content: string; attachments?: NewAttachment[] },
+  input: { content: string; attachments?: NewAttachment[]; agent?: AgentId },
   attachmentsDir: string,
 ): Message {
+  const agent: AgentId = input.agent ?? 'claude';
   const conversation = getConversationRow(db, conversationId);
   const content = input.content.trim();
   const files = input.attachments ?? [];
@@ -195,7 +231,8 @@ export function postUserMessage(
   const saved = files.map((f) => {
     const id = randomUUID();
     fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, id);
+    // Se conserva la extensión: los agentes la necesitan para reconocer el tipo (imágenes, PDF…).
+    const file = path.join(dir, `${id}${attachmentExt(safeFileName(f.name))}`);
     fs.writeFileSync(file, f.data, { flag: 'wx' });
     written.push(file);
     return { id, name: safeFileName(f.name), mime: /^[\w.+-]+\/[\w.+-]+$/.test(f.mime) ? f.mime : 'application/octet-stream', size: f.data.length, sha256: createHash('sha256').update(f.data).digest('hex') };
@@ -203,7 +240,15 @@ export function postUserMessage(
 
   try {
     transaction(db, () => {
-      run(db, "INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?, ?, 'user', ?, ?)", messageId, conversationId, content, now);
+      run(
+        db,
+        "INSERT INTO messages (id, conversation_id, role, content, created_at, meta) VALUES (?, ?, 'user', ?, ?, ?)",
+        messageId,
+        conversationId,
+        content,
+        now,
+        JSON.stringify({ agent }),
+      );
       for (const a of saved) {
         run(db, 'INSERT INTO attachments (id, message_id, project_id, name, mime, size, sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', a.id, messageId, projectId, a.name, a.mime, a.size, a.sha256, now);
       }
@@ -211,7 +256,7 @@ export function postUserMessage(
       const { task } = new TaskQueue(db).enqueue({
         kind: 'chat.reply',
         idempotencyKey: `chat.reply:${messageId}`,
-        payload: { title: `Responder en «${title}»`, projectId, conversationId, messageId },
+        payload: { title: `${AGENT_INFO[agent].name} responde en «${title}»`, projectId, conversationId, messageId, agent, phase: 'answer' },
         resumePolicy: 'retry',
       });
       run(db, 'UPDATE messages SET task_id = ? WHERE id = ?', task.id, messageId);
@@ -233,7 +278,46 @@ export function getAttachment(db: Db, id: string, attachmentsDir: string): Attac
     id,
   );
   if (!row) throw new ProjectError(404, 'El adjunto no existe.');
-  const file = path.join(attachmentsDir, row.project_id, row.id);
+  const file = attachmentFile(attachmentsDir, row.project_id, row.id, row.name);
   if (!fs.existsSync(file)) throw new ProjectError(410, 'El archivo adjunto ya no está disponible.');
   return { id: row.id, name: row.name, mime: row.mime, size: row.size, file };
+}
+
+/**
+ * El usuario aprueba una propuesta (modos Supervisado y Aprendizaje): se registra su aprobación
+ * como mensaje y se encola la etapa de aplicación, con escritura, en la misma sesión del agente.
+ */
+export function approveProposal(db: Db, proposalMessageId: string): Message {
+  const row = getRow<{ id: string; conversation_id: string; role: string; status: MessageStatus; meta: string | null }>(
+    db,
+    'SELECT id, conversation_id, role, status, meta FROM messages WHERE id = ?',
+    proposalMessageId,
+  );
+  if (!row || row.role !== 'assistant') throw new ProjectError(404, 'La propuesta no existe.');
+  if (row.status !== 'proposal') throw new ProjectError(409, 'Esta propuesta ya se aplicó o ya no está vigente.');
+  const agent = ((row.meta ? (JSON.parse(row.meta) as { agent?: AgentId }).agent : undefined) ?? 'claude') as AgentId;
+  const conversation = getConversationRow(db, row.conversation_id);
+  const messageId = randomUUID();
+  const now = new Date().toISOString();
+  transaction(db, () => {
+    run(
+      db,
+      "INSERT INTO messages (id, conversation_id, role, content, created_at, meta) VALUES (?, ?, 'user', ?, ?, ?)",
+      messageId,
+      row.conversation_id,
+      'Aprobado: aplica el plan propuesto.',
+      now,
+      JSON.stringify({ agent, approves: proposalMessageId }),
+    );
+    const { task } = new TaskQueue(db).enqueue({
+      kind: 'chat.reply',
+      idempotencyKey: `chat.apply:${proposalMessageId}`,
+      payload: { title: `${AGENT_INFO[agent].name} aplica cambios en «${conversation.title}»`, projectId: conversation.project_id, conversationId: row.conversation_id, messageId, agent, phase: 'apply' },
+      resumePolicy: 'verify',
+    });
+    run(db, 'UPDATE messages SET task_id = ? WHERE id = ?', task.id, messageId);
+    run(db, "UPDATE messages SET status = 'applied' WHERE id = ?", proposalMessageId);
+    run(db, 'UPDATE conversations SET updated_at = ? WHERE id = ?', now, row.conversation_id);
+  });
+  return listMessages(db, row.conversation_id).find((m) => m.id === messageId)!;
 }

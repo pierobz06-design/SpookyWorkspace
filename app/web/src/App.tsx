@@ -13,6 +13,7 @@ import Pending, { NotFound } from './pages/Pending';
 const SettingsPage = lazy(() => import('./pages/Settings'));
 const ProjectsPage = lazy(() => import('./pages/Projects'));
 const ProjectWorkspace = lazy(() => import('./pages/project/ProjectWorkspace'));
+const AgentsPage = lazy(() => import('./pages/Agents'));
 
 const HOME_REFRESH_MS = 15_000;
 const HIDDEN_HEARTBEAT_MS = 5 * 60_000;
@@ -100,6 +101,7 @@ export function App() {
     page = <SettingsPage settings={settings} onUpdate={updateSettings} onHomeChanged={home.refresh} onClosed={() => setClosed(true)} />;
   else if (path === '/proyectos') page = <ProjectsPage projectsRoot={settings?.projectsDefaultRoot ?? 'C:\\SpookyProjects'} />;
   else if (projectId) page = <ProjectWorkspace projectId={projectId} integrations={integrations} />;
+  else if (path === '/agentes') page = <AgentsPage settings={settings} onUpdate={updateSettings} />;
   else if (nav && nav.availableInPhase !== null) page = <Pending item={nav} />;
   else page = <NotFound />;
 

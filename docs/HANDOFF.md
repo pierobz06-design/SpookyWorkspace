@@ -1,37 +1,35 @@
 # HANDOFF — estado actual (se reemplaza en cada sesión, no se acumula)
 
 **Actualizado:** 2026-12-04 · **Agente:** Claude Code (Opus 5.5)
-**Fase actual:** 3 — Proyectos y VS Code · **Estado:** completada, **esperando aprobación del usuario** para la Fase 4.
+**Fase actual:** 4 — IA inicial · **Estado:** completada, **esperando aprobación del usuario** para la Fase 5.
 **Repositorio:** https://github.com/pierobz06-design/SpookyWorkspace (público, `main`). Identidad de commits solo de este repositorio: `pierobz06-design <249880928+pierobz06-design@users.noreply.github.com>`.
 
 ## Hecho en esta sesión
-1. **Rediseño al estilo macOS/iOS** (pedido del usuario; D-020): `tokens.css` y `app.css` reescritos, Inicio, Configuración, búsqueda y páginas pendientes rehechas. Contraste WCAG verificado.
-2. **Lanzador**: reutiliza la ventana abierta (la restaura si está minimizada) y cierra solo ventanas de Edge caducadas (D-025). Los títulos de ventana empiezan siempre por "SpookyWorkspace".
-3. **Fase 3**: migración 2 (projects, conversations, messages, attachments, project_events, project_commands, command_runs); módulo `app/workspace`; API `app/server/routes/workspace.ts`; interfaz `pages/Projects.tsx` y `pages/project/*` (Chat, Archivos, Ejecución, Historial, Ajustes). Detalles en `docs/ARCHITECTURE.md` (sección Proyectos).
+- Fase 3 verificada: VS Code se abrió de verdad desde la app (carpeta + archivo) y reutilizó la ventana al repetir (§33). El usuario inició sesión en Antigravity CLI; su cuota está visible.
+- Política: los términos oficiales de Antigravity (sección 6) permiten el CLI sin modificar en modo headless → Gemini pasa a automático (D-027). Detalle y verificación en `docs/fase-4/PLAN.md`.
+- Fase 4: migración 3 (`messages.status/meta`, `agent_sessions`, `agent_runs`, `agent_quota`), `app/core/ai/*`, `app/workspace/replies.ts`, `app/server/routes/agents.ts`, chat con selector de IA, respuesta en vivo, propuesta → "Aprobar y aplicar", página **Agentes IA**.
 
 ## Pruebas
-- `npm run check`: tipos OK + **75/75** (incluye procesos reales, junctions, Git real, vigilante de cambios, decodificación OEM 850).
-- `npm run test:e2e`: **18/18** (crear e importar desde la interfaz, chat en cola, archivos modificados por fuera, ejecución con vista previa, supervisión, quitar sin borrar archivos, temas, móvil, CSP sin violaciones).
-- Producción real: servidor antiguo cerrado de forma ordenada; la migración 2 se aplicó con la copia `antes-de-migrar`; el lanzador cerró las 2 ventanas antiguas, abrió una y en las siguientes aperturas enfocó esa misma (no hay duplicados). La base de producción no tiene proyectos (ninguno de ejemplo).
-- No automatizado (requiere al usuario): ver una ventana real de VS Code abierta desde la app (sí se verificó la invocación del CLI) y el selector de carpetas "Examinar…".
+- `npm run check`: tipos OK + **89/89** (lectura de eventos reales de los 3 CLI, argumentos y seguridad, regla de comandos de Gemini, trabajador con IA simulada: sesiones, supervisión, cuota, cancelación, parada, concurrencia).
+- `npm run test:e2e`: **19/19** con IA simulada (respuesta en vivo, propuesta, aprobación, archivo creado, página Agentes IA).
+- **Reales** (proyecto temporal, borrado después): Claude propuso → se aprobó → creó `hola.txt` (18,6 s + 11,5 s). Codex leyó ese archivo (38,7 s). Gemini listó y leyó (≈ 20–37 s) y retomó su sesión. Problemas reales encontrados y corregidos: las instrucciones impedían inspeccionar (Codex y Gemini se negaban); Antigravity bloquea comandos en modo automático → reglas de solo lectura por sesión; una tubería inofensiva hacia `Select-Object` estaba bloqueada.
+- Las pruebas automáticas **nunca** llaman a las IA reales (D-032).
 
 ## Notas para quien continúe
-- Edita los archivos con Node o con las herramientas del editor, nunca con `Set-Content` de PowerShell 5 (corrompe los acentos). Los `.ps1` llevan BOM a propósito.
-- `node -e` con comillas desde PowerShell falla: usa Bash o archivos.
-- En las pruebas E2E, `page.waitFor()` ya convierte el resultado a booleano; los selectores de la interfaz principal deben limitarse a `main` (el panel de notificaciones también usa `.group`).
-- El chat encola tareas `chat.reply` con `payload { projectId, conversationId, messageId }`: **la Fase 4 debe consumirlas** (TaskQueue.lease con kinds `['chat.reply']`), leer el historial y los adjuntos e insertar el mensaje `role='assistant'` con `author` = agente.
-- El modo de supervisión (`projects.supervision_mode`) debe aplicarse en los adaptadores de la Fase 4.
+- Editar con Node o con las herramientas del editor, nunca con `Set-Content` de PowerShell 5. Para scripts con rutas de Windows, usar archivos `.ts` (no `node -e` con escapes).
+- En los scripts de prueba, `worker.tick()` toma la tarea **más antigua** de la cola, no necesariamente la recién creada.
+- Gemini tarda más (20–120 s al retomar sesiones). Codex no informa la cuota en modo automático ("desconocida").
+- El costo que informa Claude es un equivalente estimado en API (≈ US$ 0,25 por respuesta medido): no es un cobro con suscripción.
 
 ## Pendientes del usuario
-1. Aprobar la Fase 3 y autorizar la Fase 4 (IA inicial: adaptadores de Claude, Codex y Gemini).
-2. Iniciar sesión en Antigravity CLI (`%USERPROFILE%\.gemini\bin\agy.exe`) antes de la Fase 4.
-3. Opcional: restringir los permisos de `data\` (docs/SECURITY.md).
+1. Probar el chat con IA en un proyecto real y aprobar la Fase 4.
+2. Autorizar la Fase 5 (orquestación: failover automático entre IA, modos colaborativo y económico, presupuestos bloqueantes).
 
 ## Siguiente paso exacto (cuando se apruebe)
-Fase 4: presentar objetivo, riesgos, costes y criterios (§4). Comprobar la política vigente de cada proveedor. Adaptadores con los CLI oficiales (`claude -p --output-format stream-json`, `codex exec --json`, `agy -p` solo si está permitido o en transferencia manual), detección dinámica de rutas, selección manual de IA en el chat, modo directo, acceso a archivos según el modo de supervisión, pruebas pequeñas reales sin agotar cuotas.
+Fase 5: presentar objetivo, riesgos y criterios (§4). Selección automática de IA por capacidad, disponibilidad y cuota; reemplazo automático ante `quota`/`auth`/`network` con traspaso de contexto (historial compacto, porque las sesiones son por IA); modo colaborativo (revisión independiente de cambios críticos: una IA propone y otra revisa); modo económico; presupuestos por día y por proyecto que bloqueen; comprobación real con el plan Free de ChatGPT cuando cambie.
 
-## Rutas útiles (cambian al actualizar las extensiones: detectarlas dinámicamente)
+## Rutas útiles (se detectan solas: `app/core/ai/agents.ts`)
 - Claude: `%USERPROFILE%\.vscode\extensions\anthropic.claude-code-*\resources\native-binary\claude.exe`
 - Codex: `%USERPROFILE%\.vscode\extensions\openai.chatgpt-*\bin\windows-x86_64\codex.exe`
-- Antigravity: `%USERPROFILE%\.gemini\bin\agy.exe`
-- VS Code CLI: la ruta de `cli.js` está dentro de `…\Microsoft VS Code\bin\code.cmd`
+- Antigravity: `%USERPROFILE%\.gemini\bin\agy.exe` (configuración: `~/.gemini/antigravity-cli/settings.json`; no se modifica)
+- VS Code CLI: ruta de `cli.js` dentro de `…\Microsoft VS Code\bin\code.cmd`

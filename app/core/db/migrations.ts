@@ -177,6 +177,47 @@ CREATE TABLE command_runs (
 CREATE INDEX idx_runs_project ON command_runs(project_id, started_at);
 `,
   },
+  {
+    version: 3,
+    name: 'agentes',
+    sql: `
+ALTER TABLE messages ADD COLUMN status TEXT NOT NULL DEFAULT 'complete'
+  CHECK (status IN ('streaming', 'complete', 'error', 'proposal', 'applied', 'cancelled'));
+ALTER TABLE messages ADD COLUMN meta TEXT CHECK (meta IS NULL OR json_valid(meta));
+
+CREATE TABLE agent_sessions (
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  agent           TEXT NOT NULL CHECK (agent IN ('claude', 'codex', 'gemini')),
+  session_id      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL,
+  PRIMARY KEY (conversation_id, agent)
+) STRICT;
+
+CREATE TABLE agent_runs (
+  id                 TEXT PRIMARY KEY,
+  task_id            TEXT,
+  project_id         TEXT REFERENCES projects(id) ON DELETE SET NULL,
+  agent              TEXT NOT NULL CHECK (agent IN ('claude', 'codex', 'gemini')),
+  access             TEXT NOT NULL CHECK (access IN ('read', 'write')),
+  status             TEXT NOT NULL CHECK (status IN ('running', 'succeeded', 'failed', 'cancelled')),
+  error_kind         TEXT,
+  error              TEXT,
+  input_tokens       INTEGER,
+  output_tokens      INTEGER,
+  cost_usd_estimated REAL,
+  duration_ms        INTEGER,
+  started_at         TEXT NOT NULL,
+  ended_at           TEXT
+) STRICT;
+CREATE INDEX idx_agent_runs_started ON agent_runs(started_at);
+
+CREATE TABLE agent_quota (
+  agent      TEXT PRIMARY KEY CHECK (agent IN ('claude', 'codex', 'gemini')),
+  data       TEXT NOT NULL CHECK (json_valid(data)),
+  updated_at TEXT NOT NULL
+) STRICT;
+`,
+  },
 ];
 
 export class MigrationError extends Error {

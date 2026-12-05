@@ -10,6 +10,8 @@ export interface Settings {
   maxConcurrency: number;
   projectsDefaultRoot: string;
   vscodeAutoOpen: boolean;
+  agentsDefault: AgentId;
+  agentsDisabled: AgentId[];
 }
 
 export interface AttentionItem {
@@ -92,12 +94,52 @@ export interface Conversation {
   waitingReplies: number;
 }
 
+export type AgentId = 'claude' | 'codex' | 'gemini';
+
+export interface QuotaWindow {
+  label: string;
+  remainingPercent: number | null;
+  resetsAt: string | null;
+}
+
+export interface AgentStatus {
+  id: AgentId;
+  name: string;
+  vendor: string;
+  tool: string;
+  installed: boolean;
+  version: string | null;
+  signedIn: boolean | null;
+  detail: string | null;
+  quota: { windows: QuotaWindow[]; source: string; updatedAt: string } | null;
+  checkedAt: string;
+  enabled: boolean;
+  available: boolean;
+}
+
+export interface AgentRun {
+  id: string;
+  agent: AgentId;
+  access: 'read' | 'write';
+  status: 'running' | 'succeeded' | 'failed' | 'cancelled';
+  error_kind: string | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  cost_usd_estimated: number | null;
+  duration_ms: number | null;
+  started_at: string;
+  project: string | null;
+  project_id: string | null;
+}
+
 export interface Message {
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
   author: string | null;
   createdAt: string;
+  status: 'streaming' | 'complete' | 'error' | 'proposal' | 'applied' | 'cancelled';
+  agent: AgentId | null;
   attachments: { id: string; name: string; mime: string; size: number }[];
   reply: { taskId: string; status: string } | null;
 }
@@ -214,7 +256,9 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
 export const api = {
   settings: () => request<Settings>('GET', '/api/settings'),
   updateSettings: (
-    patch: Partial<Pick<Settings, 'theme' | 'sidebarCollapsed' | 'idleShutdownMinutes' | 'backupsRetention' | 'projectsDefaultRoot' | 'vscodeAutoOpen'>>,
+    patch: Partial<
+      Pick<Settings, 'theme' | 'sidebarCollapsed' | 'idleShutdownMinutes' | 'backupsRetention' | 'projectsDefaultRoot' | 'vscodeAutoOpen' | 'agentsDefault' | 'agentsDisabled'>
+    >,
   ) => request<Settings>('PATCH', '/api/settings', patch),
   integrations: () => request<Integrations>('GET', '/api/system/integrations'),
   pickFolder: (initial?: string) => request<{ path: string | null }>('POST', '/api/system/pick-folder', initial ? { initial } : {}),
@@ -239,8 +283,12 @@ export const api = {
   createConversation: (projectId: string) => request<Conversation>('POST', `/api/projects/${projectId}/conversations`, {}),
   updateConversation: (id: string, patch: { title?: string; archived?: boolean }) => request<{ updated: boolean }>('PATCH', `/api/conversations/${id}`, patch),
   messages: (conversationId: string) => request<{ messages: Message[] }>('GET', `/api/conversations/${conversationId}/messages`),
-  sendMessage: (conversationId: string, content: string, attachments: { name: string; mime: string; data: string }[]) =>
-    request<Message>('POST', `/api/conversations/${conversationId}/messages`, attachments.length ? { content, attachments } : { content }),
+  sendMessage: (conversationId: string, content: string, attachments: { name: string; mime: string; data: string }[], agent: AgentId) =>
+    request<Message>('POST', `/api/conversations/${conversationId}/messages`, attachments.length ? { content, attachments, agent } : { content, agent }),
+  approveProposal: (messageId: string) => request<Message>('POST', `/api/messages/${messageId}/approve`, {}),
+  agents: (refresh = false) =>
+    request<{ agents: AgentStatus[]; default: AgentId; maxConcurrency: number; runs: AgentRun[] }>('GET', `/api/agents${refresh ? '?refresh=1' : ''}`),
+  geminiSignIn: () => request<{ opened: boolean }>('POST', '/api/agents/gemini/sign-in', {}),
 
   commands: (projectId: string) => request<{ commands: SavedCommand[]; runs: CommandRun[] }>('GET', `/api/projects/${projectId}/commands`),
   addCommand: (projectId: string, name: string, command: string) => request<SavedCommand>('POST', `/api/projects/${projectId}/commands`, { name, command }),

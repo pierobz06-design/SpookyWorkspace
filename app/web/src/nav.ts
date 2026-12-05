@@ -66,7 +66,7 @@ export const NAV_MAIN: NavItem[] = [
     path: '/agentes',
     label: 'Agentes IA',
     icon: IconAgent,
-    availableInPhase: 4,
+    availableInPhase: null,
     description: 'Conexión con Claude, Codex y Gemini mediante sus herramientas oficiales, estado de cada uno, cuotas conocidas y transferencias.',
   },
   {

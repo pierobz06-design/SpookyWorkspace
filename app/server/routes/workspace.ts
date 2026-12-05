@@ -68,6 +68,7 @@ const openBody = z
 const messageBody = z
   .object({
     content: z.string().max(100_000),
+    agent: z.enum(['claude', 'codex', 'gemini']).optional(),
     attachments: z
       .array(z.object({ name: z.string().min(1).max(255), mime: z.string().max(150), data: z.base64() }).strict())
       .max(10)
@@ -229,6 +230,7 @@ export function registerWorkspaceRoutes(app: FastifyInstance, db: Db, workspace:
       conversationId,
       {
         content: body.content,
+        agent: body.agent ?? getSetting(db, 'agents.default'),
         attachments: (body.attachments ?? []).map((a) => ({ name: a.name, mime: a.mime, data: Buffer.from(a.data, 'base64') })),
       },
       workspace.attachmentsDir,

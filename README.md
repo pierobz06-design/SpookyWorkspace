@@ -2,7 +2,12 @@
 
 Aplicación local para gestionar proyectos académicos, personales y profesionales, investigación y negocios con ayuda de Claude, Codex y Gemini. Funciona en tu PC: los datos son tuyos y no dependen de ninguna suscripción.
 
-> **Estado:** Fase 3 (Proyectos y VS Code). Ya funcionan: la interfaz con cuatro temas y estilo inspirado en macOS, Inicio con datos reales, **Proyectos** (crear, importar, chat con adjuntos, archivos, cambios hechos desde VS Code, ejecución de comandos con vista previa, historial y supervisión), Configuración, búsqueda, copias, parada de emergencia y acceso directo. Las respuestas de la IA llegan en la Fase 4: hasta entonces tus mensajes se guardan y quedan en cola. Avance: [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Estado:** Fase 4 (IA inicial): Claude, Codex y Gemini responden y trabajan en tus proyectos desde el chat, con sus herramientas oficiales y tus suscripciones. Estado, cuota y actividad en **Agentes IA**.
+>
+> Fase 3 (Proyectos y VS Code): Ya funcionan: la interfaz con cuatro temas y estilo inspirado en macOS, Inicio con datos reales, **Proyectos** (crear, importar, chat con adjuntos, archivos, cambios hechos desde VS Code, ejecución de comandos con vista previa, historial y supervisión), Configuración, búsqueda, copias, parada de emergencia y acceso directo. Avance: [docs/PROGRESS.md](docs/PROGRESS.md).
+
+## Requisitos de las IA
+Cada IA se usa con tu propia sesión, iniciada una vez en su herramienta oficial: Claude Code y ChatGPT/Codex desde sus extensiones de VS Code, y Antigravity CLI con el botón **Iniciar sesión** de Agentes IA. SpookyWorkspace nunca ve ni guarda tus credenciales.
 
 ## Requisitos
 - Windows 10/11 con Microsoft Edge (viene con Windows)
@@ -39,6 +44,8 @@ Registro del servidor: `data\production\logs\server.log`.
 | Trabajar en VS Code | Botón **Abrir en VS Code** del proyecto o de cada archivo. Lo que guardes allí se ve en Archivos y queda en el Historial. |
 | Ejecutar o previsualizar | Pestaña **Ejecución**: escribe `npm run dev` (o elige una sugerencia de `package.json`). Si inicia un servidor local, aparece **Vista previa**. |
 | Conversar y adjuntar | Pestaña **Chat**: Intro envía, Mayús + Intro hace un salto de línea. Adjuntos de hasta 15 MB. |
+| Pedir algo a una IA | En el **Chat**, elige Claude, Codex o Gemini sobre el cuadro de texto y escribe. La respuesta aparece en vivo; puedes **Detener**. |
+| Aprobar cambios | En modo Supervisado, la IA primero propone un plan; nada cambia hasta que pulsas **Aprobar y aplicar**. |
 | Controlar a los agentes | Ajustes del proyecto → **Modo de supervisión** (Supervisado por defecto). |
 | Dejar de usar un proyecto | Ajustes → Archivar (reversible) o **Quitar** (borra el historial en la app, **nunca tus archivos**). |
 

@@ -1,3 +1,4 @@
+import { AGENT_INFO, type AgentId } from './ai/agents.ts';
 import { getRows, type Db } from './db/database.ts';
 import { TaskQueue, type Task } from './queue/taskQueue.ts';
 import { isEmergencyStopped } from './system.ts';
@@ -47,6 +48,10 @@ export function taskTitle(task: Task): string {
 
 const FAILED_WINDOW_MS = 7 * 24 * 3600_000;
 
+function agentName(agent: unknown): string | null {
+  return typeof agent === 'string' && agent in AGENT_INFO ? AGENT_INFO[agent as AgentId].name : null;
+}
+
 export function homeSummary(db: Db, now = new Date()): HomeSummary {
   const queue = new TaskQueue(db);
   const attention: AttentionItem[] = [];
@@ -73,7 +78,7 @@ export function homeSummary(db: Db, now = new Date()): HomeSummary {
     taskId: t.id,
     projectId: typeof (t.payload as { projectId?: unknown } | null)?.projectId === 'string' ? (t.payload as { projectId: string }).projectId : null,
     title: taskTitle(t),
-    worker: t.leaseOwner,
+    worker: agentName((t.payload as { agent?: unknown } | null)?.agent) ?? t.leaseOwner,
     state: t.cancelRequested ? 'stopping' : 'running',
     detail: null,
   }));

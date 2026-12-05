@@ -8,6 +8,9 @@ import { migrate, pendingMigrations, schemaVersion } from '../core/db/migrations
 import { TaskQueue } from '../core/queue/taskQueue.ts';
 import { audit } from '../core/security/audit.ts';
 import { getSetting } from '../core/settings.ts';
+import type { AgentRunner } from '../core/ai/adapters.ts';
+import { agentStatuses } from '../core/ai/agents.ts';
+import { ReplyWorker } from '../workspace/replies.ts';
 import { WorkspaceRuntime } from '../workspace/runtime.ts';
 import { buildApp } from './app.ts';
 import { activeInstance, removeRuntime, writeRuntime, type RuntimeInfo } from './runtime.ts';
@@ -42,6 +45,8 @@ export function shouldIdleShutdown(input: { lastActivityMs: number; nowMs: numbe
 export interface StartOptions {
   /** Se llama cuando el servidor terminó de cerrarse (por señal, interfaz o inactividad). */
   onStopped?: (reason: string) => void;
+  /** Solo pruebas: IA simulada para las respuestas del chat. */
+  agentRunner?: AgentRunner;
 }
 
 /**
@@ -98,6 +103,14 @@ export async function startServer(config: AppConfig, options: StartOptions = {})
   }
 
   workspace.syncWatchers();
+  // Respuestas de IA. En pruebas solo se activa con un ejecutor simulado: nunca se gasta cuota real.
+  const replies =
+    config.env !== 'test' || options.agentRunner
+      ? new ReplyWorker(db, { attachmentsDir: workspace.attachmentsDir, ...(options.agentRunner ? { runner: options.agentRunner } : {}) })
+      : null;
+  replies?.start();
+  // Estado de las IA en segundo plano: cuando el usuario abra el chat ya estará listo.
+  agentStatuses(db).catch(() => undefined);
   const address = app.server.address();
   const port = typeof address === 'object' && address ? address.port : config.port;
   writeRuntime(config.dataDir, { pid: process.pid, port, token, startedAt: startedAt.toISOString(), version: config.version });
@@ -107,7 +120,7 @@ export async function startServer(config: AppConfig, options: StartOptions = {})
   // Cierre por inactividad (§28): libera RAM cuando la ventana lleva tiempo cerrada.
   const idleTimer = setInterval(() => {
     if (config.env === 'test') return;
-    const idle = shouldIdleShutdown({ lastActivityMs, nowMs: Date.now(), idleMinutes: getSetting(db, 'system.idleShutdownMinutes'), runningTasks: queue.counts().running + workspace.runner.activeCount });
+    const idle = shouldIdleShutdown({ lastActivityMs, nowMs: Date.now(), idleMinutes: getSetting(db, 'system.idleShutdownMinutes'), runningTasks: queue.counts().running + workspace.runner.activeCount + (replies?.activeCount ?? 0) });
     if (idle) void stop('inactividad');
   }, 60_000);
   idleTimer.unref();
@@ -118,6 +131,7 @@ export async function startServer(config: AppConfig, options: StartOptions = {})
     stopped = true;
     clearInterval(idleTimer);
     try {
+      await replies?.stop();
       await app.close();
       await workspace.dispose();
     } finally {

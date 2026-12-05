@@ -14,6 +14,7 @@ import { isEmergencyStopped, setEmergencyStop } from '../core/system.ts';
 import { PathAccessError } from '../core/security/pathGuard.ts';
 import { validateProjectsRoot } from '../workspace/projects.ts';
 import { WorkspaceRuntime } from '../workspace/runtime.ts';
+import { registerAgentRoutes } from './routes/agents.ts';
 import { registerWorkspaceRoutes } from './routes/workspace.ts';
 import { StaticFiles } from './static.ts';
 
@@ -102,6 +103,8 @@ const settingsPatch = z
     backupsRetention: SETTINGS['backups.retention'].removeDefault(),
     projectsDefaultRoot: SETTINGS['projects.defaultRoot'].removeDefault(),
     vscodeAutoOpen: SETTINGS['vscode.autoOpen'].removeDefault(),
+    agentsDefault: SETTINGS['agents.default'].removeDefault(),
+    agentsDisabled: SETTINGS['agents.disabled'].removeDefault(),
   })
   .partial()
   .strict();
@@ -118,6 +121,8 @@ function readSettings(db: Db) {
     maxConcurrency: getSetting(db, 'agents.maxConcurrency'),
     projectsDefaultRoot: getSetting(db, 'projects.defaultRoot'),
     vscodeAutoOpen: getSetting(db, 'vscode.autoOpen'),
+    agentsDefault: getSetting(db, 'agents.default'),
+    agentsDisabled: getSetting(db, 'agents.disabled'),
   };
 }
 
@@ -252,6 +257,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       changed['projects.defaultRoot'] = setSetting(db, 'projects.defaultRoot', validateProjectsRoot(patch.projectsDefaultRoot));
     }
     if (patch.vscodeAutoOpen !== undefined) changed['vscode.autoOpen'] = setSetting(db, 'vscode.autoOpen', patch.vscodeAutoOpen);
+    if (patch.agentsDefault !== undefined) changed['agents.default'] = setSetting(db, 'agents.default', patch.agentsDefault);
+    if (patch.agentsDisabled !== undefined) changed['agents.disabled'] = setSetting(db, 'agents.disabled', [...new Set(patch.agentsDisabled)]);
     // Cambios de apariencia no se auditan (son frecuentes y no afectan a la seguridad).
     const relevant = Object.keys(changed).filter((k) => !k.startsWith('appearance.'));
     if (relevant.length) audit(db, { actor: 'usuario', action: 'settings.update', outcome: 'ok', details: Object.fromEntries(relevant.map((k) => [k, changed[k]])) });
@@ -282,6 +289,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   });
 
   registerWorkspaceRoutes(app, db, workspace);
+  registerAgentRoutes(app, db);
   if (ownsWorkspace) app.addHook('onClose', async () => workspace.dispose());
 
   // --- Interfaz (archivos compilados + rutas de la aplicación de una sola página) ---

@@ -165,7 +165,7 @@ test('chat: guarda mensajes y adjuntos y deja la respuesta en cola hasta que hay
   assert.equal(m.reply?.status, 'pending');
   const stored = getRow<{ sha256: string }>(db, 'SELECT sha256 FROM attachments WHERE id = ?', m.attachments[0]!.id);
   assert.equal(stored?.sha256.length, 64);
-  assert.ok(fs.existsSync(path.join(attachments, p.id, m.attachments[0]!.id)));
+  assert.ok(fs.existsSync(path.join(attachments, p.id, `${m.attachments[0]!.id}.pdf`)), 'se conserva la extensión');
 
   const conv = listConversations(db, p.id)[0]!;
   assert.equal(conv.title, 'Analiza la rúbrica adjunta', 'título automático con el primer mensaje');

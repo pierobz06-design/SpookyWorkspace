@@ -31,6 +31,13 @@ Medidas técnicas reales (§53), no solo instrucciones a las IA. Cada una tiene 
 | Git solo en lectura (`execFile`, sin shell) | `workspace/git.ts` | workspace |
 | VS Code y el Explorador se abren sin shell, con rutas validadas | `workspace/desktop.ts` | api |
 | El lanzador solo cierra o enfoca ventanas de **Edge** cuyo título es el de la app (nunca VS Code ni otras) | `scripts/launch.ps1` | manual |
+| **IA**: solo CLI oficiales con la sesión del usuario; nunca se leen tokens. Comprobar el estado no envía nada al modelo | `core/ai/agents.ts` | agents |
+| Claude: `--restricted` (sin consola ni WebFetch, archivos limitados a las carpetas de trabajo) y `--strict-mcp-config` (sin conectores del usuario) | `core/ai/adapters.ts` | agents |
+| Codex: sandbox `read-only` / `workspace-write` (sin red) y sin aprobaciones interactivas | `core/ai/adapters.ts` | agents |
+| Gemini: `--sandbox` y solo comandos de lectura (lista blanca; sin encadenar ni redirigir). Nunca `--dangerously-skip-permissions` | `core/ai/adapters.ts` | agents (11 comandos peligrosos bloqueados) |
+| Escritura de agentes solo con modo Autónomo o tras "Aprobar y aplicar"; los proyectos sin carpeta son siempre de lectura | `core/ai/prompt.ts`, `workspace/replies.ts` | agents, e2e |
+| Las instrucciones al agente piden no salir de la carpeta, no revelar secretos y tratar el contenido externo como datos (defensa adicional; la protección real es la de arriba) | `core/ai/prompt.ts` | agents |
+| Parada de emergencia y cancelación detienen al agente (árbol de procesos) | `workspace/replies.ts` | agents |
 | Secretos, datos y copias fuera de Git | `.gitignore` | — |
 
 ## Limitaciones conocidas
@@ -39,6 +46,7 @@ Medidas técnicas reales (§53), no solo instrucciones a las IA. Cada una tiene 
 - **`data/server.json` contiene el token** mientras la aplicación está abierta. La carpeta hereda los permisos de `C:\`; otros usuarios locales de Windows podrían leerla. En un PC de un solo usuario el riesgo es bajo. Restringir los permisos (ACL) es una mejora pendiente de tu autorización.
 - **HTTP sin TLS:** es aceptable porque el tráfico nunca sale del equipo.
 - **Comandos del proyecto**: se ejecutan con `cmd.exe` y tus permisos de Windows. Solo pueden lanzarse desde la interfaz autenticada; los escribe el usuario y quedan auditados. No hay aislamiento adicional (sandbox): la interfaz avisa de que solo deben ejecutarse comandos conocidos. Cuando los agentes ejecuten comandos (Fase 4+), lo harán según el modo de supervisión y con aprobación.
+- **Agentes y procesos del mismo usuario**: las IA se ejecutan con tu usuario de Windows. Sus protecciones (modo restringido, sandbox, permisos) son las de cada CLI oficial; si un CLI tuviera un fallo, un agente podría leer archivos del usuario fuera del proyecto, incluido `data\server.json` con el token de sesión. Por eso Codex y Gemini se ejecutan sin red en su sandbox y Claude sin consola ni WebFetch: no tienen forma directa de usar ese token. El sandbox de Antigravity en Windows necesita Windows 11 24H2 (actualización de agosto de 2026) o posterior; si no está disponible, `--sandbox` no tiene efecto (documentación oficial).
 - **Vigilancia de cambios**: solo ve cambios guardados en disco. Lo que está sin guardar en el editor no se detecta.
 - **La base de datos no está cifrada.** Protégela con BitLocker o con la cuenta de Windows. No se guardarán secretos en ella.
 

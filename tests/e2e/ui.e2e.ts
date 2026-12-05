@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { ROOT_DIR } from '../../app/core/config.ts';
+import type { AgentRunner } from '../../app/core/ai/adapters.ts';
+import { PROPOSAL_MARKER } from '../../app/core/ai/prompt.ts';
 import { TaskQueue } from '../../app/core/queue/taskQueue.ts';
 import { startServer, type RunningServer } from '../../app/server/start.ts';
 import { cleanupTemp, makeTempDir, testConfig } from '../helpers.ts';
@@ -26,6 +28,27 @@ let stoppedReason: string | null = null;
 
 const skip = !findEdge() || !fs.existsSync(path.join(ROOT_DIR, 'dist', 'web', 'index.html'));
 
+/**
+ * IA SIMULADA solo para estas pruebas (no gasta cuota): transmite el texto en varios pasos,
+ * propone cambios en modo lectura y, al aprobarse, crea un archivo real en el proyecto.
+ */
+const simulatedAgent: AgentRunner = async (req, cb) => {
+  const step = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  cb.onSession?.('sesion-simulada');
+  if (req.access === 'read') {
+    const full = 'Propongo crear catalogo.html con la lista de productos y el carrito.';
+    // Ritmo parecido al de una IA real, para que la interfaz llegue a mostrar el texto a medias.
+    for (let i = 10; i <= full.length; i += 8) {
+      cb.onText?.(full.slice(0, i));
+      await step(450);
+    }
+    return { ok: true, text: `${full}\n${PROPOSAL_MARKER}`, sessionId: 'sesion-simulada', inputTokens: 1200, outputTokens: 40, costUsdEstimated: null, error: null };
+  }
+  fs.writeFileSync(path.join(req.cwd, 'catalogo.html'), '<h1>Catálogo</h1>\n');
+  await step(200);
+  return { ok: true, text: 'Creé catalogo.html. Ábrelo en el navegador para comprobarlo.', sessionId: 'sesion-simulada', inputTokens: 900, outputTokens: 30, costUsdEstimated: null, error: null };
+};
+
 /** Luminancia aproximada de un color CSS rgb(): < 0.3 = oscuro. */
 const LUMA = `(c) => { const [r, g, b] = c.match(/\\d+(\\.\\d+)?/g).map(Number); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; }`;
 const bgLuma = (selector: string) => `(${LUMA})(getComputedStyle(document.querySelector(${JSON.stringify(selector)})).backgroundColor)`;
@@ -38,7 +61,7 @@ before(async () => {
   fs.rmSync(SHOTS, { recursive: true, force: true });
   dir = makeTempDir('e2e');
   projectsRoot = path.join(dir, 'SpookyProjects');
-  server = await startServer(testConfig(dir), { onStopped: (r) => (stoppedReason = r) });
+  server = await startServer(testConfig(dir), { onStopped: (r) => (stoppedReason = r), agentRunner: simulatedAgent });
   base = `http://127.0.0.1:${server.port}`;
   browser = await Browser.launch(path.join(dir, 'edge-profile'));
   page = browser.page;
@@ -166,6 +189,7 @@ test('navegación sin recargar y módulos pendientes identificados', { skip }, a
   await page.eval('window.__sinRecarga = true');
   await page.click('.nav-link', 'Clientes');
   await page.waitFor(`document.querySelector('h1')?.textContent === 'Clientes'`);
+  await page.waitFor(`document.activeElement.tagName === 'H1'`);
   assert.equal(await page.eval('window.__sinRecarga'), true);
   assert.equal(await page.eval('location.pathname'), '/clientes');
   assert.equal(await page.eval('document.title'), 'SpookyWorkspace · Clientes', 'el título empieza por el nombre de la app');
@@ -216,16 +240,42 @@ test('proyectos: estado vacío útil y creación real de un proyecto con carpeta
   assert.equal(await page.eval('document.title'), 'SpookyWorkspace · Tienda online');
 });
 
-test('chat: el mensaje se guarda y queda en cola sin inventar respuestas', { skip }, async () => {
+test('chat con IA: respuesta en vivo, propuesta y aplicación solo tras aprobar', { skip }, async () => {
   await page.waitFor(bodyHas('Empieza la conversación'));
+  await page.waitFor(`document.querySelectorAll('.composer-bar label').length === 3`, 15_000);
   await page.type('#composer', 'Necesito un catálogo con carrito y pagos.');
   await page.press('Enter');
   await page.waitFor(`document.querySelectorAll('.msg-user').length === 1`);
-  assert.match(await page.eval<string>('document.querySelector(".messages").innerText'), /En cola: se responderá cuando conectes un agente/);
-  assert.equal(await page.eval(`document.querySelectorAll('.msg-assistant').length`), 0, 'ninguna respuesta inventada');
-  await page.waitFor(`document.querySelector('.conv-item .conv-title')?.textContent.startsWith('Necesito un catálogo')`);
+  // Texto parcial: la respuesta se ve mientras se genera.
+  await page.waitFor(`(() => { const t = document.querySelector('.msg-assistant')?.textContent ?? ''; return t.length > 5 && !t.includes('carrito.'); })()`, 8000);
+  await page.waitFor(`document.querySelector('.msg-assistant[data-status=proposal]')`, 10_000);
+  assert.doesNotMatch(await page.eval<string>('document.querySelector(".messages").innerText'), /PROPUESTA/, 'la marca interna no se muestra');
+  const folder = path.join(projectsRoot, 'Tienda online');
+  assert.equal(fs.existsSync(path.join(folder, 'catalogo.html')), false, 'nada se escribe sin aprobación');
   await settle();
-  await page.screenshot(path.join(SHOTS, '12-chat.png'));
+  await page.screenshot(path.join(SHOTS, '12-chat-propuesta.png'));
+
+  await page.click('.msg-actions .btn-primary', 'Aprobar y aplicar');
+  await page.waitFor(bodyHas('Creé catalogo.html'), 10_000);
+  assert.ok(fs.existsSync(path.join(folder, 'catalogo.html')), 'el archivo se creó tras aprobar');
+  assert.match(await page.eval<string>('document.querySelector(".messages").innerText'), /Aprobada y aplicada/);
+  await settle();
+  await page.screenshot(path.join(SHOTS, '12-chat-aplicado.png'));
+});
+
+test('Agentes IA: estado real de cada proveedor y actividad registrada', { skip }, async () => {
+  await page.click('.nav-link', 'Agentes IA');
+  await page.waitFor(`document.querySelector('h1')?.textContent === 'Agentes IA'`);
+  await page.waitFor(bodyHas('Antigravity CLI'), 20_000);
+  const text = await page.eval<string>('document.querySelector("main").innerText');
+  for (const t of ['Claude', 'Codex', 'Gemini', 'Actividad reciente']) assert.ok(text.includes(t), t);
+  assert.equal(await page.eval(`document.querySelectorAll('main .switch').length`), 3);
+  assert.match(text, /solo lectura/);
+  assert.match(text, /con cambios/);
+  await settle();
+  await page.screenshot(path.join(SHOTS, '16-agentes.png'));
+  await page.eval('history.back()');
+  await page.waitFor(`location.pathname.startsWith('/proyectos/')`);
 });
 
 test('archivos: se ven los cambios hechos fuera de la app (como guardar en VS Code)', { skip }, async () => {
