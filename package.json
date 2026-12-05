@@ -10,9 +10,13 @@
   "scripts": {
     "start": "node app/server/main.ts --env=production",
     "dev": "node --watch app/server/main.ts --env=development",
+    "dev:web": "vite build --watch --mode development --config app/web/vite.config.ts",
+    "build": "vite build --config app/web/vite.config.ts",
     "test": "node --test --test-concurrency=1 \"tests/**/*.test.ts\"",
-    "typecheck": "tsc --noEmit",
+    "test:e2e": "npm run build && node --test --test-concurrency=1 \"tests/e2e/**/*.e2e.ts\"",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.web.json",
     "check": "npm run typecheck && npm test",
+    "shortcut": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/create-shortcut.ps1",
     "db:backup": "node app/core/db/cli.ts backup",
     "db:restore": "node app/core/db/cli.ts restore",
     "db:list-backups": "node app/core/db/cli.ts list"
@@ -25,6 +29,8 @@
   },
   "devDependencies": {
     "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "typescript": "7.0.2",
     "vite": "8.4.1"

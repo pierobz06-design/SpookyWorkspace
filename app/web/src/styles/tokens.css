@@ -1,0 +1,102 @@
+/*
+ * Tokens de diseño (ver docs/DESIGN_SYSTEM.md).
+ * Temas: light, dark, mixed (menú oscuro + contenido claro) y system (sigue a Windows en vivo).
+ * El bloque oscuro aparece dos veces porque CSS no permite reutilizarlo dentro de @media;
+ * una prueba automática comprueba que ambos sean idénticos.
+ */
+
+:root {
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --topbar-h: 48px;
+  --sidebar-w: 184px;
+  --sidebar-w-collapsed: 52px;
+  --content-max: 920px;
+  --duration: 120ms;
+}
+
+/* Tema claro (también es el contenido del tema mixto). */
+:root,
+[data-theme='light'],
+[data-theme='mixed'] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-chrome: #f7f7f7;
+  --surface: #ffffff;
+  --hover: rgba(0, 0, 0, 0.05);
+  --active: rgba(0, 0, 0, 0.08);
+  --border: #e2e2e2;
+  --border-strong: #c9c9c9;
+  --text: #1b1b1b;
+  --text-muted: #5c5c5c;
+  --accent: #1d5fd1;
+  --accent-text: #ffffff;
+  --success: #1a7f37;
+  --warning: #b05a00;
+  --danger: #c42b1c;
+  --focus: #1d5fd1;
+  --overlay: rgba(0, 0, 0, 0.32);
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+/* @dark-start */
+[data-theme='dark'],
+[data-theme='mixed'] .chrome {
+  color-scheme: dark;
+  --bg: #202020;
+  --bg-chrome: #1a1a1a;
+  --surface: #262626;
+  --hover: rgba(255, 255, 255, 0.06);
+  --active: rgba(255, 255, 255, 0.1);
+  --border: #383838;
+  --border-strong: #4d4d4d;
+  --text: #f0f0f0;
+  --text-muted: #ababab;
+  --accent: #79a8ff;
+  --accent-text: #111111;
+  --success: #3fb950;
+  --warning: #e5973a;
+  --danger: #ff7b72;
+  --focus: #79a8ff;
+  --overlay: rgba(0, 0, 0, 0.5);
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+/* @dark-end */
+
+@media (prefers-color-scheme: dark) {
+  /* @dark-system-start */
+  [data-theme='system'] {
+    color-scheme: dark;
+    --bg: #202020;
+    --bg-chrome: #1a1a1a;
+    --surface: #262626;
+    --hover: rgba(255, 255, 255, 0.06);
+    --active: rgba(255, 255, 255, 0.1);
+    --border: #383838;
+    --border-strong: #4d4d4d;
+    --text: #f0f0f0;
+    --text-muted: #ababab;
+    --accent: #79a8ff;
+    --accent-text: #111111;
+    --success: #3fb950;
+    --warning: #e5973a;
+    --danger: #ff7b72;
+    --focus: #79a8ff;
+    --overlay: rgba(0, 0, 0, 0.5);
+    --shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+  /* @dark-system-end */
+}
