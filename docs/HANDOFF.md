@@ -1,9 +1,12 @@
 # HANDOFF — estado actual (se reemplaza en cada sesión, no se acumula)
 
 **Actualizado:** 2026-12-04 · **Agente:** Claude Code (Opus 5.5)
-**Fase actual:** 13 — Finanzas · **Estado:** completada (2026-12-05), pendiente de aprobación. Las Fases 5 a 13 se hicieron seguidas por pedido del usuario. Siguiente: Fase 14 — Autonomía (§50, §52): trabajo nocturno con objetivos, presupuestos y límites.
+**Fase actual:** 14 — Autonomía · **Estado:** completada (2026-12-05), pendiente de aprobación. Las Fases 5 a 14 se hicieron seguidas por pedido del usuario. Siguiente: Fase 15 — Remoto (§51): solo evaluación y plan comparando costos; **no activar facturación ni crear cuentas sin permiso**.
 **Medidor de límite:** `node tools/claude-usage.ts` (consulta mínima con haiku). Pausar cerca del 98 % de la ventana de 5 h y dejar este archivo al día.
 **Repositorio:** https://github.com/pierobz06-design/SpookyWorkspace (público, `main`). Identidad de commits solo de este repositorio: `pierobz06-design <249880928+pierobz06-design@users.noreply.github.com>`.
+
+## Fase 14 (2026-12-05)
+- `app/workspace/autonomy.ts` (programador, informe), migración 12 (`night_jobs`, `night_runs`), ajustes `autonomy.enabled` / `autonomy.window`, ciclo por minuto en `start.ts` (suspende el cierre por inactividad si está activa), rutas `/api/autonomy*`, sección **Trabajo nocturno** en Agentes IA, informe en Inicio. Plan: `docs/fase-14/PLAN.md`. Pruebas: 151/151 y 27/27 E2E.
 
 ## Fase 13 (2026-12-05)
 - `app/business/finances.ts`, migración 11 (`fin_entries`, `fin_recurring`), rutas `/api/finances*` y `/api/quotes/:id/receivable`, página **Finanzas**, vencidos en Inicio, botón «Registrar cobro pendiente» en cotizaciones aceptadas. Plan: `docs/fase-13/PLAN.md`. Pruebas: 147/147 y 26/26 E2E. Ya no queda ningún módulo «pendiente» en el menú.

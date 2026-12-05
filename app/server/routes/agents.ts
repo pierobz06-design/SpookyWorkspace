@@ -6,13 +6,49 @@ import { AGENT_IDS, agentStatuses, findBinary } from '../../core/ai/agents.ts';
 import { availability, budgetState, clearPause, extendBudgetToday, pauseOf } from '../../core/ai/router.ts';
 import type { Db } from '../../core/db/database.ts';
 import { audit } from '../../core/security/audit.ts';
-import { getSetting } from '../../core/settings.ts';
+import { getSetting, setSetting } from '../../core/settings.ts';
+import { deleteJob, listJobs, nightReport, saveJob } from '../../workspace/autonomy.ts';
 import { approveProposal } from '../../workspace/conversations.ts';
 import { ProjectError } from '../../workspace/projects.ts';
 import { agentStats } from '../../workspace/memory.ts';
 import { recentAgentRuns } from '../../workspace/replies.ts';
 
 export function registerAgentRoutes(app: FastifyInstance, db: Db): void {
+  // ---------- Trabajo nocturno (Fase 14, §50) ----------
+  const jobId = z.object({ id: z.uuid() });
+  const jobBody = z
+    .object({
+      projectId: z.uuid(),
+      title: z.string().trim().min(2).max(120),
+      instructions: z.string().trim().min(10).max(8000),
+      agent: z.enum(['auto', ...AGENT_IDS]),
+      priority: z.number().int().min(-10).max(10),
+      maxRunsPerNight: z.number().int().min(1).max(10),
+      status: z.enum(['active', 'paused']),
+    })
+    .partial()
+    .strict();
+  app.get('/api/autonomy', async () => ({ enabled: getSetting(db, 'autonomy.enabled'), window: getSetting(db, 'autonomy.window'), jobs: listJobs(db), report: nightReport(db) }));
+  app.put('/api/autonomy/settings', async (req) => {
+    const b = z.object({ enabled: z.boolean(), window: z.object({ from: z.number().int().min(0).max(23), to: z.number().int().min(0).max(23) }).strict() }).strict().parse(req.body ?? {});
+    setSetting(db, 'autonomy.enabled', b.enabled);
+    setSetting(db, 'autonomy.window', b.window);
+    audit(db, { actor: 'usuario', action: b.enabled ? 'autonomy.enable' : 'autonomy.disable', outcome: 'ok', details: b.window });
+    return { enabled: b.enabled, window: b.window };
+  });
+  app.post('/api/autonomy/jobs', async (req, reply) => {
+    const b = jobBody.extend({ projectId: z.uuid(), title: z.string().trim().min(2).max(120), instructions: z.string().trim().min(10).max(8000) }).parse(req.body ?? {});
+    return reply.code(201).send(saveJob(db, Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined))));
+  });
+  app.patch('/api/autonomy/jobs/:id', async (req) => {
+    const b = jobBody.omit({ projectId: true }).parse(req.body ?? {});
+    return saveJob(db, { ...Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined)), id: jobId.parse(req.params).id });
+  });
+  app.delete('/api/autonomy/jobs/:id', async (req) => {
+    deleteJob(db, jobId.parse(req.params).id);
+    return { removed: true };
+  });
+
   /** Estado de cada IA (instalada, versión, sesión, cuota) y uso reciente. No consume cuota. */
   app.get('/api/agents', async (req) => {
     const { refresh } = z.object({ refresh: z.enum(['0', '1']).default('0') }).parse(req.query ?? {});

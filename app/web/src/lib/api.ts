@@ -19,7 +19,7 @@ export interface Settings {
 
 export interface AttentionItem {
   id: string;
-  type: 'emergency_stop' | 'task_review' | 'task_failed' | 'budget_exceeded' | 'follow_up';
+  type: 'emergency_stop' | 'task_review' | 'task_failed' | 'budget_exceeded' | 'follow_up' | 'finance_overdue' | 'night_report';
   activityId?: number;
   opportunityId?: string | null;
   companyId?: string;
@@ -468,6 +468,27 @@ export interface FinanceSummary {
   ai: { runs: number; estimatedUsd: number };
 }
 
+export interface NightJob {
+  id: string;
+  projectId: string;
+  projectName: string;
+  title: string;
+  instructions: string;
+  agent: 'auto' | AgentId;
+  priority: number;
+  maxRunsPerNight: number;
+  status: 'active' | 'paused';
+  pausedReason: string;
+  lastRunAt: string | null;
+}
+
+export interface NightReport {
+  since: string;
+  runs: { jobTitle: string; projectId: string; projectName: string; status: string; startedAt: string; error: string | null }[];
+  counts: { done: number; review: number; failed: number; pending: number; cancelled: number };
+  pausedJobs: { id: string; title: string; reason: string }[];
+}
+
 export interface Activity {
   id: number;
   type: string;
@@ -661,6 +682,11 @@ export const api = {
   saveFinRecurring: (r: Omit<FinRecurring, 'id' | 'active'>) => request<FinRecurring>('POST', '/api/finances/recurring', r),
   deleteFinRecurring: (id: string) => request<{ removed: boolean }>('DELETE', `/api/finances/recurring/${id}`),
   receivableFromQuote: (quoteId: string, dueDate: string | null) => request<FinEntry>('POST', `/api/quotes/${quoteId}/receivable`, { dueDate }),
+  autonomy: () => request<{ enabled: boolean; window: { from: number; to: number }; jobs: NightJob[]; report: NightReport }>('GET', '/api/autonomy'),
+  saveAutonomy: (enabled: boolean, window: { from: number; to: number }) => request<{ enabled: boolean }>('PUT', '/api/autonomy/settings', { enabled, window }),
+  saveNightJob: (j: Partial<Pick<NightJob, 'projectId' | 'title' | 'instructions' | 'agent' | 'maxRunsPerNight' | 'status' | 'priority'>>, id?: string) =>
+    request<NightJob>(id ? 'PATCH' : 'POST', id ? `/api/autonomy/jobs/${id}` : '/api/autonomy/jobs', j),
+  deleteNightJob: (id: string) => request<{ removed: boolean }>('DELETE', `/api/autonomy/jobs/${id}`),
   completeActivity: (id: number) => request<{ done: boolean }>('POST', `/api/activities/${id}/done`, {}),
   resumeAgent: (id: AgentId) => request<{ resumed: boolean }>('POST', `/api/agents/${id}/resume`, {}),
   extendBudget: (runs: number) => request<BudgetState>('POST', '/api/budget/extend', { runs }),

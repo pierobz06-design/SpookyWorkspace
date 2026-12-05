@@ -26,6 +26,9 @@ export const SETTINGS = {
   'vscode.autoOpen': z.boolean().default(false),
   'backups.retention': z.number().int().min(1).max(100).default(10),
   'system.emergencyStop': z.boolean().default(false),
+  /** Trabajo autónomo nocturno (§50): desactivado hasta que el usuario lo active. */
+  'autonomy.enabled': z.boolean().default(false),
+  'autonomy.window': z.object({ from: z.number().int().min(0).max(23), to: z.number().int().min(0).max(23) }).default({ from: 23, to: 6 }),
   /**
    * Política comercial (§45). null = sin configurar: no se puede marcar nada como enviado
    * ni pedir borradores a la IA hasta que el usuario la complete.

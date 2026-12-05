@@ -4,6 +4,7 @@ import { EmptyState, PageHeader, SectionHeader, StatusDot } from '../components/
 import { api, type AgentId, type AgentRun, type AgentStats, type AgentStatus, type BudgetState, type Settings } from '../lib/api';
 import { formatDateTime, timeAgo } from '../lib/format';
 import { onLinkClick } from '../lib/router';
+import { NightWork } from './agents/NightWork';
 
 const NAMES: Record<AgentId, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' };
 const ERROR_LABEL: Record<string, string> = {
@@ -267,6 +268,7 @@ export default function Agents({ settings, onUpdate }: { settings: Settings | nu
           )}
         </div>
       </section>
+      <NightWork />
     </>
   );
 }

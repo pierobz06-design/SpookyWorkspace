@@ -16,7 +16,7 @@
 | 11 | Comunicación | Completada, pendiente de aprobación | 2026-12-05 | Política comercial obligatoria, conversación por oportunidad, envío solo por canales oficiales del usuario con bloqueos de consentimiento, frecuencia y horario, borradores con IA con límites; 134 + 24 E2E |
 | 12 | Reuniones | Completada, pendiente de aprobación | 2026-12-05 | PPTX, DOCX y PDF reales sin dependencias (validados con Office), preparación con IA, ensayo con IA como cliente, bandeja de Mensajes; 141 + 25 E2E |
 | 13 | Finanzas | Completada, pendiente de aprobación | 2026-12-05 | Movimientos reales, por cobrar/pagar, recurrentes, rentabilidad por proyecto, presupuesto por negocio, vencidos en Inicio, CSV; 147 + 26 E2E |
-| 14 | Autonomía | No iniciada | — | |
+| 14 | Autonomía | Completada, pendiente de aprobación | 2026-12-05 | Objetivos nocturnos por proyecto con horario, presupuesto, cuota, pausa por errores, cancelación al amanecer e informe en Inicio; 151 + 27 E2E |
 | 15 | Remoto | No iniciada | — | |
 | 16 | Auditoría final | No iniciada | — | |
 | 17 | Expansión | No iniciada | — | |

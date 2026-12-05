@@ -283,7 +283,7 @@ test('Agentes IA: estado real de cada proveedor y actividad registrada', { skip 
   await page.waitFor(bodyHas('Antigravity CLI'), 20_000);
   const text = await page.eval<string>('document.querySelector("main").innerText');
   for (const t of ['Claude', 'Codex', 'Gemini', 'Actividad reciente']) assert.ok(text.includes(t), t);
-  assert.equal(await page.eval(`document.querySelectorAll('main .switch').length`), 4, '3 IA + relevo automático');
+  assert.equal(await page.eval(`document.querySelectorAll('main .switch').length`), 5, '3 IA + relevo automático + trabajo nocturno');
   assert.match(text, /Presupuesto/);
   assert.match(text, /solo lectura/);
   assert.match(text, /con cambios/);
@@ -532,6 +532,24 @@ test('finanzas: cobro real, pendiente y resultado del mes', { skip }, async () =
   await page.waitFor(`document.querySelector('.fin-card strong').innerText.replace(/[^0-9]/g, '') === '70000'`);
   await settle();
   await page.screenshot(path.join(SHOTS, '24-finanzas.png'));
+});
+
+test('trabajo nocturno: desactivado por defecto, objetivo por proyecto y activación explícita', { skip }, async () => {
+  await page.click('.nav-link', 'Agentes IA');
+  await page.waitFor(`document.querySelector('[aria-label="Activar trabajo nocturno"]')`);
+  assert.equal(await page.eval<boolean>(`document.querySelector('[aria-label="Activar trabajo nocturno"]').checked`), false);
+  await page.waitFor(`[...document.querySelectorAll('.btn')].some((b) => b.textContent.includes('Añadir objetivo') && !b.disabled)`);
+  await page.click('.btn', 'Añadir objetivo');
+  await page.waitFor(`document.querySelector('dialog[open] #nj-title')`);
+  await page.type('#nj-title', 'Pruebas nocturnas');
+  await page.type('#nj-instr', 'Ejecuta las pruebas y propone arreglos para los fallos');
+  await page.waitFor(`[...document.querySelectorAll('dialog[open] .btn-primary')].some((b) => b.textContent.includes('Guardar') && !b.disabled)`);
+  await page.click('dialog[open] .btn-primary', 'Guardar');
+  await page.waitFor(bodyHas('Pruebas nocturnas'));
+  await page.click('[aria-label="Activar trabajo nocturno"]');
+  await page.waitFor(`document.querySelector('[aria-label="Activar trabajo nocturno"]').checked`);
+  await page.click('[aria-label="Activar trabajo nocturno"]');
+  await page.waitFor(`!document.querySelector('[aria-label="Activar trabajo nocturno"]').checked`);
 });
 
 test('memoria: guardar un recuerdo validado y rechazar secretos', { skip }, async () => {

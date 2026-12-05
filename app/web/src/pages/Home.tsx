@@ -158,6 +158,16 @@ function AttentionRow({ item, busy, act }: { item: AttentionItem; busy: string |
             </button>
           </>
         )}
+        {item.type === 'finance_overdue' && (
+          <button type="button" className="btn btn-sm" onClick={() => navigate('/finanzas')}>
+            Ver en Finanzas
+          </button>
+        )}
+        {item.type === 'night_report' && (
+          <button type="button" className="btn btn-sm" onClick={() => navigate('/agentes')}>
+            Ver trabajo nocturno
+          </button>
+        )}
         {item.type === 'budget_exceeded' && (
           <button type="button" className="btn btn-sm" disabled={disabled} onClick={() => act('budget', () => api.extendBudget(20))}>
             Ampliar hoy (+20)

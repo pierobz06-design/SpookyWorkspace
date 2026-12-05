@@ -178,3 +178,6 @@ Instancia única → base y migraciones → recuperación de tareas → servidor
 ## Finanzas (Fase 13, `app/business/finances.ts`)
 - Tablas `fin_entries` (ingreso/gasto, pendiente/pagado con fecha obligatoria si está pagado, vínculos a negocio, proyecto y oportunidad) y `fin_recurring` (mensual/anual con día original). `financeSummary` materializa recurrentes vencidos y agrega por moneda.
 - API: `/api/finances/summary|entries|recurring|export`, `/api/quotes/:id/receivable`. Inicio muestra vencidos (`finance_overdue`).
+
+## Autonomía nocturna (Fase 14, `app/workspace/autonomy.ts`)
+- Tablas `night_jobs` y `night_runs` (migración 12). `autonomyTick` (cada minuto en `start.ts`, solo con trabajador de IA) publica el objetivo en el chat del proyecto mediante `postUserMessage`; el `ReplyWorker` hace el resto con la supervisión del proyecto. `nightReport` alimenta Inicio (`night_report`) y Agentes IA. API: `/api/autonomy*`.

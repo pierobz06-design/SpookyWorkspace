@@ -69,3 +69,5 @@ Solo las **aprobadas** por el usuario son vinculantes.
 | D-062 | 2026-12-05 | Cotización aceptada → cobro pendiente; solo es ingreso al marcarlo cobrado | §49 | Aplicada |
 | D-063 | 2026-12-05 | Totales separados por moneda, sin conversión automática | §49 (no inventar datos) | Aplicada |
 | D-064 | 2026-12-05 | Costo de IA: se muestra el uso y el equivalente de API como estimación; el gasto real son las suscripciones, registradas como recurrentes | §49, §52 | Aplicada |
+| D-065 | 2026-12-05 | Autonomía nocturna desactivada por defecto; usa el chat del proyecto y su modo de supervisión (sin un canal paralelo con más permisos) | §50, §36 | Aplicada |
+| D-066 | 2026-12-05 | Paradas automáticas: horario, emergencia, presupuesto, cuota, máximo por noche y dos errores seguidos (pausa con motivo) | §50, §52 | Aplicada |

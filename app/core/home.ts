@@ -4,6 +4,7 @@ import { dueFollowUps } from '../business/crm.ts';
 import { getRows, type Db } from './db/database.ts';
 import { TaskQueue, type Task } from './queue/taskQueue.ts';
 import { isEmergencyStopped } from './system.ts';
+import { nightReport } from '../workspace/autonomy.ts';
 
 /**
  * Resumen de la pantalla de Inicio (§30), calculado SOLO con datos reales.
@@ -12,7 +13,7 @@ import { isEmergencyStopped } from './system.ts';
 
 export interface AttentionItem {
   id: string;
-  type: 'emergency_stop' | 'task_review' | 'task_failed' | 'budget_exceeded' | 'follow_up' | 'finance_overdue';
+  type: 'emergency_stop' | 'task_review' | 'task_failed' | 'budget_exceeded' | 'follow_up' | 'finance_overdue' | 'night_report';
   /** Para seguimientos del CRM: actividad y oportunidad. */
   activityId?: number;
   opportunityId?: string | null;
@@ -106,6 +107,18 @@ export function homeSummary(db: Db, now = new Date()): HomeSummary {
       title: `${e.kind === 'income' ? 'Cobro' : 'Pago'} ${e.due_date < today ? 'vencido' : 'para hoy'}: ${e.description}`,
       detail: `${amount} · vence el ${e.due_date}`,
       at: `${e.due_date}T00:00:00.000Z`,
+    });
+  }
+  const night = nightReport(db, now);
+  if (night.runs.length || night.pausedJobs.length) {
+    const c = night.counts;
+    const parts = [c.done && `${c.done} terminadas`, c.review && `${c.review} esperan tu decisión`, c.failed && `${c.failed} con error`, c.pending && `${c.pending} en curso`, c.cancelled && `${c.cancelled} canceladas`].filter(Boolean);
+    attention.push({
+      id: `night-${night.since}`,
+      type: 'night_report',
+      title: `Informe del trabajo nocturno: ${parts.join(', ') || 'sin ejecuciones'}`,
+      detail: [...night.runs.map((r) => `${r.jobTitle} (${r.projectName}): ${r.status === 'succeeded' ? 'terminada' : r.status === 'needs_review' ? 'espera tu decisión' : r.status === 'failed' ? `error${r.error ? ` — ${r.error.slice(0, 120)}` : ''}` : r.status === 'cancelled' ? 'cancelada' : 'en curso'}`), ...night.pausedJobs.map((j) => `En pausa: ${j.title} — ${j.reason}`)].join(' · '),
+      at: night.since,
     });
   }
   for (const t of queue.list({ status: 'needs_review', limit: 20 })) {

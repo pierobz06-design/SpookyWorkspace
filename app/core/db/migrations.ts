@@ -516,6 +516,37 @@ CREATE INDEX idx_fin_project ON fin_entries(project_id);
 CREATE UNIQUE INDEX idx_fin_recurring_due ON fin_entries(recurring_id, due_date) WHERE recurring_id IS NOT NULL;
 `,
   },
+  {
+    version: 12,
+    name: 'autonomia',
+    sql: `
+CREATE TABLE night_jobs (
+  id                   TEXT PRIMARY KEY,
+  project_id           TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  title                TEXT NOT NULL,
+  instructions         TEXT NOT NULL,
+  agent                TEXT NOT NULL DEFAULT 'auto' CHECK (agent IN ('auto', 'claude', 'codex', 'gemini')),
+  priority             INTEGER NOT NULL DEFAULT 0,
+  max_runs             INTEGER NOT NULL DEFAULT 1 CHECK (max_runs BETWEEN 1 AND 10),
+  status               TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused')),
+  paused_reason        TEXT NOT NULL DEFAULT '',
+  consecutive_failures INTEGER NOT NULL DEFAULT 0,
+  conversation_id      TEXT REFERENCES conversations(id) ON DELETE SET NULL,
+  last_run_at          TEXT,
+  created_at           TEXT NOT NULL,
+  updated_at           TEXT NOT NULL
+) STRICT;
+CREATE TABLE night_runs (
+  id         TEXT PRIMARY KEY,
+  job_id     TEXT NOT NULL REFERENCES night_jobs(id) ON DELETE CASCADE,
+  task_id    TEXT NOT NULL,
+  message_id TEXT,
+  started_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX idx_night_runs_job ON night_runs(job_id, started_at);
+CREATE INDEX idx_night_runs_started ON night_runs(started_at);
+`,
+  },
 ];
 
 export class MigrationError extends Error {

@@ -11,6 +11,7 @@ import { getSetting } from '../core/settings.ts';
 import type { AgentRunner } from '../core/ai/adapters.ts';
 import { agentStatuses } from '../core/ai/agents.ts';
 import { ReplyWorker } from '../workspace/replies.ts';
+import { autonomyTick } from '../workspace/autonomy.ts';
 import { WorkspaceRuntime } from '../workspace/runtime.ts';
 import { buildApp } from './app.ts';
 import { activeInstance, removeRuntime, writeRuntime, type RuntimeInfo } from './runtime.ts';
@@ -121,16 +122,29 @@ export async function startServer(config: AppConfig, options: StartOptions = {})
   // Cierre por inactividad (§28): libera RAM cuando la ventana lleva tiempo cerrada.
   const idleTimer = setInterval(() => {
     if (config.env === 'test') return;
+    // Con el trabajo nocturno activo, el servidor debe seguir vivo para lanzarlo a su hora.
+    if (getSetting(db, 'autonomy.enabled')) return;
     const idle = shouldIdleShutdown({ lastActivityMs, nowMs: Date.now(), idleMinutes: getSetting(db, 'system.idleShutdownMinutes'), runningTasks: queue.counts().running + workspace.runner.activeCount + (replies?.activeCount ?? 0) });
     if (idle) void stop('inactividad');
   }, 60_000);
   idleTimer.unref();
+  // Trabajo nocturno (§50): solo con un trabajador de IA activo (nunca en pruebas sin IA simulada).
+  const nightTimer = setInterval(() => {
+    if (!replies) return;
+    try {
+      autonomyTick(db, workspace.attachmentsDir);
+    } catch (error) {
+      audit(db, { actor: 'sistema', action: 'autonomy.tick', outcome: 'error', details: { error: String(error) } });
+    }
+  }, 60_000);
+  nightTimer.unref();
 
   let stopped = false;
   stop = async (reason = 'cierre normal') => {
     if (stopped) return;
     stopped = true;
     clearInterval(idleTimer);
+    clearInterval(nightTimer);
     try {
       await replies?.stop();
       await app.close();
