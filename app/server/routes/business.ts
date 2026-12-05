@@ -26,6 +26,8 @@ import fs from 'node:fs';
 import { buildPackage, deleteMeeting, getMeeting, listMeetings, prepareWithAi, rehearse, saveMeeting } from '../../business/meetings.ts';
 import { openInExplorer } from '../../workspace/desktop.ts';
 import { deleteEntry, deleteRecurring, exportEntriesCsv, financeSummary, listEntries, listRecurring, markPaid, receivableFromQuote, saveEntry, saveRecurring } from '../../business/finances.ts';
+import { RESEARCH_KINDS, startResearch, type ResearchKind } from '../../business/research.ts';
+import { addWorkLog, deleteWorkLog, listWorkLogs, projectEstimates } from '../../business/estimates.ts';
 import { CHANNELS, clearPolicy, inbox, canContact, discardMessage, draftWithAi, getPolicy, listMessages, markSent, purgeExpired, recordInbound, saveDraft, savePolicy } from '../../business/comms.ts';
 import type { AgentRunner } from '../../core/ai/adapters.ts';
 import { AGENT_IDS } from '../../core/ai/agents.ts';
@@ -125,7 +127,22 @@ const policyBody = z
   })
   .strict();
 
-export function registerBusinessRoutes(app: FastifyInstance, db: Db, options: { runner: AgentRunner | null; workDir: string } = { runner: null, workDir: '' }): void {
+export function registerBusinessRoutes(app: FastifyInstance, db: Db, options: { runner: AgentRunner | null; workDir: string; attachmentsDir: string } = { runner: null, workDir: '', attachmentsDir: '' }): void {
+  // ---------- Investigación de negocios (Fase 17, §39) ----------
+  app.post('/api/research', async (req, reply) => {
+    const b = z
+      .object({
+        topic: z.string().trim().min(3).max(300),
+        kind: z.enum(Object.keys(RESEARCH_KINDS) as [ResearchKind, ...ResearchKind[]]),
+        context: z.string().max(2000).optional(),
+        businessId: z.uuid().nullable().optional(),
+        agent: z.enum(['auto', 'claude', 'codex', 'gemini']).optional(),
+      })
+      .strict()
+      .parse(req.body ?? {});
+    const r = startResearch(db, { topic: b.topic, kind: b.kind, ...(b.context ? { context: b.context } : {}), ...(b.businessId ? { businessId: b.businessId } : {}), ...(b.agent ? { agent: b.agent } : {}) }, options.attachmentsDir);
+    return reply.code(201).send({ projectId: r.project.id, conversationId: r.conversationId });
+  });
   app.get('/api/businesses', async () => ({ businesses: listBusinesses(db) }));
   app.post('/api/businesses', async (req, reply) => reply.code(201).send(saveBusiness(db, strip(businessBody.extend({ name: z.string().min(2).max(120) }).parse(req.body ?? {})))));
   app.patch('/api/businesses/:id', async (req) => saveBusiness(db, { ...strip(businessBody.parse(req.body ?? {})), id: id.parse(req.params).id }));
@@ -295,6 +312,17 @@ export function registerBusinessRoutes(app: FastifyInstance, db: Db, options: { 
     })
     .partial()
     .strict();
+  // ---------- Estimado frente a real y horas trabajadas (Fase 17, §47) ----------
+  app.get('/api/finances/estimates', async () => ({ estimates: projectEstimates(db) }));
+  app.get('/api/projects/:id/worklogs', async (req) => ({ logs: listWorkLogs(db, id.parse(req.params).id) }));
+  app.post('/api/projects/:id/worklogs', async (req, reply) => {
+    const b = z.object({ date: ymd.optional(), minutes: z.number().int().min(1).max(1440), note: z.string().max(300).optional() }).strict().parse(req.body ?? {});
+    return reply.code(201).send(addWorkLog(db, { projectId: id.parse(req.params).id, minutes: b.minutes, ...(b.date ? { date: b.date } : {}), ...(b.note ? { note: b.note } : {}) }));
+  });
+  app.delete('/api/worklogs/:id', async (req) => {
+    deleteWorkLog(db, id.parse(req.params).id);
+    return { removed: true };
+  });
   app.get('/api/finances/summary', async (req) => {
     const q = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional() }).parse(req.query ?? {});
     return financeSummary(db, q.month);

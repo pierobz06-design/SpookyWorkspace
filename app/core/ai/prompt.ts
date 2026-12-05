@@ -57,6 +57,8 @@ export interface PromptInput {
   memories?: string | null;
   /** Habilidades activas que coinciden con la petición (§22). */
   skills?: string | null;
+  /** Proyectos académicos (§37): reglas, requisitos del profesor, rúbrica y entregas. */
+  academic?: string | null;
 }
 
 const MODE_LABEL: Record<SupervisionMode, string> = {
@@ -122,6 +124,7 @@ export function buildPrompt(p: PromptInput): string {
   if (p.project.instructions.trim()) parts.push(`Instrucciones del proyecto:\n${p.project.instructions.trim()}`);
   if (p.memories) parts.push(`Lo que ya sabes de este usuario y proyecto (memoria validada por el usuario):
 ${p.memories}`);
+  if (p.academic) parts.push(p.academic);
   if (p.skills) parts.push(`Habilidades validadas que aplican a esta petición (síguelas):
 ${p.skills}`);
   if (p.repoMap) parts.push(`Mapa del proyecto (índice local de SpookyWorkspace; úsalo para orientarte y abre solo los archivos necesarios):

@@ -23,3 +23,25 @@ Solo lo que el usuario elige de la lista de huecos de la auditoría (docs/fase-1
 
 ## Siguientes candidatos (a elegir por el usuario)
 Proyectos académicos (§37) · investigación de negocios (§39) · búsqueda asistida de empresas (§42) · recuperar versiones con Git (§31) · plantillas de soluciones (§46) · costo estimado frente a real (§47) · autooptimización (§23).
+
+## Tanda 2 (elegida por el usuario el 2026-12-05) — hecha
+
+### 3. Versiones con Git (§31)
+- `app/workspace/versions.ts`: historial del archivo (sigue renombres), vista de una versión y restaurar. Git solo en lectura (`log`, `show`); restaurar escribe el archivo y guarda antes una copia en `data\…\versiones` para **Deshacer**. No se permite mientras una IA escribe en el proyecto.
+- Interfaz: botón **Versiones** en el visor de Archivos (`VersionsSheet.tsx`). Pruebas: `tests/versions.test.ts` con un repositorio Git real.
+
+### 4. Costo estimado frente a real (§47)
+- Migración 14 (`work_logs`) y `app/business/estimates.ts`. Estimado: cotización **aceptada** de la oportunidad vinculada al proyecto. Real: horas registradas × costo por hora de esa cotización + gastos pagados; cobrado y por cobrar. El beneficio real se calcula **sin IGV**. Sin cotización aceptada no se muestra nada (no se inventa).
+- Interfaz: Finanzas → **Estimado frente a real**, con **Registrar horas**. Pruebas: `tests/estimates.test.ts`.
+
+### 5. Investigación de negocios (§39)
+- `app/business/research.ts`: Negocios → **Investigar una idea** crea un proyecto de investigación (modo autónomo solo en su carpeta) y encarga `informe.md`: criterios de §39, cada hallazgo como HECHO (fuente), ESTIMACIÓN (método) o HIPÓTESIS, riesgos y legalidad, validación barata y fuentes con fecha. Prohibido invertir, registrarse o contactar.
+- Búsqueda web: Claude con `--allowedTools WebSearch` **solo en proyectos de investigación** (autorizado por el usuario, D-076). Sin WebFetch ni consola.
+- Pruebas reales con Claude: sin el permiso, no buscó y lo declaró (todo como hipótesis, sin inventar). Con el permiso: informe de 16 000 caracteres con 25 fuentes con URL y fecha, 10 hechos, 6 estimaciones y 9 hipótesis (119 s).
+
+### 6. Proyectos académicos (§37)
+- Migración 15 (`academic_profiles`, `academic_deliveries`) y `app/workspace/academic.ts`: curso, requisitos del profesor, rúbrica y entregas. La IA recibe reglas fijas (respetar requisitos y versiones, no inventar bibliografía ni resultados, explicar a nivel principiante, evaluar contra la rúbrica). Entregas vencidas o en 3 días → aviso en Inicio.
+- Interfaz: Ajustes del proyecto → **Datos académicos**; atajos en el chat: revisar con la rúbrica, explicar para defenderlo, preguntas de práctica y guion de exposición. Pruebas: `tests/academic.test.ts`.
+
+### Resultado
+- `npm run check`: 177/177. `npm run test:e2e`: 30/30.

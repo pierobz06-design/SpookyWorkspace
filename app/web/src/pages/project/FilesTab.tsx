@@ -3,6 +3,7 @@ import { IconBranch, IconCode, IconExternal, IconFile, IconFolder } from '../../
 import { EmptyState } from '../../components/ui';
 import { api, type DirEntry, type FileView, type GitStatus, type IndexStatus, type Integrations, type Project } from '../../lib/api';
 import { formatBytes, timeAgo } from '../../lib/format';
+import { VersionsSheet } from './VersionsSheet';
 
 const MAX_LINES = 5000;
 const STATUS_LABEL: Record<string, string> = {
@@ -27,6 +28,7 @@ export default function FilesTab({ project, integrations }: { project: Project; 
   const [error, setError] = useState<string | null>(null);
   const [index, setIndex] = useState<IndexStatus | null>(null);
   const [query, setQuery] = useState('');
+  const [versionsOf, setVersionsOf] = useState<string | null>(null);
   const [hits, setHits] = useState<{ path: string; snippet: string; line: number | null }[] | null>(null);
   const [reindexing, setReindexing] = useState(false);
 
@@ -223,6 +225,11 @@ export default function FilesTab({ project, integrations }: { project: Project; 
                   {viewing.type === 'diff' && <span className="muted"> · cambios sin confirmar</span>}
                 </span>
                 <span className="toolbar">
+                  {viewing.type === 'file' && git?.isRepo && (
+                    <button type="button" className="btn btn-sm" onClick={() => setVersionsOf(viewedPath!)}>
+                      Versiones
+                    </button>
+                  )}
                   {viewing.type === 'file' && (
                     <a className="btn btn-sm" href={`/api/projects/${project.id}/download?path=${encodeURIComponent(viewedPath!)}`} download={viewedPath!.split('/').pop()}>
                       Descargar
@@ -244,6 +251,7 @@ export default function FilesTab({ project, integrations }: { project: Project; 
                 </span>
               </div>
               <Content viewing={viewing} projectId={project.id} />
+              <VersionsSheet projectId={project.id} path={versionsOf} onClose={() => setVersionsOf(null)} onRestored={() => viewedPath && void openFile(viewedPath)} />
             </>
           )}
         </div>

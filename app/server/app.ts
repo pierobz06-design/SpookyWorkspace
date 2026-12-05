@@ -321,7 +321,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerWorkspaceRoutes(app, db, workspace);
   registerAgentRoutes(app, db, deps.cloudDeps ?? (config.env === 'test' ? testCloudDeps : defaultCloudDeps));
   registerMemoryRoutes(app, db);
-  registerBusinessRoutes(app, db, { runner: deps.agentRunner ?? (config.env === 'test' ? null : runAgentCli), workDir: path.join(config.dataDir, 'comercial') });
+  registerBusinessRoutes(app, db, { runner: deps.agentRunner ?? (config.env === 'test' ? null : runAgentCli), workDir: path.join(config.dataDir, 'comercial'), attachmentsDir: workspace.attachmentsDir });
   if (ownsWorkspace) app.addHook('onClose', async () => workspace.dispose());
 
   // --- Interfaz (archivos compilados + rutas de la aplicación de una sola página) ---

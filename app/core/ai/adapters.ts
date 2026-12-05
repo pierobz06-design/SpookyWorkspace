@@ -8,7 +8,8 @@ import { AGENT_INFO, findBinary, parseClaudeRateLimit, type AgentId, type QuotaW
  *
  * Seguridad por agente:
  *  - Claude: --restricted (sin consola ni WebFetch; herramientas de archivos limitadas a las
- *    carpetas de trabajo) + --strict-mcp-config (sin conectores del usuario).
+ *    carpetas de trabajo) + --strict-mcp-config (sin conectores del usuario). En proyectos de
+ *    investigación se permite además WebSearch (buscador oficial, sin descargar páginas).
  *    Lectura: --permission-mode plan. Escritura: acceptEdits.
  *  - Codex: sandbox read-only o workspace-write (sin red) y approval_policy="never".
  *  - Gemini (Antigravity): --sandbox y --mode plan o accept-edits.
@@ -30,6 +31,11 @@ export interface AgentRequest {
   timeoutMs?: number;
   /** Modo económico: menos razonamiento (menos tokens) cuando el CLI lo permite. */
   economy?: boolean;
+  /**
+   * Búsqueda web de Claude (solo consultas al buscador oficial; nunca descarga páginas ni ejecuta
+   * nada). Solo en proyectos de investigación, autorizado por el usuario el 2026-12-05 (D-076).
+   */
+  webSearch?: boolean;
 }
 
 export interface AgentCallbacks {
@@ -106,6 +112,7 @@ export function buildArgs(req: AgentRequest): { args: string[]; stdin: string | 
         '--verbose',
         '--restricted',
         '--strict-mcp-config',
+        ...(req.webSearch ? ['--allowedTools', 'WebSearch'] : []),
         '--permission-mode',
         req.access === 'write' ? 'acceptEdits' : 'plan',
         ...dirs.flatMap((d) => ['--add-dir', d]),

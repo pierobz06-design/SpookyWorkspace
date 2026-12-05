@@ -3,6 +3,7 @@ import { IconPlus, IconWallet } from '../components/icons';
 import { EmptyState, PageHeader, Sheet } from '../components/ui';
 import { api, type Business, type FinanceSummary, type FinEntry, type FinRecurring, type MoneyByCurrency } from '../lib/api';
 import { money } from '../lib/labels';
+import { EstimatesSection } from './finances/EstimatesSection';
 
 const today = () => {
   const d = new Date();
@@ -207,6 +208,8 @@ export default function Finances() {
               </div>
             </>
           )}
+
+          <EstimatesSection refreshKey={entries?.length ?? 0} />
 
           {summary && summary.budgets.length > 0 && (
             <>

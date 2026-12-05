@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { IconArrowUp, IconChat, IconCheck, IconPaperclip, IconPlus, IconStop } from '../../components/icons';
 import { EmptyState } from '../../components/ui';
 import { api, type AgentChoice, type AgentId, type AgentStatus, type Conversation, type Message, type Project } from '../../lib/api';
+import { ACADEMIC_SHORTCUTS } from './AcademicSection';
 import { formatBytes, timeAgo } from '../../lib/format';
 import { MODE_INFO } from '../../lib/labels';
 import { onLinkClick } from '../../lib/router';
@@ -319,6 +320,23 @@ export default function ChatTab({ project, initialConversation }: { project: Pro
                     ×
                   </button>
                 </span>
+              ))}
+            </div>
+          )}
+          {project.kind === 'academic' && (
+            <div className="composer-bar" role="group" aria-label="Atajos académicos">
+              {ACADEMIC_SHORTCUTS.map((s) => (
+                <button
+                  key={s.label}
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    setText(s.text);
+                    window.requestAnimationFrame(() => input.current?.focus());
+                  }}
+                >
+                  {s.label}
+                </button>
               ))}
             </div>
           )}

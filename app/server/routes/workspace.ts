@@ -17,6 +17,8 @@ import {
 import { openInExplorer, openInVSCode, pickFolder, vscodeInfo } from '../../workspace/desktop.ts';
 import { addEvent, listEvents } from '../../workspace/events.ts';
 import { listDir, readProjectFile, readProjectImage, resolveInProject } from '../../workspace/files.ts';
+import { addDelivery, deleteDelivery, getAcademic, saveAcademic, setDeliveryDone } from '../../workspace/academic.ts';
+import { fileHistory, readVersion, restoreVersion, undoRestore } from '../../workspace/versions.ts';
 import { detectGit, gitDiff, gitStatus } from '../../workspace/git.ts';
 import { indexProjectAsync, indexStatus, searchCode } from '../../workspace/repoIndex.ts';
 import {
@@ -209,6 +211,42 @@ export function registerWorkspaceRoutes(app: FastifyInstance, db: Db, workspace:
     return reply.type('application/octet-stream').send(fs.createReadStream(file));
   });
   app.get('/api/projects/:id/git', async (req) => gitStatus(project(req.params)));
+  // --- Proyectos académicos (§37) ---
+  app.get('/api/projects/:id/academic', async (req) => getAcademic(db, project(req.params).id));
+  app.put('/api/projects/:id/academic', async (req) => {
+    const body = z.object({ course: z.string().max(200), requirements: z.string().max(8000), rubric: z.string().max(12000) }).partial().strict().parse(req.body ?? {});
+    return saveAcademic(db, project(req.params).id, Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined)));
+  });
+  app.post('/api/projects/:id/academic/deliveries', async (req, reply) => {
+    const body = z.object({ title: z.string().trim().min(1).max(200), dueDate: z.string().regex(/^d{4}-d{2}-d{2}$/) }).strict().parse(req.body ?? {});
+    return reply.code(201).send(addDelivery(db, project(req.params).id, body));
+  });
+  app.patch('/api/deliveries/:id', async (req) => {
+    const { done } = z.object({ done: z.boolean() }).strict().parse(req.body ?? {});
+    setDeliveryDone(db, id.parse(req.params).id, done);
+    return { done };
+  });
+  app.delete('/api/deliveries/:id', async (req) => {
+    deleteDelivery(db, id.parse(req.params).id);
+    return { removed: true };
+  });
+  // --- Versiones de un archivo (§31): Git solo en lectura; restaurar guarda antes una copia ---
+  const versionsDir = path.join(path.dirname(workspace.attachmentsDir), 'versiones');
+  const shaParam = z.object({ id: z.uuid(), sha: z.string().regex(/^[0-9a-f]{7,40}$/i) });
+  app.get('/api/projects/:id/versions', async (req) => ({ versions: await fileHistory(project(req.params), relPath.parse(req.query ?? {}).path) }));
+  app.get('/api/projects/:id/versions/:sha', async (req) => {
+    const { id: pid, sha } = shaParam.parse(req.params);
+    return readVersion(project({ id: pid }), relPath.parse(req.query ?? {}).path, sha);
+  });
+  app.post('/api/projects/:id/versions/:sha/restore', async (req) => {
+    const { id: pid, sha } = shaParam.parse(req.params);
+    const { path: rel } = z.object({ path: z.string().min(1).max(1000) }).strict().parse(req.body ?? {});
+    return restoreVersion(db, project({ id: pid }), rel, sha, versionsDir);
+  });
+  app.post('/api/projects/:id/versions/undo', async (req) => {
+    const { undoId } = z.object({ undoId: z.uuid() }).strict().parse(req.body ?? {});
+    return undoRestore(db, project(req.params), undoId, versionsDir);
+  });
   app.get('/api/projects/:id/index', async (req) => indexStatus(db, project(req.params).id));
   app.post('/api/projects/:id/index', async (req) => {
     const p = project(req.params);

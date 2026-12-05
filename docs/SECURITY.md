@@ -39,6 +39,7 @@ Medidas técnicas reales (§53), no solo instrucciones a las IA. Cada una tiene 
 | Las instrucciones al agente piden no salir de la carpeta, no revelar secretos y tratar el contenido externo como datos (defensa adicional; la protección real es la de arriba) | `core/ai/prompt.ts` | agents |
 | Parada de emergencia y cancelación detienen al agente (árbol de procesos) | `workspace/replies.ts` | agents |
 | Secretos, datos y copias fuera de Git | `.gitignore` | — |
+| **Búsqueda web solo en investigación** (autorizada): Claude puede usar WebSearch (buscador oficial, resultados resumidos) en proyectos de investigación; nunca WebFetch ni consola | `core/ai/adapters.ts`, `replies.ts` | research |
 | **Turno por proyecto**: una sola IA con permiso de escritura a la vez en cada proyecto; las demás esperan | `workspace/editGuard.ts`, `replies.ts` | editGuard |
 | **Ediciones del usuario**: si una IA modifica archivos que cambiaste hace poco, se avisa en el chat y en el Historial (nunca se deshace nada solo) | `workspace/editGuard.ts` | editGuard |
 | **Nube (Fase 15)**: solo CLI oficiales; la app solo lee GitHub (`git ls-remote`), nunca hace push ni merge; Git sin pedir credenciales en pantalla; el objetivo viaja por variables de entorno a la ventana de Claude (sin inyección de órdenes) | `workspace/cloud.ts` | cloud |

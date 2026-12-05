@@ -3,6 +3,7 @@ import { IconBriefcase, IconPlus } from '../components/icons';
 import { EmptyState, PageHeader, Sheet } from '../components/ui';
 import { api, type Business } from '../lib/api';
 import { money } from '../lib/labels';
+import { ResearchSheet } from './research/ResearchSheet';
 
 const STATUS: Record<Business['status'], string> = { active: 'Activo', paused: 'En pausa', archived: 'Archivado', closed: 'Cerrado' };
 
@@ -11,6 +12,7 @@ export default function Businesses() {
   const [items, setItems] = useState<Business[] | null>(null);
   const [editing, setEditing] = useState<Partial<Business> | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [researching, setResearching] = useState(false);
 
   const load = useCallback(() => api.businesses().then((r) => setItems(r.businesses), (e: Error) => setError(e.message)), []);
   useEffect(() => {
@@ -36,12 +38,18 @@ export default function Businesses() {
         title="Negocios"
         subtitle="Cada negocio tiene sus propios objetivos, presupuesto, clientes y proyectos."
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => setEditing({ name: '' })}>
-            <IconPlus size={15} />
-            Nuevo negocio
-          </button>
+          <>
+            <button type="button" className="btn" onClick={() => setResearching(true)}>
+              Investigar una idea
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => setEditing({ name: '' })}>
+              <IconPlus size={15} />
+              Nuevo negocio
+            </button>
+          </>
         }
       />
+      <ResearchSheet open={researching} onClose={() => setResearching(false)} businesses={items ?? []} />
       {error && !editing && (
         <div className="notice" data-tone="danger" role="alert">
           {error}

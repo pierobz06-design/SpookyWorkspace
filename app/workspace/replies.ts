@@ -13,6 +13,7 @@ import { getSetting } from '../core/settings.ts';
 import { messageAttachmentFiles } from './conversations.ts';
 import { ensureExtractedText } from '../core/docs/extract.ts';
 import { snapshotUserEdits, touchedNotice, touchedUserEdits, writerBusy } from './editGuard.ts';
+import { academicContext } from './academic.ts';
 import { addEvent } from './events.ts';
 import { getProject, type Project } from './projects.ts';
 import { indexProjectAsync, repoMap } from './repoIndex.ts';
@@ -208,6 +209,7 @@ export class ReplyWorker {
         repoMap: map,
         memories: session ? null : memoriesForPrompt(this.#db, project.id, message.content, project.options.economy ? 1000 : 2000),
         skills: skillsForPrompt(this.#db, message.content),
+        academic: project.kind === 'academic' ? academicContext(this.#db, project.id) : null,
       });
 
       // Turno por proyecto (§55): una sola IA escribe a la vez. Comprobación y registro sin esperas
@@ -261,6 +263,7 @@ export class ReplyWorker {
           addDirs: attachmentDirs.filter((d) => d !== cwd),
           images: attachments.filter((a) => a.mime.startsWith('image/')).map((a) => a.path),
           economy: project.options.economy,
+          webSearch: project.kind === 'research' && agent === 'claude',
         },
         {
           onText: (text) => (pending = extractMemoryProposals(extractProposal(text).text).text),

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { SectionHeader } from '../../components/ui';
+import { AcademicSection } from './AcademicSection';
 import { api, type Project, type SupervisionMode } from '../../lib/api';
 import { navigate } from '../../lib/router';
 import { MODE_INFO } from '../../lib/labels';
@@ -46,6 +47,8 @@ export default function ProjectSettingsTab({ project, onChanged }: { project: Pr
           {message.text}
         </div>
       )}
+
+      {project.kind === 'academic' && <AcademicSection projectId={project.id} />}
 
       <section className="section" aria-labelledby="ps-general">
         <SectionHeader title="General" id="ps-general" />

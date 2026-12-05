@@ -19,13 +19,14 @@ export interface Settings {
 
 export interface AttentionItem {
   id: string;
-  type: 'emergency_stop' | 'task_review' | 'task_failed' | 'budget_exceeded' | 'follow_up' | 'finance_overdue' | 'night_report' | 'cloud_result';
+  type: 'emergency_stop' | 'task_review' | 'task_failed' | 'budget_exceeded' | 'follow_up' | 'finance_overdue' | 'night_report' | 'cloud_result' | 'academic_due';
   activityId?: number;
   opportunityId?: string | null;
   companyId?: string;
   title: string;
   detail: string | null;
   taskId?: string;
+  projectId?: string;
   at: string;
 }
 
@@ -489,6 +490,51 @@ export interface NightReport {
   pausedJobs: { id: string; title: string; reason: string }[];
 }
 
+export interface AcademicProfile {
+  course: string;
+  requirements: string;
+  rubric: string;
+  deliveries: { id: string; title: string; dueDate: string; doneAt: string | null }[];
+}
+
+export type ResearchKind = 'idea' | 'market' | 'company';
+
+export interface ProjectEstimate {
+  projectId: string;
+  projectName: string;
+  quoteCode: string;
+  currency: string;
+  hourlyCostCents: number;
+  igv: boolean;
+  estimated: { hours: number; laborCents: number; directCents: number; costCents: number; priceCents: number; profitCents: number };
+  real: { hours: number; laborCents: number; directCents: number; costCents: number; collectedCents: number; collectedNetCents: number; pendingCents: number; profitCents: number };
+  deviation: { hoursPct: number | null; costPct: number | null };
+  settled: boolean;
+}
+
+export interface WorkLog {
+  id: string;
+  projectId: string;
+  date: string;
+  minutes: number;
+  note: string;
+}
+
+export interface FileVersion {
+  sha: string;
+  author: string;
+  date: string;
+  subject: string;
+  path: string;
+}
+
+export interface VersionView {
+  version: FileVersion;
+  binary: boolean;
+  content: string | null;
+  size: number;
+}
+
 export type CloudAgent = 'claude' | 'codex';
 
 export interface CloudRun {
@@ -720,6 +766,20 @@ export const api = {
   saveNightJob: (j: Partial<Pick<NightJob, 'projectId' | 'title' | 'instructions' | 'agent' | 'maxRunsPerNight' | 'status' | 'priority'>>, id?: string) =>
     request<NightJob>(id ? 'PATCH' : 'POST', id ? `/api/autonomy/jobs/${id}` : '/api/autonomy/jobs', j),
   deleteNightJob: (id: string) => request<{ removed: boolean }>('DELETE', `/api/autonomy/jobs/${id}`),
+  academic: (projectId: string) => request<AcademicProfile>('GET', `/api/projects/${projectId}/academic`),
+  saveAcademic: (projectId: string, body: { course: string; requirements: string; rubric: string }) => request<AcademicProfile>('PUT', `/api/projects/${projectId}/academic`, body),
+  addDelivery: (projectId: string, body: { title: string; dueDate: string }) => request<AcademicProfile>('POST', `/api/projects/${projectId}/academic/deliveries`, body),
+  setDeliveryDone: (id: string, done: boolean) => request<{ done: boolean }>('PATCH', `/api/deliveries/${id}`, { done }),
+  deleteDelivery: (id: string) => request<{ removed: boolean }>('DELETE', `/api/deliveries/${id}`),
+  startResearch: (body: { topic: string; kind: ResearchKind; context?: string; businessId: string | null; agent: AgentId }) => request<{ projectId: string; conversationId: string }>('POST', '/api/research', body),
+  estimates: () => request<{ estimates: ProjectEstimate[] }>('GET', '/api/finances/estimates'),
+  workLogs: (projectId: string) => request<{ logs: WorkLog[] }>('GET', `/api/projects/${projectId}/worklogs`),
+  addWorkLog: (projectId: string, body: { date?: string; minutes: number; note?: string }) => request<WorkLog>('POST', `/api/projects/${projectId}/worklogs`, body),
+  deleteWorkLog: (id: string) => request<{ removed: boolean }>('DELETE', `/api/worklogs/${id}`),
+  versions: (id: string, path: string) => request<{ versions: FileVersion[] }>('GET', `/api/projects/${id}/versions?path=${encodeURIComponent(path)}`),
+  version: (id: string, sha: string, path: string) => request<VersionView>('GET', `/api/projects/${id}/versions/${sha}?path=${encodeURIComponent(path)}`),
+  restoreVersion: (id: string, sha: string, path: string) => request<{ restoredFrom: FileVersion; undoId: string | null }>('POST', `/api/projects/${id}/versions/${sha}/restore`, { path }),
+  undoRestore: (id: string, undoId: string) => request<{ path: string }>('POST', `/api/projects/${id}/versions/undo`, { undoId }),
   cloudRuns: () => request<{ runs: CloudRun[] }>('GET', '/api/cloud'),
   cloudReadiness: (jobId: string, agent: CloudAgent) => request<CloudReadiness>('POST', '/api/cloud/readiness', { jobId, agent }),
   launchCloud: (jobId: string, agent: CloudAgent, env?: string) => request<CloudRun>('POST', '/api/cloud/runs', { jobId, agent, ...(env ? { env } : {}) }),

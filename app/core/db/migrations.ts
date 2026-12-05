@@ -575,6 +575,43 @@ CREATE INDEX idx_cloud_runs_created ON cloud_runs(created_at);
 CREATE INDEX idx_cloud_runs_job ON cloud_runs(job_id, created_at);
 `,
   },
+  {
+    version: 14,
+    name: 'horas_trabajadas',
+    sql: `
+CREATE TABLE work_logs (
+  id         TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  work_date  TEXT NOT NULL CHECK (length(work_date) = 10),
+  minutes    INTEGER NOT NULL CHECK (minutes BETWEEN 1 AND 1440),
+  note       TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX idx_work_logs_project ON work_logs(project_id, work_date);
+`,
+  },
+  {
+    version: 15,
+    name: 'academico',
+    sql: `
+CREATE TABLE academic_profiles (
+  project_id   TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  course       TEXT NOT NULL DEFAULT '',
+  requirements TEXT NOT NULL DEFAULT '',
+  rubric       TEXT NOT NULL DEFAULT '',
+  updated_at   TEXT NOT NULL
+) STRICT;
+CREATE TABLE academic_deliveries (
+  id         TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  title      TEXT NOT NULL,
+  due_date   TEXT NOT NULL CHECK (length(due_date) = 10),
+  done_at    TEXT,
+  created_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX idx_academic_due ON academic_deliveries(done_at, due_date);
+`,
+  },
 ];
 
 export class MigrationError extends Error {

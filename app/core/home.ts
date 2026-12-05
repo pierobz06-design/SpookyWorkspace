@@ -6,6 +6,7 @@ import { TaskQueue, type Task } from './queue/taskQueue.ts';
 import { isEmergencyStopped } from './system.ts';
 import { nightReport } from '../workspace/autonomy.ts';
 import { listCloudRuns } from '../workspace/cloud.ts';
+import { upcomingDeliveries } from '../workspace/academic.ts';
 
 /**
  * Resumen de la pantalla de Inicio (§30), calculado SOLO con datos reales.
@@ -14,7 +15,7 @@ import { listCloudRuns } from '../workspace/cloud.ts';
 
 export interface AttentionItem {
   id: string;
-  type: 'emergency_stop' | 'task_review' | 'task_failed' | 'budget_exceeded' | 'follow_up' | 'finance_overdue' | 'night_report' | 'cloud_result';
+  type: 'emergency_stop' | 'task_review' | 'task_failed' | 'budget_exceeded' | 'follow_up' | 'finance_overdue' | 'night_report' | 'cloud_result' | 'academic_due';
   /** Para seguimientos del CRM: actividad y oportunidad. */
   activityId?: number;
   opportunityId?: string | null;
@@ -22,6 +23,8 @@ export interface AttentionItem {
   title: string;
   detail: string | null;
   taskId?: string;
+  /** Para entregas académicas: proyecto al que pertenece. */
+  projectId?: string;
   at: string;
 }
 
@@ -120,6 +123,18 @@ export function homeSummary(db: Db, now = new Date()): HomeSummary {
       title: `Informe del trabajo nocturno: ${parts.join(', ') || 'sin ejecuciones'}`,
       detail: [...night.runs.map((r) => `${r.jobTitle} (${r.projectName}): ${r.status === 'succeeded' ? 'terminada' : r.status === 'needs_review' ? 'espera tu decisión' : r.status === 'failed' ? `error${r.error ? ` — ${r.error.slice(0, 120)}` : ''}` : r.status === 'cancelled' ? 'cancelada' : 'en curso'}`), ...night.pausedJobs.map((j) => `En pausa: ${j.title} — ${j.reason}`)].join(' · '),
       at: night.since,
+    });
+  }
+  // Entregas académicas (§37): vencidas o en los próximos 3 días.
+  for (const d of upcomingDeliveries(db, now)) {
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    attention.push({
+      id: `academic-${d.id}`,
+      type: 'academic_due',
+      title: `${d.dueDate < today ? 'Entrega vencida' : d.dueDate === today ? 'Entrega hoy' : 'Entrega próxima'}: ${d.title}`,
+      detail: `${d.projectName} · ${d.dueDate}`,
+      projectId: d.projectId,
+      at: `${d.dueDate}T00:00:00.000Z`,
     });
   }
   // Trabajo en la nube (Fase 15): resultados listos o con error, hasta que el usuario los marque revisados.

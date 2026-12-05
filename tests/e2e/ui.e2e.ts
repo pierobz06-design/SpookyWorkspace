@@ -565,6 +565,17 @@ test('trabajo nocturno: desactivado por defecto, objetivo por proyecto y activac
   await page.waitFor(`!document.querySelector('dialog[open] #cl-agent')`);
 });
 
+test('investigar una idea: crea el proyecto de investigación y abre su chat con el encargo', { skip }, async () => {
+  await page.click('.nav-link', 'Negocios');
+  await page.waitFor(`document.querySelector('h1')?.textContent === 'Negocios'`);
+  await page.click('.btn', 'Investigar una idea');
+  await page.waitFor(`document.querySelector('dialog[open] #rs-topic')`);
+  await page.type('#rs-topic', 'Mantenimiento web para clínicas');
+  await page.click('dialog[open] .btn-primary', 'Empezar investigación');
+  await page.waitFor(`location.pathname.startsWith('/proyectos/') && document.querySelector('h1')?.textContent.includes('Investigación: Mantenimiento web para clínicas')`, 15_000);
+  await page.waitFor(bodyHas('HIPÓTESIS'), 15_000);
+});
+
 test('memoria: guardar un recuerdo validado y rechazar secretos', { skip }, async () => {
   await page.click('.nav-link', 'Memoria');
   await page.waitFor(`document.querySelector('h1')?.textContent === 'Memoria'`);

@@ -163,6 +163,11 @@ function AttentionRow({ item, busy, act }: { item: AttentionItem; busy: string |
             Ver en Finanzas
           </button>
         )}
+        {item.type === 'academic_due' && item.projectId && (
+          <button type="button" className="btn btn-sm" onClick={() => navigate(`/proyectos/${item.projectId}`)}>
+            Abrir proyecto
+          </button>
+        )}
         {item.type === 'cloud_result' && (
           <button type="button" className="btn btn-sm" onClick={() => navigate('/agentes')}>
             Ver trabajo en la nube

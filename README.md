@@ -2,17 +2,17 @@
 
 Aplicación local para gestionar proyectos académicos, personales y profesionales, investigación y negocios con ayuda de Claude, Codex y Gemini. Funciona en tu PC: los datos son tuyos y no dependen de ninguna suscripción.
 
-> **Estado:** Fases 1 a 15 hechas; Fase 16 (auditoría final) en curso. Avance detallado: [docs/PROGRESS.md](docs/PROGRESS.md) · requisito por requisito: [docs/TRACEABILITY.md](docs/TRACEABILITY.md).
+> **Estado:** Fases 1 a 16 hechas; Fase 17 (expansión) en curso. Avance detallado: [docs/PROGRESS.md](docs/PROGRESS.md) · requisito por requisito: [docs/TRACEABILITY.md](docs/TRACEABILITY.md).
 
 ## Qué hace cada sección
 | Sección | Para qué sirve |
 |---|---|
 | **Inicio** | Lo que requiere tu atención: tareas por revisar, seguimientos, cobros vencidos, informe nocturno y resultados de la nube |
-| **Negocios** y **Clientes** | CRM propio: negocios, empresas, contactos (con consentimiento), oportunidades, cotizaciones, propuestas y conversaciones |
+| **Negocios** y **Clientes** | CRM propio: negocios, empresas, contactos (con consentimiento), oportunidades, cotizaciones, propuestas y conversaciones. **Investigar una idea**: la IA escribe un informe con fuentes |
 | **Proyectos** | Carpetas reales con chat de IA, archivos, cambios hechos en VS Code, ejecución con vista previa e historial |
 | **Mensajes** y **Reuniones** | Bandeja de conversaciones y paquetes de reunión (PPTX, DOCX y PDF) |
 | **Agentes IA** | Estado, cuota y actividad de cada IA, presupuesto, relevo automático, trabajo nocturno y envío a la nube |
-| **Finanzas** | Cobros y pagos reales, pendientes, recurrentes, rentabilidad por proyecto y presupuestos |
+| **Finanzas** | Cobros y pagos reales, pendientes, recurrentes, rentabilidad por proyecto, presupuestos y **estimado frente a real** (con tus horas) |
 | **Memoria** | Recuerdos y habilidades validados que la IA usa en sus respuestas |
 | **Configuración** | Tema, carpetas, copias de seguridad, seguridad y cierre |
 
@@ -66,6 +66,9 @@ Registro del servidor: `data\production\logs\server.log`.
 | Ejecutar o previsualizar | Pestaña **Ejecución**: escribe `npm run dev` (o elige una sugerencia). Si inicia un servidor local, aparece **Vista previa**. |
 | Pedir algo a una IA | Pestaña **Chat**: elige Auto, Claude, Codex o Gemini y escribe. La respuesta aparece en vivo; puedes **Detener**. Adjuntos de hasta 15 MB. |
 | Aprobar cambios | En modo **Supervisado** (por defecto), la IA propone y nada cambia hasta que pulsas **Aprobar y aplicar**. Se cambia en Ajustes del proyecto → Modo de supervisión. |
+| Adjuntar PDF, Word o PowerPoint | Arrástralos al chat: la app extrae su texto para que cualquier IA lo lea (un PDF escaneado no tiene texto: se avisa). |
+| Descargar o recuperar un archivo | En Archivos: **Descargar**, y **Versiones** para ver y restaurar una versión anterior (con Git; se puede deshacer). |
+| Trabajos de la universidad | Crea el proyecto como **Académico** y completa Ajustes → Datos académicos (curso, requisitos, rúbrica y entregas). |
 | Dejar de usar un proyecto | Ajustes → Archivar (reversible) o **Quitar** (borra el historial en la app, **nunca tus archivos**). |
 
 ## Trabajo mientras no estás

@@ -80,3 +80,7 @@ Solo las **aprobadas** por el usuario son vinculantes.
 | D-073 | 2026-12-05 | Nunca pantalla vacía: el servidor revalida su caché de la interfaz por fecha y tamaño; si falta el archivo de una sección, la ventana se recarga una vez; cualquier fallo de una sección muestra un aviso con «Recargar». Causa real: la interfaz se recompiló con la app abierta y el servidor seguía entregando el index.html viejo | §28, §26 | Aplicada |
 | D-074 | 2026-12-05 | Extracción de texto propia (DOCX, PPTX y PDF con ToUnicode), sin dependencias ni OCR; si no hay texto fiable se avisa en lugar de inventar | §35, §54 | Aplicada |
 | D-075 | 2026-12-05 | Descarga de archivos del proyecto siempre como adjunto, en caja de arena y por el guardián de rutas | §38, §53 | Aplicada |
+| D-076 | 2026-12-05 | Búsqueda web (WebSearch) para Claude SOLO en proyectos de investigación, autorizada por el usuario; WebFetch y consola siguen bloqueados | §39, §53 | Aplicada |
+| D-077 | 2026-12-05 | Costo real = horas registradas × costo por hora de la cotización + gastos pagados; el beneficio real se calcula sin IGV | §47, §49 | Aplicada |
+| D-078 | 2026-12-05 | Restaurar una versión escribe el archivo (Git solo en lectura) y guarda antes una copia de lo actual para deshacer | §31, §55 | Aplicada |
+| D-079 | 2026-12-05 | Datos académicos en tablas propias (migración 15) y reglas fijas para la IA en proyectos académicos | §37 | Aplicada |
