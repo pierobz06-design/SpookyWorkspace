@@ -2,7 +2,7 @@
 
 Aplicación local para gestionar proyectos académicos, personales y profesionales, investigación y negocios con ayuda de Claude, Codex y Gemini. Funciona en tu PC: los datos son tuyos y no dependen de ninguna suscripción.
 
-> **Estado:** Fase 2 (interfaz). Ya funcionan la interfaz con sus cuatro temas, Inicio con datos reales, Configuración, búsqueda, copias, parada de emergencia y el acceso directo. Los módulos marcados "En desarrollo" llegan en fases posteriores. Avance: [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Estado:** Fase 3 (Proyectos y VS Code). Ya funcionan: la interfaz con cuatro temas y estilo inspirado en macOS, Inicio con datos reales, **Proyectos** (crear, importar, chat con adjuntos, archivos, cambios hechos desde VS Code, ejecución de comandos con vista previa, historial y supervisión), Configuración, búsqueda, copias, parada de emergencia y acceso directo. Las respuestas de la IA llegan en la Fase 4: hasta entonces tus mensajes se guardan y quedan en cola. Avance: [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Requisitos
 - Windows 10/11 con Microsoft Edge (viene con Windows)
@@ -30,6 +30,17 @@ El archivo `.npmrc` impide que los paquetes ejecuten scripts durante la instalac
 | Quitar los accesos directos | `npm run shortcut -- -Remove` |
 
 Registro del servidor: `data\production\logs\server.log`.
+
+## Proyectos
+| Quiero… | Cómo |
+|---|---|
+| Empezar un proyecto nuevo | Proyectos → **Nuevo proyecto**. Se crea una carpeta vacía en `C:\SpookyProjects\<nombre>` (ubicación cambiable en Configuración). Para investigación o conversación, desactiva "Crear carpeta". |
+| Usar una carpeta que ya tengo | Proyectos → **Importar carpeta** → Examinar… Esa carpeta queda autorizada; tus archivos no se mueven ni se copian. |
+| Trabajar en VS Code | Botón **Abrir en VS Code** del proyecto o de cada archivo. Lo que guardes allí se ve en Archivos y queda en el Historial. |
+| Ejecutar o previsualizar | Pestaña **Ejecución**: escribe `npm run dev` (o elige una sugerencia de `package.json`). Si inicia un servidor local, aparece **Vista previa**. |
+| Conversar y adjuntar | Pestaña **Chat**: Intro envía, Mayús + Intro hace un salto de línea. Adjuntos de hasta 15 MB. |
+| Controlar a los agentes | Ajustes del proyecto → **Modo de supervisión** (Supervisado por defecto). |
+| Dejar de usar un proyecto | Ajustes → Archivar (reversible) o **Quitar** (borra el historial en la app, **nunca tus archivos**). |
 
 ## Actualizar tras cambios en el código
 ```powershell

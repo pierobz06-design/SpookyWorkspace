@@ -11,6 +11,10 @@ import { search } from '../core/search.ts';
 import { audit } from '../core/security/audit.ts';
 import { getSetting, setSetting, SETTINGS } from '../core/settings.ts';
 import { isEmergencyStopped, setEmergencyStop } from '../core/system.ts';
+import { PathAccessError } from '../core/security/pathGuard.ts';
+import { validateProjectsRoot } from '../workspace/projects.ts';
+import { WorkspaceRuntime } from '../workspace/runtime.ts';
+import { registerWorkspaceRoutes } from './routes/workspace.ts';
 import { StaticFiles } from './static.ts';
 
 export const SESSION_COOKIE = 'sw_session';
@@ -28,6 +32,8 @@ export interface AppDeps {
   onShutdownRequest?: () => void;
   /** Carpeta de la interfaz compilada; por defecto config.webDir. */
   webDir?: string;
+  /** Vigilantes y procesos del módulo Workspace; si falta, se crea uno propio. */
+  workspace?: WorkspaceRuntime;
 }
 
 const PUBLIC_EXACT = new Set(['/api/health', '/auth/session', '/theme-init.js', '/favicon.svg']);
@@ -94,6 +100,8 @@ const settingsPatch = z
     sidebarCollapsed: SETTINGS['appearance.sidebarCollapsed'].removeDefault(),
     idleShutdownMinutes: SETTINGS['system.idleShutdownMinutes'].removeDefault(),
     backupsRetention: SETTINGS['backups.retention'].removeDefault(),
+    projectsDefaultRoot: SETTINGS['projects.defaultRoot'].removeDefault(),
+    vscodeAutoOpen: SETTINGS['vscode.autoOpen'].removeDefault(),
   })
   .partial()
   .strict();
@@ -109,6 +117,7 @@ function readSettings(db: Db) {
     backupsRetention: getSetting(db, 'backups.retention'),
     maxConcurrency: getSetting(db, 'agents.maxConcurrency'),
     projectsDefaultRoot: getSetting(db, 'projects.defaultRoot'),
+    vscodeAutoOpen: getSetting(db, 'vscode.autoOpen'),
   };
 }
 
@@ -117,6 +126,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const startedAt = deps.startedAt ?? new Date();
   const queue = new TaskQueue(db);
   const web = new StaticFiles(deps.webDir ?? config.webDir, { cache: config.env === 'production' });
+  const workspace = deps.workspace ?? new WorkspaceRuntime(db, config);
+  const ownsWorkspace = deps.workspace === undefined;
 
   const app = Fastify({
     logger: config.env === 'test' ? false : { level: config.env === 'production' ? 'warn' : 'info' },
@@ -153,7 +164,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   });
 
   app.addHook('onSend', async (req, reply, payload) => {
-    for (const [k, v] of Object.entries(SECURITY_HEADERS)) reply.header(k, v);
+    // Una ruta puede fijar una política más estricta (imágenes, adjuntos): no se sobrescribe.
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!reply.hasHeader(k)) reply.header(k, v);
     if (req.url.startsWith('/api/') || req.url.startsWith('/auth/')) reply.header('cache-control', 'no-store');
     return payload;
   });
@@ -163,6 +175,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       return reply.code(400).send({ error: 'Datos no válidos.', issues: error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
     }
     if (error instanceof TaskQueueError) return reply.code(409).send({ error: error.message });
+    if (error instanceof PathAccessError) return reply.code(403).send({ error: error.message });
     const status = (error as { statusCode?: number }).statusCode ?? 500;
     if (status >= 500) {
       req.log.error(error);
@@ -235,6 +248,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     if (patch.sidebarCollapsed !== undefined) changed['appearance.sidebarCollapsed'] = setSetting(db, 'appearance.sidebarCollapsed', patch.sidebarCollapsed);
     if (patch.idleShutdownMinutes !== undefined) changed['system.idleShutdownMinutes'] = setSetting(db, 'system.idleShutdownMinutes', patch.idleShutdownMinutes);
     if (patch.backupsRetention !== undefined) changed['backups.retention'] = setSetting(db, 'backups.retention', patch.backupsRetention);
+    if (patch.projectsDefaultRoot !== undefined) {
+      changed['projects.defaultRoot'] = setSetting(db, 'projects.defaultRoot', validateProjectsRoot(patch.projectsDefaultRoot));
+    }
+    if (patch.vscodeAutoOpen !== undefined) changed['vscode.autoOpen'] = setSetting(db, 'vscode.autoOpen', patch.vscodeAutoOpen);
     // Cambios de apariencia no se auditan (son frecuentes y no afectan a la seguridad).
     const relevant = Object.keys(changed).filter((k) => !k.startsWith('appearance.'));
     if (relevant.length) audit(db, { actor: 'usuario', action: 'settings.update', outcome: 'ok', details: Object.fromEntries(relevant.map((k) => [k, changed[k]])) });
@@ -263,6 +280,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     audit(db, { actor: 'usuario', action: 'task.cancel', target: id, outcome: 'ok' });
     return { id: task.id, status: task.status, cancelRequested: task.cancelRequested };
   });
+
+  registerWorkspaceRoutes(app, db, workspace);
+  if (ownsWorkspace) app.addHook('onClose', async () => workspace.dispose());
 
   // --- Interfaz (archivos compilados + rutas de la aplicación de una sola página) ---
   app.setNotFoundHandler(async (req, reply) => {

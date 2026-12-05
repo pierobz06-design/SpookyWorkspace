@@ -138,8 +138,9 @@ export class Page {
     return r.result.value as T;
   }
 
+  /** Espera a que la expresión sea verdadera (se convierte a booleano: los nodos del DOM no se pueden serializar). */
   waitFor(expression: string, timeoutMs = 5000): Promise<unknown> {
-    return waitFor(() => this.eval(expression), timeoutMs, expression);
+    return waitFor(() => this.eval<boolean>(`!!(${expression})`), timeoutMs, expression);
   }
 
   /** Clic sobre el primer elemento que coincide con el selector y, opcionalmente, contiene un texto. */

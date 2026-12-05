@@ -1,16 +1,18 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { Topbar } from './components/Topbar';
-import { api, getConnection, subscribeConnection, type Settings } from './lib/api';
-import { usePath } from './lib/router';
+import { api, getConnection, subscribeConnection, type Integrations, type Settings } from './lib/api';
+import { matchProject, usePath } from './lib/router';
 import { applySidebarCollapsed, applyTheme } from './lib/theme';
 import { usePolling } from './lib/usePolling';
 import { findNav } from './nav';
 import Home from './pages/Home';
 import Pending, { NotFound } from './pages/Pending';
 
-// Carga bajo demanda (§28): Configuración solo se descarga al abrirla.
+// Carga bajo demanda (§28): cada módulo se descarga solo al abrirlo.
 const SettingsPage = lazy(() => import('./pages/Settings'));
+const ProjectsPage = lazy(() => import('./pages/Projects'));
+const ProjectWorkspace = lazy(() => import('./pages/project/ProjectWorkspace'));
 
 const HOME_REFRESH_MS = 15_000;
 const HIDDEN_HEARTBEAT_MS = 5 * 60_000;
@@ -21,6 +23,7 @@ export function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [navOpen, setNavOpen] = useState(false);
   const [closed, setClosed] = useState(false);
+  const [integrations, setIntegrations] = useState<Integrations | null>(null);
   const home = usePolling((signal) => api.home(signal), HOME_REFRESH_MS);
   const mainRef = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
@@ -34,6 +37,7 @@ export function App() {
         applySidebarCollapsed(s.sidebarCollapsed);
       })
       .catch(() => undefined);
+    api.integrations().then(setIntegrations, () => undefined);
   }, []);
 
   // Con la ventana minimizada no se refresca Inicio, pero se avisa de que sigue abierta
@@ -49,7 +53,8 @@ export function App() {
   const nav = findNav(path);
   useEffect(() => {
     setNavOpen(false);
-    document.title = nav && nav.path !== '/' ? `${nav.label} · SpookyWorkspace` : 'SpookyWorkspace';
+    // El título empieza siempre por "SpookyWorkspace": el lanzador lo usa para encontrar la ventana abierta.
+    document.title = nav && nav.path !== '/' ? `SpookyWorkspace · ${nav.label}` : 'SpookyWorkspace';
     if (firstRender.current) {
       firstRender.current = false;
       return;
@@ -88,10 +93,13 @@ export function App() {
   const collapsed = settings?.sidebarCollapsed ?? document.documentElement.dataset['sidebar'] === 'collapsed';
   const attention = home.data?.attention ?? [];
 
+  const projectId = matchProject(path);
   let page;
   if (path === '/') page = <Home home={home.data} error={home.error} refresh={home.refresh} />;
   else if (path === '/configuracion')
     page = <SettingsPage settings={settings} onUpdate={updateSettings} onHomeChanged={home.refresh} onClosed={() => setClosed(true)} />;
+  else if (path === '/proyectos') page = <ProjectsPage projectsRoot={settings?.projectsDefaultRoot ?? 'C:\\SpookyProjects'} />;
+  else if (projectId) page = <ProjectWorkspace projectId={projectId} integrations={integrations} />;
   else if (nav && nav.availableInPhase !== null) page = <Pending item={nav} />;
   else page = <NotFound />;
 
@@ -104,7 +112,7 @@ export function App() {
       <Sidebar path={path} collapsed={collapsed} onToggleCollapsed={() => void updateSettings({ sidebarCollapsed: !collapsed })} />
       <button type="button" className="nav-backdrop" aria-label="Cerrar menú" tabIndex={-1} onClick={() => setNavOpen(false)} />
       <main className="main" id="main" ref={mainRef}>
-        <div className="content">
+        <div className={projectId ? 'content content-wide' : 'content'} key={projectId ?? path}>
           {connection === 'session-lost' && (
             <div className="notice" data-tone="warning" role="alert">
               La sesión ya no es válida (la aplicación se reinició). Ábrela de nuevo desde su acceso directo.
@@ -115,7 +123,7 @@ export function App() {
               No hay conexión con el servidor de SpookyWorkspace. Si lo cerraste, ábrelo de nuevo desde su acceso directo.
             </div>
           )}
-          <Suspense fallback={<p className="empty">Cargando…</p>}>{page}</Suspense>
+          <Suspense fallback={<p className="row-empty">Cargando…</p>}>{page}</Suspense>
         </div>
       </main>
     </div>

@@ -23,6 +23,14 @@ Medidas técnicas reales (§53), no solo instrucciones a las IA. Cada una tiene 
 | El token no se escribe en el registro cuando el servidor corre en segundo plano | `server/main.ts` | manual |
 | Interfaz sin scripts ni estilos en línea (compatible con la CSP estricta), sin errores de consola ni violaciones CSP | `app/web` | e2e |
 | Cierre ordenado desde la interfaz, auditado | `/api/system/shutdown` | api, e2e |
+| **Proyectos**: todo acceso a archivos pasa por un guardián limitado a la carpeta del proyecto (traversal, junctions, rutas absolutas ajenas) | `workspace/files.ts`, `projects.ts` | workspace, api |
+| No se puede importar una carpeta del sistema, un disco, AppData, la carpeta de usuario entera ni una carpeta que contenga los datos de la app | `workspace/projects.ts` | workspace |
+| Quitar un proyecto nunca borra sus archivos y retira el permiso de su carpeta | `workspace/projects.ts` | workspace, e2e |
+| Imágenes y adjuntos servidos con CSP `sandbox`; los adjuntos siempre como descarga (un HTML o SVG no puede ejecutar código en la app) | `routes/workspace.ts` | api |
+| Adjuntos con límite de tamaño, nombre saneado y SHA-256; escritura `wx` sin sobrescribir | `workspace/conversations.ts` | workspace |
+| Git solo en lectura (`execFile`, sin shell) | `workspace/git.ts` | workspace |
+| VS Code y el Explorador se abren sin shell, con rutas validadas | `workspace/desktop.ts` | api |
+| El lanzador solo cierra o enfoca ventanas de **Edge** cuyo título es el de la app (nunca VS Code ni otras) | `scripts/launch.ps1` | manual |
 | Secretos, datos y copias fuera de Git | `.gitignore` | — |
 
 ## Limitaciones conocidas
@@ -30,6 +38,8 @@ Medidas técnicas reales (§53), no solo instrucciones a las IA. Cada una tiene 
 - **El token aparece una vez en la URL** del acceso directo (`/auth/session?t=…`): puede quedar en el historial de Edge y es visible un instante en la línea de comandos del proceso de Edge para otros programas del mismo usuario. Solo sirve hasta que se cierra la aplicación y solo desde este PC.
 - **`data/server.json` contiene el token** mientras la aplicación está abierta. La carpeta hereda los permisos de `C:\`; otros usuarios locales de Windows podrían leerla. En un PC de un solo usuario el riesgo es bajo. Restringir los permisos (ACL) es una mejora pendiente de tu autorización.
 - **HTTP sin TLS:** es aceptable porque el tráfico nunca sale del equipo.
+- **Comandos del proyecto**: se ejecutan con `cmd.exe` y tus permisos de Windows. Solo pueden lanzarse desde la interfaz autenticada; los escribe el usuario y quedan auditados. No hay aislamiento adicional (sandbox): la interfaz avisa de que solo deben ejecutarse comandos conocidos. Cuando los agentes ejecuten comandos (Fase 4+), lo harán según el modo de supervisión y con aprobación.
+- **Vigilancia de cambios**: solo ve cambios guardados en disco. Lo que está sin guardar en el editor no se detecta.
 - **La base de datos no está cifrada.** Protégela con BitLocker o con la cuenta de Windows. No se guardarán secretos en ella.
 
 ## Reglas para agentes (resumen de AGENTS.md)

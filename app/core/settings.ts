@@ -11,7 +11,9 @@ export const SETTINGS = {
   /** Minutos sin actividad (ventana cerrada y sin tareas en curso) antes de liberar el servidor. 0 = nunca. */
   'system.idleShutdownMinutes': z.number().int().min(0).max(1440).default(30),
   'agents.maxConcurrency': z.number().int().min(1).max(4).default(1),
-  'projects.defaultRoot': z.string().min(3).default('C:\\SpookyProjects'),
+  'projects.defaultRoot': z.string().min(3).max(500).default('C:\\SpookyProjects'),
+  /** Abrir Visual Studio Code automáticamente al crear o importar un proyecto de software. */
+  'vscode.autoOpen': z.boolean().default(false),
   'backups.retention': z.number().int().min(1).max(100).default(10),
   'system.emergencyStop': z.boolean().default(false),
 } as const;

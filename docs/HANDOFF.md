@@ -1,37 +1,37 @@
 # HANDOFF — estado actual (se reemplaza en cada sesión, no se acumula)
 
 **Actualizado:** 2026-12-04 · **Agente:** Claude Code (Opus 5.5)
-**Fase actual:** 2 — Interfaz · **Estado:** completada, **esperando aprobación del usuario** para la Fase 3.
-**Repositorio:** https://github.com/pierobz06-design/SpookyWorkspace (público, rama `main`). Identidad de commits solo en este repo: `pierobz06-design <249880928+pierobz06-design@users.noreply.github.com>`.
+**Fase actual:** 3 — Proyectos y VS Code · **Estado:** completada, **esperando aprobación del usuario** para la Fase 4.
+**Repositorio:** https://github.com/pierobz06-design/SpookyWorkspace (público, `main`). Identidad de commits solo de este repositorio: `pierobz06-design <249880928+pierobz06-design@users.noreply.github.com>`.
 
-## Hecho en la Fase 2
-- Interfaz React en `app/web` (sin librerías de UI/enrutado/estado), compilada a `dist/web` y servida por Fastify. Diseño fiel a `referencia-interfaz.webp`; tokens y temas en `docs/DESIGN_SYSTEM.md`.
-- Temas: claro, oscuro, mixto y sistema (por defecto). Cambian al instante, persisten (servidor + localStorage) y "sistema" sigue a Windows en vivo.
-- Inicio con datos reales de la cola (atención, trabajo en curso, resultados) y acciones reales. Configuración: tema, cierre por inactividad, parada de emergencia, copias, información y botón Cerrar. Búsqueda global (Ctrl+K) y notificaciones reales. Módulos futuros identificados con su fase, sin controles falsos.
-- API nueva: `/api/home`, `/api/settings` (GET/PATCH), `/api/search`, `/api/tasks/:id/review|cancel`, `/api/system/shutdown`. Servido estático confinado. Cierre por inactividad (30 min, nunca con tareas en curso).
-- Lanzador `scripts/launch.ps1` + `npm run shortcut` (accesos directos creados en el Escritorio y el menú Inicio del usuario) + icono `scripts/spooky.ico`.
-- Dependencias nuevas: solo `@types/react` 19.3.3 y `@types/react-dom` 19.3.0 (tipos). E2E sin Playwright: `tests/e2e/cdp.ts` controla el Edge instalado.
+## Hecho en esta sesión
+1. **Rediseño al estilo macOS/iOS** (pedido del usuario; D-020): `tokens.css` y `app.css` reescritos, Inicio, Configuración, búsqueda y páginas pendientes rehechas. Contraste WCAG verificado.
+2. **Lanzador**: reutiliza la ventana abierta (la restaura si está minimizada) y cierra solo ventanas de Edge caducadas (D-025). Los títulos de ventana empiezan siempre por "SpookyWorkspace".
+3. **Fase 3**: migración 2 (projects, conversations, messages, attachments, project_events, project_commands, command_runs); módulo `app/workspace`; API `app/server/routes/workspace.ts`; interfaz `pages/Projects.tsx` y `pages/project/*` (Chat, Archivos, Ejecución, Historial, Ajustes). Detalles en `docs/ARCHITECTURE.md` (sección Proyectos).
 
 ## Pruebas
-- `npm run check`: tipos OK + 60/60. `npm run test:e2e`: 12/12 (estable en 3 ejecuciones seguidas). `npm audit`: 0.
-- Capturas revisadas visualmente en `tmp/screenshots` (claro, oscuro, mixto, contraído, móvil, búsqueda). Defectos encontrados y corregidos: botón ☰ visible en escritorio, aviso aplastado en móvil, doble Escape en la búsqueda y un enlace a un módulo inexistente.
-- Real: el lanzador arrancó producción en frío en 1,9 s (servidor listo en 0,48 s, ~96 MB); la segunda apertura no duplicó el servidor; ventana "SpookyWorkspace" abierta; base de producción vacía salvo el registro del arranque.
+- `npm run check`: tipos OK + **75/75** (incluye procesos reales, junctions, Git real, vigilante de cambios, decodificación OEM 850).
+- `npm run test:e2e`: **18/18** (crear e importar desde la interfaz, chat en cola, archivos modificados por fuera, ejecución con vista previa, supervisión, quitar sin borrar archivos, temas, móvil, CSP sin violaciones).
+- Producción real: servidor antiguo cerrado de forma ordenada; la migración 2 se aplicó con la copia `antes-de-migrar`; el lanzador cerró las 2 ventanas antiguas, abrió una y en las siguientes aperturas enfocó esa misma (no hay duplicados). La base de producción no tiene proyectos (ninguno de ejemplo).
+- No automatizado (requiere al usuario): ver una ventana real de VS Code abierta desde la app (sí se verificó la invocación del CLI) y el selector de carpetas "Examinar…".
 
 ## Notas para quien continúe
-- PowerShell 5 corrompe UTF-8 al editar (BOM/acentos). Edita con Node o con las herramientas del editor. Los `.ps1` sí llevan BOM a propósito (PowerShell 5 lo necesita para los acentos).
-- Tras cambiar `app/web`, ejecuta `npm run build`. En producción los archivos se guardan en memoria: reinicia el servidor después de compilar.
-- La pantalla "módulo pendiente" se sustituye por el módulo real en su fase (ver `availableInPhase` en `app/web/src/nav.ts`).
+- Edita los archivos con Node o con las herramientas del editor, nunca con `Set-Content` de PowerShell 5 (corrompe los acentos). Los `.ps1` llevan BOM a propósito.
+- `node -e` con comillas desde PowerShell falla: usa Bash o archivos.
+- En las pruebas E2E, `page.waitFor()` ya convierte el resultado a booleano; los selectores de la interfaz principal deben limitarse a `main` (el panel de notificaciones también usa `.group`).
+- El chat encola tareas `chat.reply` con `payload { projectId, conversationId, messageId }`: **la Fase 4 debe consumirlas** (TaskQueue.lease con kinds `['chat.reply']`), leer el historial y los adjuntos e insertar el mensaje `role='assistant'` con `author` = agente.
+- El modo de supervisión (`projects.supervision_mode`) debe aplicarse en los adaptadores de la Fase 4.
 
 ## Pendientes del usuario
-1. Aprobar la Fase 2 y autorizar la Fase 3 (Proyectos y VS Code).
-2. Autorizar la creación de `C:\SpookyProjects` (D-008) cuando empiece la Fase 3.
+1. Aprobar la Fase 3 y autorizar la Fase 4 (IA inicial: adaptadores de Claude, Codex y Gemini).
+2. Iniciar sesión en Antigravity CLI (`%USERPROFILE%\.gemini\bin\agy.exe`) antes de la Fase 4.
 3. Opcional: restringir los permisos de `data\` (docs/SECURITY.md).
-4. Iniciar sesión en Antigravity CLI antes de la Fase 4.
 
 ## Siguiente paso exacto (cuando se apruebe)
-Fase 3 — Proyectos y VS Code: presentar objetivo, riesgos y criterios (§4). Luego: migración 2 (proyectos, conversaciones, mensajes, archivos, historial), creación/importación con carpetas autorizadas vía `authorizedRoots`/`PathGuard`, apertura con `code` sin ventanas repetidas, vigilancia de cambios (`fs.watch`), chat persistente (sin IA todavía: la IA llega en la Fase 4), modos de supervisión, vista previa y ejecución no bloqueante.
+Fase 4: presentar objetivo, riesgos, costes y criterios (§4). Comprobar la política vigente de cada proveedor. Adaptadores con los CLI oficiales (`claude -p --output-format stream-json`, `codex exec --json`, `agy -p` solo si está permitido o en transferencia manual), detección dinámica de rutas, selección manual de IA en el chat, modo directo, acceso a archivos según el modo de supervisión, pruebas pequeñas reales sin agotar cuotas.
 
 ## Rutas útiles (cambian al actualizar las extensiones: detectarlas dinámicamente)
 - Claude: `%USERPROFILE%\.vscode\extensions\anthropic.claude-code-*\resources\native-binary\claude.exe`
 - Codex: `%USERPROFILE%\.vscode\extensions\openai.chatgpt-*\bin\windows-x86_64\codex.exe`
 - Antigravity: `%USERPROFILE%\.gemini\bin\agy.exe`
+- VS Code CLI: la ruta de `cli.js` está dentro de `…\Microsoft VS Code\bin\code.cmd`

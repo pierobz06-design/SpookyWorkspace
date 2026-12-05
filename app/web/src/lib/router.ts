@@ -17,9 +17,15 @@ export function usePath(): string {
   return useSyncExternalStore(subscribe, () => window.location.pathname);
 }
 
-export function navigate(to: string): void {
-  if (to === window.location.pathname) return;
-  window.history.pushState(null, '', to);
+export function useSearch(): URLSearchParams {
+  const search = useSyncExternalStore(subscribe, () => window.location.search);
+  return new URLSearchParams(search);
+}
+
+export function navigate(to: string, options: { replace?: boolean } = {}): void {
+  if (to === window.location.pathname + window.location.search) return;
+  if (options.replace) window.history.replaceState(null, '', to);
+  else window.history.pushState(null, '', to);
   window.dispatchEvent(new Event(EVENT));
 }
 
@@ -28,4 +34,9 @@ export function onLinkClick(event: React.MouseEvent<HTMLAnchorElement>, to: stri
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   navigate(to);
+}
+
+/** "/proyectos/<uuid>" → uuid. */
+export function matchProject(path: string): string | null {
+  return /^\/proyectos\/([0-9a-f-]{36})$/i.exec(path)?.[1] ?? null;
 }

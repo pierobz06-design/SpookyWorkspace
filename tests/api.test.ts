@@ -49,6 +49,7 @@ test('ajustes: lectura con valores por defecto y cambios validados', async () =>
     backupsRetention: 10,
     maxConcurrency: 1,
     projectsDefaultRoot: 'C:\\SpookyProjects',
+    vscodeAutoOpen: false,
   });
   const changed = await app.inject({ method: 'PATCH', url: '/api/settings', headers: AUTH, payload: { theme: 'mixed', idleShutdownMinutes: 0 } });
   assert.equal(changed.statusCode, 200);
@@ -160,6 +161,52 @@ test('cierre desde la interfaz: responde y luego avisa', async () => {
   assert.deepEqual(r.json(), { closing: true });
   await new Promise((resolve) => setTimeout(resolve, 120));
   assert.equal(requested, 1);
+  await app.close();
+  db.close();
+});
+
+test('proyectos por API: creación, imágenes y adjuntos aislados, rutas bloqueadas', async () => {
+  const { app, db, dir } = setup();
+  const root = path.join(dir, 'Proyectos');
+  const badRoot = await app.inject({ method: 'PATCH', url: '/api/settings', headers: AUTH, payload: { projectsDefaultRoot: 'C:\\Windows' } });
+  assert.equal(badRoot.statusCode, 400);
+  await app.inject({ method: 'PATCH', url: '/api/settings', headers: AUTH, payload: { projectsDefaultRoot: root } });
+
+  const created = await app.inject({ method: 'POST', url: '/api/projects', headers: AUTH, payload: { name: 'Demo API', kind: 'software', createFolder: true } });
+  assert.equal(created.statusCode, 201);
+  const p = created.json();
+  fs.writeFileSync(path.join(p.path, 'icono.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+
+  const img = await app.inject({ method: 'GET', url: `/api/projects/${p.id}/image?path=icono.svg`, headers: AUTH });
+  assert.equal(img.statusCode, 200);
+  assert.match(String(img.headers['content-security-policy']), /sandbox/, 'un SVG no puede ejecutar código');
+
+  const outside = await app.inject({ method: 'GET', url: `/api/projects/${p.id}/file?path=${encodeURIComponent('..\\..\\..')}`, headers: AUTH });
+  assert.equal(outside.statusCode, 403);
+  const openOutside = await app.inject({ method: 'POST', url: `/api/projects/${p.id}/open`, headers: AUTH, payload: { target: 'explorer', path: 'C:\\Windows' } });
+  assert.equal(openOutside.statusCode, 403);
+
+  const conv = (await app.inject({ method: 'POST', url: `/api/projects/${p.id}/conversations`, headers: AUTH, payload: {} })).json();
+  const msg = await app.inject({
+    method: 'POST',
+    url: `/api/conversations/${conv.id}/messages`,
+    headers: AUTH,
+    payload: { content: 'Mira esto', attachments: [{ name: 'página.html', mime: 'text/html', data: Buffer.from('<script>alert(1)</script>').toString('base64') }] },
+  });
+  assert.equal(msg.statusCode, 201);
+  const att = await app.inject({ method: 'GET', url: `/api/attachments/${msg.json().attachments[0].id}`, headers: AUTH });
+  assert.match(String(att.headers['content-disposition']), /^attachment;.*filename\*=UTF-8''p%C3%A1gina\.html/);
+  assert.match(String(att.headers['content-security-policy']), /sandbox/);
+  assert.equal(att.headers['content-type'], 'application/octet-stream');
+  const badB64 = await app.inject({ method: 'POST', url: `/api/conversations/${conv.id}/messages`, headers: AUTH, payload: { content: 'x', attachments: [{ name: 'a', mime: 'text/plain', data: '***' }] } });
+  assert.equal(badB64.statusCode, 400);
+
+  const home = (await app.inject({ method: 'GET', url: '/api/home', headers: AUTH })).json();
+  assert.equal(home.pendingCount, 1, 'la respuesta al mensaje espera en la cola');
+
+  const removed = await app.inject({ method: 'DELETE', url: `/api/projects/${p.id}`, headers: AUTH, payload: { confirmName: 'Demo API' } });
+  assert.equal(removed.statusCode, 200);
+  assert.ok(fs.existsSync(p.path), 'la carpeta del usuario se conserva');
   await app.close();
   db.close();
 });

@@ -45,7 +45,7 @@ export const NAV_MAIN: NavItem[] = [
     path: '/proyectos',
     label: 'Proyectos',
     icon: IconFolder,
-    availableInPhase: 3,
+    availableInPhase: null,
     description: 'Crear o importar proyectos reales en carpetas autorizadas, con chat, archivos, tareas, historial y apertura en Visual Studio Code.',
   },
   {

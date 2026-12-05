@@ -88,6 +88,95 @@ CREATE VIRTUAL TABLE search_index USING fts5(
 );
 `,
   },
+  {
+    version: 2,
+    name: 'proyectos',
+    sql: `
+CREATE TABLE projects (
+  id               TEXT PRIMARY KEY,
+  name             TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
+  kind             TEXT NOT NULL CHECK (kind IN ('software', 'academic', 'research', 'document', 'general')),
+  description      TEXT NOT NULL DEFAULT '' CHECK (length(description) <= 2000),
+  instructions     TEXT NOT NULL DEFAULT '' CHECK (length(instructions) <= 20000),
+  path             TEXT,
+  path_key         TEXT UNIQUE,
+  origin           TEXT NOT NULL CHECK (origin IN ('created', 'imported', 'none')),
+  supervision_mode TEXT NOT NULL DEFAULT 'supervised'
+                   CHECK (supervision_mode IN ('conversation', 'learning', 'supervised', 'autonomous', 'audit')),
+  status           TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived')),
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL,
+  last_opened_at   TEXT
+) STRICT;
+CREATE INDEX idx_projects_status ON projects(status, updated_at);
+
+CREATE TABLE conversations (
+  id         TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  title      TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 200),
+  archived   INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX idx_conversations_project ON conversations(project_id, updated_at);
+
+CREATE TABLE messages (
+  id              TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  role            TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'system')),
+  content         TEXT NOT NULL CHECK (length(content) <= 200000),
+  author          TEXT,
+  task_id         TEXT,
+  created_at      TEXT NOT NULL
+) STRICT;
+CREATE INDEX idx_messages_conversation ON messages(conversation_id, created_at);
+
+CREATE TABLE attachments (
+  id         TEXT PRIMARY KEY,
+  message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 255),
+  mime       TEXT NOT NULL,
+  size       INTEGER NOT NULL CHECK (size >= 0),
+  sha256     TEXT NOT NULL,
+  created_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX idx_attachments_message ON attachments(message_id);
+
+CREATE TABLE project_events (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  at         TEXT NOT NULL,
+  type       TEXT NOT NULL,
+  summary    TEXT NOT NULL,
+  details    TEXT CHECK (details IS NULL OR json_valid(details))
+) STRICT;
+CREATE INDEX idx_events_project ON project_events(project_id, id);
+
+CREATE TABLE project_commands (
+  id         TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+  command    TEXT NOT NULL CHECK (length(command) BETWEEN 1 AND 2000),
+  created_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX idx_commands_project ON project_commands(project_id);
+
+CREATE TABLE command_runs (
+  id         TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  command_id TEXT REFERENCES project_commands(id) ON DELETE SET NULL,
+  name       TEXT NOT NULL,
+  command    TEXT NOT NULL,
+  status     TEXT NOT NULL CHECK (status IN ('running', 'succeeded', 'failed', 'stopped', 'interrupted')),
+  exit_code  INTEGER,
+  output     TEXT NOT NULL DEFAULT '',
+  started_at TEXT NOT NULL,
+  ended_at   TEXT
+) STRICT;
+CREATE INDEX idx_runs_project ON command_runs(project_id, started_at);
+`,
+  },
 ];
 
 export class MigrationError extends Error {

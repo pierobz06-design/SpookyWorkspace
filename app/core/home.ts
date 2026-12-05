@@ -1,4 +1,4 @@
-import type { Db } from './db/database.ts';
+import { getRows, type Db } from './db/database.ts';
 import { TaskQueue, type Task } from './queue/taskQueue.ts';
 import { isEmergencyStopped } from './system.ts';
 
@@ -17,7 +17,10 @@ export interface AttentionItem {
 }
 
 export interface WorkItem {
+  /** 'task': tarea de la cola (agentes). 'command': comando del proyecto en ejecución. */
+  kind: 'task' | 'command';
   taskId: string;
+  projectId: string | null;
   title: string;
   worker: string | null;
   state: 'running' | 'stopping' | 'waiting';
@@ -66,12 +69,22 @@ export function homeSummary(db: Db, now = new Date()): HomeSummary {
   }
 
   const inProgress: WorkItem[] = queue.list({ status: 'running', limit: 20 }).map((t) => ({
+    kind: 'task' as const,
     taskId: t.id,
+    projectId: typeof (t.payload as { projectId?: unknown } | null)?.projectId === 'string' ? (t.payload as { projectId: string }).projectId : null,
     title: taskTitle(t),
     worker: t.leaseOwner,
     state: t.cancelRequested ? 'stopping' : 'running',
     detail: null,
   }));
+
+  for (const r of getRows<{ id: string; project_id: string; command: string; project: string }>(
+    db,
+    `SELECT r.id, r.project_id, r.command, p.name AS project FROM command_runs r JOIN projects p ON p.id = r.project_id
+      WHERE r.status = 'running' ORDER BY r.started_at DESC LIMIT 10`,
+  )) {
+    inProgress.push({ kind: 'command', taskId: r.id, projectId: r.project_id, title: r.command, worker: r.project, state: 'running', detail: null });
+  }
 
   const recent: ResultItem[] = queue
     .list({ status: 'succeeded', limit: 10 })

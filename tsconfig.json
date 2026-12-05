@@ -17,5 +17,5 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["app/core/**/*.ts", "app/server/**/*.ts", "tests/**/*.ts", "app/web/vite.config.ts"]
+  "include": ["app/core/**/*.ts", "app/server/**/*.ts", "app/workspace/**/*.ts", "tests/**/*.ts", "app/web/vite.config.ts"]
 }

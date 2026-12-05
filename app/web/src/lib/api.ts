@@ -9,6 +9,7 @@ export interface Settings {
   backupsRetention: number;
   maxConcurrency: number;
   projectsDefaultRoot: string;
+  vscodeAutoOpen: boolean;
 }
 
 export interface AttentionItem {
@@ -21,6 +22,8 @@ export interface AttentionItem {
 }
 
 export interface WorkItem {
+  kind: 'task' | 'command';
+  projectId: string | null;
   taskId: string;
   title: string;
   worker: string | null;
@@ -56,6 +59,103 @@ export interface SearchHit {
   entityId: string;
   title: string;
   snippet: string;
+}
+
+export type ProjectKind = 'software' | 'academic' | 'research' | 'document' | 'general';
+export type SupervisionMode = 'conversation' | 'learning' | 'supervised' | 'autonomous' | 'audit';
+
+export interface Project {
+  id: string;
+  name: string;
+  kind: ProjectKind;
+  description: string;
+  instructions: string;
+  path: string | null;
+  origin: 'created' | 'imported' | 'none';
+  supervisionMode: SupervisionMode;
+  status: 'active' | 'archived';
+  createdAt: string;
+  updatedAt: string;
+  lastOpenedAt: string | null;
+  folderExists: boolean | null;
+  watching: boolean;
+}
+
+export interface Conversation {
+  id: string;
+  projectId: string;
+  title: string;
+  archived: boolean;
+  createdAt: string;
+  updatedAt: string;
+  messageCount: number;
+  waitingReplies: number;
+}
+
+export interface Message {
+  id: string;
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  author: string | null;
+  createdAt: string;
+  attachments: { id: string; name: string; mime: string; size: number }[];
+  reply: { taskId: string; status: string } | null;
+}
+
+export interface DirEntry {
+  name: string;
+  path: string;
+  type: 'dir' | 'file' | 'link';
+  size: number | null;
+  modifiedAt: string | null;
+  heavy: boolean;
+}
+
+export type FileView =
+  | { kind: 'text'; path: string; size: number; modifiedAt: string; content: string }
+  | { kind: 'image' | 'binary' | 'too_large'; path: string; size: number; modifiedAt: string };
+
+export interface GitStatus {
+  isRepo: boolean;
+  branch: string | null;
+  ahead: number;
+  behind: number;
+  changes: { path: string; status: string; code: string }[];
+  error?: string;
+}
+
+export interface ProjectEvent {
+  id: number;
+  at: string;
+  type: string;
+  summary: string;
+  details: Record<string, unknown> | null;
+}
+
+export interface SavedCommand {
+  id: string;
+  name: string;
+  command: string;
+  createdAt: string;
+}
+
+export interface CommandRun {
+  id: string;
+  projectId: string;
+  commandId: string | null;
+  name: string;
+  command: string;
+  status: 'running' | 'succeeded' | 'failed' | 'stopped' | 'interrupted';
+  exitCode: number | null;
+  startedAt: string;
+  endedAt: string | null;
+  output?: string;
+  previewUrls: string[];
+}
+
+export interface Integrations {
+  vscode: { available: boolean; version: string | null };
+  git: { available: boolean; version: string | null };
 }
 
 export class ApiError extends Error {
@@ -113,8 +213,41 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
 
 export const api = {
   settings: () => request<Settings>('GET', '/api/settings'),
-  updateSettings: (patch: Partial<Pick<Settings, 'theme' | 'sidebarCollapsed' | 'idleShutdownMinutes' | 'backupsRetention'>>) =>
-    request<Settings>('PATCH', '/api/settings', patch),
+  updateSettings: (
+    patch: Partial<Pick<Settings, 'theme' | 'sidebarCollapsed' | 'idleShutdownMinutes' | 'backupsRetention' | 'projectsDefaultRoot' | 'vscodeAutoOpen'>>,
+  ) => request<Settings>('PATCH', '/api/settings', patch),
+  integrations: () => request<Integrations>('GET', '/api/system/integrations'),
+  pickFolder: (initial?: string) => request<{ path: string | null }>('POST', '/api/system/pick-folder', initial ? { initial } : {}),
+
+  projects: (status: 'active' | 'archived', q?: string) =>
+    request<{ projects: Project[] }>('GET', `/api/projects?status=${status}${q ? `&q=${encodeURIComponent(q)}` : ''}`),
+  project: (id: string) => request<Project>('GET', `/api/projects/${id}`),
+  createProject: (body: { name: string; kind: ProjectKind; description?: string; createFolder: boolean }) => request<Project>('POST', '/api/projects', body),
+  importProject: (body: { path: string; name?: string; kind: ProjectKind; description?: string }) => request<Project>('POST', '/api/projects/import', body),
+  updateProject: (id: string, patch: Partial<Pick<Project, 'name' | 'description' | 'instructions' | 'supervisionMode' | 'status'>>) =>
+    request<Project>('PATCH', `/api/projects/${id}`, patch),
+  removeProject: (id: string, confirmName: string) => request<{ removed: boolean }>('DELETE', `/api/projects/${id}`, { confirmName }),
+  openProject: (id: string, target: 'vscode' | 'explorer', path?: string) =>
+    request<{ opened: boolean }>('POST', `/api/projects/${id}/open`, path ? { target, path } : { target }),
+  files: (id: string, path: string) => request<{ path: string; entries: DirEntry[]; truncated: boolean }>('GET', `/api/projects/${id}/files?path=${encodeURIComponent(path)}`),
+  file: (id: string, path: string) => request<FileView>('GET', `/api/projects/${id}/file?path=${encodeURIComponent(path)}`),
+  git: (id: string) => request<GitStatus>('GET', `/api/projects/${id}/git`),
+  gitDiff: (id: string, path: string) => request<{ path: string; diff: string; truncated: boolean }>('GET', `/api/projects/${id}/git/diff?path=${encodeURIComponent(path)}`),
+  events: (id: string, before?: number) => request<{ events: ProjectEvent[] }>('GET', `/api/projects/${id}/events?limit=50${before ? `&before=${before}` : ''}`),
+
+  conversations: (projectId: string) => request<{ conversations: Conversation[] }>('GET', `/api/projects/${projectId}/conversations`),
+  createConversation: (projectId: string) => request<Conversation>('POST', `/api/projects/${projectId}/conversations`, {}),
+  updateConversation: (id: string, patch: { title?: string; archived?: boolean }) => request<{ updated: boolean }>('PATCH', `/api/conversations/${id}`, patch),
+  messages: (conversationId: string) => request<{ messages: Message[] }>('GET', `/api/conversations/${conversationId}/messages`),
+  sendMessage: (conversationId: string, content: string, attachments: { name: string; mime: string; data: string }[]) =>
+    request<Message>('POST', `/api/conversations/${conversationId}/messages`, attachments.length ? { content, attachments } : { content }),
+
+  commands: (projectId: string) => request<{ commands: SavedCommand[]; runs: CommandRun[] }>('GET', `/api/projects/${projectId}/commands`),
+  addCommand: (projectId: string, name: string, command: string) => request<SavedCommand>('POST', `/api/projects/${projectId}/commands`, { name, command }),
+  removeCommand: (id: string) => request<{ removed: boolean }>('DELETE', `/api/commands/${id}`),
+  runCommand: (projectId: string, body: { commandId: string } | { command: string; name?: string }) => request<CommandRun>('POST', `/api/projects/${projectId}/runs`, body),
+  run: (id: string) => request<CommandRun>('GET', `/api/runs/${id}`),
+  stopRun: (id: string) => request<{ stopping: boolean }>('POST', `/api/runs/${id}/stop`, {}),
   home: (signal?: AbortSignal) => request<HomeSummary>('GET', '/api/home', undefined, signal),
   status: () => request<SystemStatus>('GET', '/api/system/status'),
   emergencyStop: (reason?: string) => request<{ emergencyStop: boolean }>('POST', '/api/system/emergency-stop', reason ? { reason } : {}),

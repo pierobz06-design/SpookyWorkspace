@@ -4,8 +4,8 @@
 |---|---|---|---|---|
 | 0 | Diagnóstico y viabilidad | Aprobada | 2026-12-04 | `docs/fase-0/DIAGNOSTICO.md` |
 | 1 | Fundamentos | Aprobada | 2026-12-04 | 48 pruebas; commit 24b83a5 |
-| 2 | Interfaz | Completada, pendiente de aprobación | 2026-12-04 | 60 + 12 E2E OK; acceso directo probado en real. Ver HANDOFF |
-| 3 | Proyectos y VS Code | No iniciada | — | |
+| 2 | Interfaz | Aprobada (con rediseño de estilo pedido) | 2026-12-04 | Rediseño al estilo macOS incluido en la entrega de la Fase 3 |
+| 3 | Proyectos y VS Code | Completada, pendiente de aprobación | 2026-12-04 | 75 unitarias/integración + 18 E2E; lanzador y migración probados en producción. Ver HANDOFF |
 | 4 | IA inicial | No iniciada | — | |
 | 5 | Orquestación | No iniciada | — | |
 | 6 | Repositorios y contexto | No iniciada | — | |

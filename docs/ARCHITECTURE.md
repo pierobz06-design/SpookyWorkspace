@@ -21,15 +21,39 @@ app/core    ── servicios comunes, sin dependencias de la interfaz
   ├─ home.ts              resumen de Inicio a partir de datos reales
   └─ system.ts            parada de emergencia
 
+app/workspace ── módulo Workspace (Fase 3)
+  ├─ projects.ts          crear, importar, editar, archivar, exportar y quitar (sin borrar archivos)
+  ├─ conversations.ts     chat: conversaciones, mensajes, adjuntos y respuesta en cola
+  ├─ files.ts             lectura de archivos confinada a la carpeta del proyecto
+  ├─ git.ts               estado y diferencias (solo lectura)
+  ├─ watcher.ts           detección de cambios guardados fuera de la app (fs.watch recursivo)
+  ├─ runner.ts, decode.ts ejecución no bloqueante de comandos; salida UTF-8/OEM 850
+  ├─ desktop.ts           VS Code, Explorador y selector de carpetas de Windows
+  ├─ events.ts            historial por proyecto
+  └─ runtime.ts           vigilantes y procesos vivos (se liberan al cerrar)
+
+app/server/routes/workspace.ts ── API de proyectos
+
 app/web/src ── interfaz
-  ├─ App.tsx              estructura, sondeo de Inicio, tema, estado de conexión
+  ├─ App.tsx              estructura, rutas, sondeo de Inicio, tema, estado de conexión
   ├─ nav.ts               módulos del menú y la fase en que llega cada uno
-  ├─ lib/                 cliente de API, enrutador mínimo, tema, formatos, sondeo
-  ├─ components/          barra superior, menú, búsqueda, iconos
-  ├─ pages/               Inicio, Configuración (bajo demanda), módulo pendiente
+  ├─ lib/                 cliente de API, enrutador mínimo, tema, etiquetas, formatos, sondeo
+  ├─ components/          barra superior, menú, búsqueda, iconos y piezas comunes (ui.tsx)
+  ├─ pages/               Inicio, Proyectos, Configuración, módulo pendiente
+  ├─ pages/project/       espacio de proyecto: Chat, Archivos, Ejecución, Historial, Ajustes
   └─ styles/              tokens.css (temas) y app.css (componentes)
 ```
-Módulos futuros: `app/core/ai` (adaptadores y orquestador, Fases 4–5), `app/workspace` (proyectos, Fase 3), `app/business` (Fase 9+).
+Módulos futuros: `app/core/ai` (adaptadores y orquestador, Fases 4–5) y `app/business` (Fase 9+).
+
+## Proyectos (§31–38)
+- **Crear**: se crea una carpeta vacía con el nombre del proyecto en la ubicación configurada (por defecto `C:\SpookyProjects`, que se crea y autoriza solo al hacer el primer proyecto). No se elige framework ni se instala nada.
+- **Importar**: vincula una carpeta existente. Esa carpeta, y solo esa, queda autorizada. Se rechazan discos completos, carpetas del sistema, AppData, la carpeta de usuario entera y cualquier carpeta que contenga los datos de SpookyWorkspace.
+- **Sin carpeta**: proyectos de conversación o investigación.
+- **Quitar**: exige escribir el nombre. Borra conversaciones, adjuntos e historial, cancela tareas pendientes y retira el permiso. **Nunca borra los archivos del proyecto.**
+- **Chat**: cada mensaje del usuario se guarda y encola una tarea `chat.reply` (cola persistente). Sin agentes conectados, la tarea espera (§10); los agentes la procesarán desde la Fase 4. Los adjuntos (≤ 15 MB cada uno, ≤ 25 MB por mensaje) se guardan en `data/<entorno>/attachments/<proyecto>/` con su SHA-256.
+- **Cambios externos**: un vigilante por proyecto activo (máximo 30) agrupa ráfagas de cambios cada 1,5 s y las registra en el historial. Ignora `node_modules`, `.git`, `dist` y similares. Solo ve cambios guardados en disco.
+- **Ejecución**: `cmd /d /s /c "<comando>"` en la carpeta del proyecto, sin ventana. Como máximo 4 a la vez; salida guardada (últimos 256 KB); se detiene el árbol de procesos con `taskkill /T`; las direcciones `localhost` de la salida se ofrecen como vista previa. Las ejecuciones que un cierre brusco deja a medias se marcan como interrumpidas.
+- **VS Code**: se localiza a partir del `code.cmd` oficial del PATH y se llama a `Code.exe` con su `cli.js` (sin pasar por cmd.exe). VS Code reutiliza la ventana si la carpeta ya está abierta.
 
 ## API (todas exigen sesión salvo las marcadas)
 | Ruta | Uso |
@@ -44,13 +68,22 @@ Módulos futuros: `app/core/ai` (adaptadores y orquestador, Fases 4–5), `app/w
 | `POST /api/system/emergency-stop` · `/resume` | Parada de emergencia |
 | `GET/POST /api/system/backups` | Listar y crear copias |
 | `POST /api/system/shutdown` | Cerrar el servidor desde la interfaz |
+| `GET /api/system/integrations` · `POST /api/system/pick-folder` | VS Code y Git detectados · selector de carpetas de Windows |
+| `GET/POST /api/projects` · `POST /api/projects/import` | Listar, crear, importar |
+| `GET/PATCH/DELETE /api/projects/:id` · `GET …/export` | Ver, editar o archivar, quitar, exportar |
+| `POST /api/projects/:id/open` | Abrir en VS Code o en el Explorador (carpeta o archivo) |
+| `GET /api/projects/:id/files` · `/file` · `/image` · `/git` · `/git/diff` · `/events` | Archivos, imágenes, Git e historial |
+| `GET/POST /api/projects/:id/conversations` · `PATCH /api/conversations/:id` | Conversaciones |
+| `GET/POST /api/conversations/:id/messages` · `GET /api/attachments/:id` | Mensajes y adjuntos |
+| `GET/POST /api/projects/:id/commands` · `DELETE /api/commands/:id` | Comandos guardados |
+| `POST /api/projects/:id/runs` · `GET /api/runs/:id` · `POST …/stop` | Ejecutar, seguir y detener |
 | Resto de rutas `GET` | Archivos de `dist/web` (`/assets/*` públicos) o `index.html` para las rutas de la aplicación |
 
 ## Interfaz
-React 19 sin librerías de interfaz, enrutador ni gestor de estado: un enrutador de ~30 líneas sobre `history`, `fetch` con cookie, y CSS propio con tokens. Inicio se refresca cada 15 s solo con la ventana visible; con la ventana minimizada se envía un latido cada 5 min para que el cierre por inactividad no apague el servidor. Configuración se carga bajo demanda. Tamaño compilado: ~242 KB de JS (≈ 77 KB comprimido) y 11 KB de CSS.
+React 19 sin librerías de interfaz, enrutador ni gestor de estado: un enrutador de ~30 líneas sobre `history`, `fetch` con cookie, y CSS propio con tokens. Inicio se refresca cada 15 s solo con la ventana visible; con la ventana minimizada se envía un latido cada 5 min para que el cierre por inactividad no apague el servidor. Proyectos, Configuración y cada pestaña del proyecto se cargan bajo demanda. Tamaño compilado: ~250 KB de JS inicial (≈ 79 KB comprimido), entre 2 y 10 KB por módulo bajo demanda, y 22 KB de CSS.
 
 ## Ciclo de vida del proceso
-El lanzador inicia `node app/server/main.ts --env=production` oculto, con la salida en `data/production/logs/server.log` (rota a partir de 5 MB). El servidor se cierra por: botón Cerrar, señal del sistema o inactividad (30 min por defecto, nunca con tareas en curso). Medido en este PC: ~95 MB de RAM, arranque del servidor < 0,5 s, interfaz lista < 0,7 s.
+El lanzador inicia `node app/server/main.ts --env=production` oculto, con la salida en `data/production/logs/server.log` (rota a partir de 5 MB). Si ya hay una ventana abierta, el lanzador la trae al frente en lugar de abrir otra; si el servidor tuvo que arrancar de cero, cierra antes las ventanas antiguas de Edge con sesión caducada. El servidor se cierra por: botón Cerrar, señal del sistema o inactividad (30 min por defecto, nunca con tareas o comandos en curso). Medido en este PC: ~95 MB de RAM, arranque del servidor < 0,5 s, interfaz lista < 0,7 s.
 
 ## Tecnología
 | Pieza | Elección | Motivo |

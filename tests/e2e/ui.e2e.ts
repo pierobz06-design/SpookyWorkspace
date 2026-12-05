@@ -20,18 +20,24 @@ let server: RunningServer;
 let browser: Browser;
 let page: Page;
 let base: string;
+let dir: string;
+let projectsRoot: string;
 let stoppedReason: string | null = null;
 
 const skip = !findEdge() || !fs.existsSync(path.join(ROOT_DIR, 'dist', 'web', 'index.html'));
 
 /** Luminancia aproximada de un color CSS rgb(): < 0.3 = oscuro. */
-const LUMA = `(c) => { const [r, g, b] = c.match(/\\d+/g).map(Number); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; }`;
+const LUMA = `(c) => { const [r, g, b] = c.match(/\\d+(\\.\\d+)?/g).map(Number); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; }`;
 const bgLuma = (selector: string) => `(${LUMA})(getComputedStyle(document.querySelector(${JSON.stringify(selector)})).backgroundColor)`;
+const hasButton = (text: string) => `[...document.querySelectorAll('button')].some((b) => b.textContent.includes(${JSON.stringify(text)}) && !b.disabled)`;
+const bodyHas = (text: string) => `document.body.innerText.includes(${JSON.stringify(text)})`;
+const settle = () => new Promise((r) => setTimeout(r, 250));
 
 before(async () => {
   if (skip) return;
   fs.rmSync(SHOTS, { recursive: true, force: true });
-  const dir = makeTempDir('e2e');
+  dir = makeTempDir('e2e');
+  projectsRoot = path.join(dir, 'SpookyProjects');
   server = await startServer(testConfig(dir), { onStopped: (r) => (stoppedReason = r) });
   base = `http://127.0.0.1:${server.port}`;
   browser = await Browser.launch(path.join(dir, 'edge-profile'));
@@ -61,16 +67,14 @@ test('el enlace de sesión abre Inicio con la navegación completa y estados vac
   assert.equal(await page.eval('location.pathname'), '/', 'la URL ya no contiene el token');
   assert.deepEqual(await page.eval(`[...document.querySelectorAll('.nav-link .nav-label')].map((e) => e.textContent)`), EXPECTED_NAV);
   assert.equal(await page.eval(`document.querySelector('h1').textContent`), 'Resumen de hoy');
-  await page.waitFor(`document.body.innerText.includes('Nada pendiente')`);
+  await page.waitFor(bodyHas('Todo al día'));
   const text = await page.eval<string>('document.querySelector("main").innerText');
-  assert.match(text, /Requiere tu atención/);
-  assert.match(text, /Trabajo en curso/);
-  assert.match(text, /Resultados recientes/);
-  assert.match(text, /Ningún agente está trabajando ahora/);
+  for (const t of ['Requiere tu atención', 'Trabajo en curso', 'Resultados recientes', 'Nada en ejecución']) assert.ok(text.includes(t), t);
   assert.doesNotMatch(text, /Clínica|S\/1,500|propuestas preparadas/, 'sin datos de ejemplo');
   assert.equal(await page.eval(`document.querySelector('.badge')`), null, 'sin notificaciones falsas');
   assert.equal(await page.eval(`getComputedStyle(document.querySelector('.menu-btn')).display`), 'none', 'sin botón de menú en escritorio');
   assert.equal(await page.eval(`document.querySelectorAll('main a, main button').length`), 0, 'estado vacío sin enlaces ni botones a funciones inexistentes');
+  await settle();
   await page.screenshot(path.join(SHOTS, '01-inicio-vacio-claro.png'));
 });
 
@@ -86,16 +90,17 @@ test('Inicio refleja trabajo real de la cola', { skip }, async () => {
   q.complete(done.id, 'Gemini');
 
   await page.reload();
-  await page.waitFor(`document.body.innerText.includes('Tarea de prueba en curso')`);
+  await page.waitFor(bodyHas('Tarea de prueba en curso'));
   const text = await page.eval<string>('document.querySelector("main").innerText');
   assert.match(text, /Revisar tarea interrumpida: Tarea de prueba interrumpida/);
   assert.match(text, /Tarea de prueba terminada/);
   assert.equal(await page.eval(`document.querySelector('.badge').textContent`), '1');
   assert.ok((await page.eval<number>(`(${LUMA})(getComputedStyle(document.querySelector('.status-dot[data-state=running]')).backgroundColor)`)) > 0.2);
+  await settle();
   await page.screenshot(path.join(SHOTS, '02-inicio-con-tareas-claro.png'));
 
-  await page.click('.list-box .btn', 'Cancelar');
-  await page.waitFor(`!document.body.innerText.includes('Revisar tarea interrumpida')`);
+  await page.click('main .group .btn', 'Cancelar');
+  await page.waitFor(`!${bodyHas('Revisar tarea interrumpida')}`);
   assert.equal(await page.eval(`document.querySelector('.badge')`), null);
 });
 
@@ -110,12 +115,14 @@ test('los cuatro temas se aplican al instante y persisten', { skip }, async () =
   await page.waitFor(`document.querySelectorAll('.nav-link').length === 10`);
   assert.equal(await page.eval('document.documentElement.dataset.theme'), 'dark', 'persiste tras recargar');
   assert.equal(await page.eval(`fetch('/api/settings').then((r) => r.json()).then((s) => s.theme)`), 'dark', 'guardado en el servidor');
+  await page.waitFor(hasButton('Activar parada'));
+  await settle();
   await page.screenshot(path.join(SHOTS, '03-configuracion-oscuro.png'));
 
   await page.click('.segmented label', 'Mixto');
   await page.waitFor(`document.documentElement.dataset.theme === 'mixed'`);
-  assert.ok((await page.eval<number>(bgLuma('.sidebar'))) < 0.2, 'menú oscuro');
   assert.ok((await page.eval<number>(bgLuma('.main'))) > 0.9, 'contenido claro');
+  assert.equal(await page.eval(`getComputedStyle(document.querySelector('.sidebar')).colorScheme`), 'dark', 'menú oscuro');
 
   await page.click('.segmented label', 'Sistema');
   await page.waitFor(`document.documentElement.dataset.theme === 'system'`);
@@ -134,33 +141,36 @@ test('pantallas de referencia en oscuro y mixto', { skip }, async () => {
     await page.eval(`fetch('/api/settings', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ theme: '${theme}' }) })`);
     await page.eval(`localStorage.setItem('sw.theme', '${theme}')`);
     await page.goto(`${base}/`);
-    await page.waitFor(`document.body.innerText.includes('Tarea de prueba en curso')`);
+    await page.waitFor(bodyHas('Tarea de prueba en curso'));
+    await settle();
     await page.screenshot(path.join(SHOTS, `04-inicio-${theme}.png`));
   }
+  await page.eval(`fetch('/api/settings', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ theme: 'light' }) })`);
+  await page.eval(`localStorage.setItem('sw.theme', 'light')`);
 });
 
 test('el menú se contrae y lo recuerda', { skip }, async () => {
+  await page.goto(`${base}/`);
+  await page.waitFor(`document.querySelectorAll('.nav-link').length === 10`);
   assert.ok((await page.eval<number>(`document.querySelector('.sidebar').getBoundingClientRect().width`)) > 150);
   await page.click('.collapse-btn');
-  await page.waitFor(`document.querySelector('.sidebar').getBoundingClientRect().width < 60`);
+  await page.waitFor(`document.querySelector('.sidebar').getBoundingClientRect().width < 70`);
   await page.reload();
   await page.waitFor(`document.querySelectorAll('.nav-link').length === 10`);
-  assert.ok((await page.eval<number>(`document.querySelector('.sidebar').getBoundingClientRect().width`)) < 60);
-  await page.screenshot(path.join(SHOTS, '05-menu-contraido.png'));
+  assert.ok((await page.eval<number>(`document.querySelector('.sidebar').getBoundingClientRect().width`)) < 70);
   await page.click('.collapse-btn');
   await page.waitFor(`document.querySelector('.sidebar').getBoundingClientRect().width > 150`);
 });
 
 test('navegación sin recargar y módulos pendientes identificados', { skip }, async () => {
   await page.eval('window.__sinRecarga = true');
-  await page.click('.nav-link', 'Proyectos');
-  await page.waitFor(`document.querySelector('h1')?.textContent === 'Proyectos'`);
+  await page.click('.nav-link', 'Clientes');
+  await page.waitFor(`document.querySelector('h1')?.textContent === 'Clientes'`);
   assert.equal(await page.eval('window.__sinRecarga'), true);
-  assert.equal(await page.eval('location.pathname'), '/proyectos');
-  assert.equal(await page.eval('document.title'), 'Proyectos · SpookyWorkspace');
+  assert.equal(await page.eval('location.pathname'), '/clientes');
+  assert.equal(await page.eval('document.title'), 'SpookyWorkspace · Clientes', 'el título empieza por el nombre de la app');
   assert.equal(await page.eval(`document.activeElement.tagName`), 'H1', 'el foco va al encabezado');
-  const text = await page.eval<string>('document.querySelector("main").innerText');
-  assert.match(text, /Fase 3/);
+  assert.match(await page.eval<string>('document.querySelector("main").innerText'), /Fase 9/);
   assert.equal(await page.eval(`document.querySelectorAll('main button').length`), 0, 'sin botones falsos');
   await page.eval('history.back()');
   await page.waitFor(`location.pathname === '/'`);
@@ -168,44 +178,136 @@ test('navegación sin recargar y módulos pendientes identificados', { skip }, a
 
 test('parada de emergencia y copias desde Configuración', { skip }, async () => {
   await page.click('.nav-link', 'Configuración');
-  // El botón se habilita cuando llega el estado del servidor (igual que para una persona).
-  await page.waitFor(`[...document.querySelectorAll('button')].some((b) => b.textContent.includes('Activar parada') && !b.disabled)`);
+  await page.waitFor(hasButton('Activar parada'));
   await page.click('button', 'Activar parada de emergencia');
   await page.waitFor(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Reanudar')`);
   await page.waitFor(`document.querySelector('.badge')?.textContent === '2'`);
   await page.click('.nav-link', 'Inicio');
-  await page.waitFor(`document.body.innerText.includes('Parada de emergencia activa')`);
-  await page.click('.list-box .btn', 'Reanudar');
-  await page.waitFor(`!document.body.innerText.includes('Parada de emergencia activa')`);
+  await page.waitFor(bodyHas('Parada de emergencia activa'));
+  await page.click('main .group .btn', 'Reanudar');
+  await page.waitFor(`!${bodyHas('Parada de emergencia activa')}`);
 
   await page.click('.nav-link', 'Configuración');
-  await page.waitFor(`document.body.innerText.includes('Aún no hay copias')`);
-  await page.waitFor(`[...document.querySelectorAll('button')].some((b) => b.textContent.includes('Crear copia') && !b.disabled)`);
+  await page.waitFor(bodyHas('Aún no hay copias'));
+  await page.waitFor(hasButton('Crear copia'));
   await page.click('button', 'Crear copia');
-  await page.waitFor(`document.querySelectorAll('.table tbody tr').length === 1`);
+  await page.waitFor(`document.querySelectorAll('.backup-row').length === 1`);
   assert.match(await page.eval<string>('document.body.innerText'), /Copia creada y verificada/);
 });
 
-test('búsqueda global con Ctrl+K y estado vacío honesto', { skip }, async () => {
-  await page.click('.icon-btn[aria-label^="Buscar"]');
-  await page.waitFor(`document.querySelector('dialog').open`);
-  await page.type('#global-search', 'reservas');
-  await page.waitFor(`document.querySelector('.search-status')?.textContent.includes('Sin resultados')`);
-  await page.screenshot(path.join(SHOTS, '06-busqueda.png'));
-  await page.press('Escape');
-  await page.waitFor(`!document.querySelector('dialog').open`);
+// ---------- Fase 3: proyectos ----------
+
+test('proyectos: estado vacío útil y creación real de un proyecto con carpeta', { skip }, async () => {
+  await page.eval(`fetch('/api/settings', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ projectsDefaultRoot: ${JSON.stringify(projectsRoot)} }) })`);
+  await page.goto(`${base}/proyectos`);
+  await page.waitFor(bodyHas('Aún no tienes proyectos'));
+  await settle();
+  await page.screenshot(path.join(SHOTS, '10-proyectos-vacio.png'));
+
+  await page.click('.empty-actions .btn', 'Nuevo proyecto');
+  await page.waitFor(`document.querySelector('dialog.sheet[open]')`);
+  await page.type('#np-name', 'Tienda online');
+  await page.waitFor(`document.querySelector('.field-help.mono')?.textContent.includes('Tienda online')`);
+  await settle();
+  await page.screenshot(path.join(SHOTS, '11-nuevo-proyecto.png'));
+  await page.click('dialog[open] .btn-primary');
+  await page.waitFor(`location.pathname.startsWith('/proyectos/') && document.querySelector('h1')?.textContent === 'Tienda online'`);
+  assert.ok(fs.existsSync(path.join(projectsRoot, 'Tienda online')), 'la carpeta real existe');
+  assert.equal(await page.eval('document.title'), 'SpookyWorkspace · Tienda online');
 });
 
-test('pantalla estrecha: menú deslizable', { skip }, async () => {
+test('chat: el mensaje se guarda y queda en cola sin inventar respuestas', { skip }, async () => {
+  await page.waitFor(bodyHas('Empieza la conversación'));
+  await page.type('#composer', 'Necesito un catálogo con carrito y pagos.');
+  await page.press('Enter');
+  await page.waitFor(`document.querySelectorAll('.msg-user').length === 1`);
+  assert.match(await page.eval<string>('document.querySelector(".messages").innerText'), /En cola: se responderá cuando conectes un agente/);
+  assert.equal(await page.eval(`document.querySelectorAll('.msg-assistant').length`), 0, 'ninguna respuesta inventada');
+  await page.waitFor(`document.querySelector('.conv-item .conv-title')?.textContent.startsWith('Necesito un catálogo')`);
+  await settle();
+  await page.screenshot(path.join(SHOTS, '12-chat.png'));
+});
+
+test('archivos: se ven los cambios hechos fuera de la app (como guardar en VS Code)', { skip }, async () => {
+  const folder = path.join(projectsRoot, 'Tienda online');
+  fs.mkdirSync(path.join(folder, 'src'));
+  fs.writeFileSync(path.join(folder, 'src', 'index.html'), '<!doctype html>\n<h1>Tienda</h1>\n');
+  fs.writeFileSync(path.join(folder, 'package.json'), JSON.stringify({ scripts: { dev: 'vite', test: 'node --test' } }, null, 2));
+  await page.click('.segmented button', 'Archivos');
+  await page.waitFor(`[...document.querySelectorAll('.tree .tree-name')].some((e) => e.textContent === 'src')`);
+  await page.click('.tree .row', 'src');
+  await page.waitFor(`[...document.querySelectorAll('.tree .tree-name')].some((e) => e.textContent === 'index.html')`);
+  await page.click('.tree .row', 'index.html');
+  await page.waitFor(`document.querySelector('.code')?.innerText.includes('<h1>Tienda</h1>')`);
+  await settle();
+  await page.screenshot(path.join(SHOTS, '13-archivos.png'));
+
+  await new Promise((r) => setTimeout(r, 1800)); // el vigilante agrupa los cambios cada 1,5 s
+  await page.click('.segmented button', 'Historial');
+  await page.waitFor(bodyHas('fuera de SpookyWorkspace'), 6000);
+});
+
+test('ejecución: comando real con salida en vivo y estado', { skip }, async () => {
+  await page.click('.segmented button', 'Ejecución');
+  await page.waitFor(bodyHas('Aún no has ejecutado nada'));
+  assert.match(await page.eval<string>('document.body.innerText'), /npm run dev/, 'sugerencias reales de package.json');
+  await page.type('input[aria-label="Comando"]', 'echo Compilación lista en http://localhost:5173/');
+  await page.click('button.btn-primary', 'Ejecutar');
+  await page.waitFor(`document.querySelector('.console')?.textContent.includes('Compilación lista')`, 8000);
+  await page.waitFor(bodyHas('Terminó bien'), 8000);
+  await page.waitFor(`[...document.querySelectorAll('a.btn')].some((a) => a.href === 'http://localhost:5173/')`);
+  await settle();
+  await page.screenshot(path.join(SHOTS, '14-ejecucion.png'));
+});
+
+test('ajustes del proyecto: supervisión y quitar sin borrar archivos', { skip }, async () => {
+  await page.click('.segmented button', 'Ajustes');
+  await page.waitFor(bodyHas('Modo de supervisión'));
+  await page.click('label.row', 'Auditoría');
+  await page.waitFor(bodyHas('Modo cambiado a Auditoría'));
+  await page.type('#ps-confirm', 'Tienda online');
+  await page.click('button.btn-danger', 'Quitar');
+  await page.waitFor(`location.pathname === '/proyectos'`);
+  await page.waitFor(bodyHas('Aún no tienes proyectos'));
+  assert.ok(fs.existsSync(path.join(projectsRoot, 'Tienda online', 'src', 'index.html')), 'los archivos del usuario siguen ahí');
+});
+
+test('importar una carpeta existente escribiendo su ruta', { skip }, async () => {
+  const existing = path.join(dir, 'Trabajo final');
+  fs.mkdirSync(existing);
+  fs.writeFileSync(path.join(existing, 'informe.md'), '# Informe');
+  await page.click('.empty-actions .btn', 'Importar carpeta');
+  await page.waitFor(`document.querySelector('dialog.sheet[open] #ip-path')`);
+  await page.type('#ip-path', existing);
+  await page.eval(`(() => { const s = document.querySelector('#ip-kind'); s.value = 'academic'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await page.click('dialog[open] .btn-primary');
+  await page.waitFor(`document.querySelector('h1')?.textContent === 'Trabajo final'`);
+  await page.goto(`${base}/proyectos`);
+  await page.waitFor(`document.querySelectorAll('main a.row').length === 1`);
+  await settle();
+  await page.screenshot(path.join(SHOTS, '15-proyectos-lista.png'));
+});
+
+test('búsqueda global con Ctrl+K encuentra proyectos', { skip }, async () => {
+  await page.click('.search-trigger');
+  await page.waitFor(`document.querySelector('dialog.search-dialog').open`);
+  await page.type('#global-search', 'trabajo');
+  await page.waitFor(`document.querySelectorAll('.search-results a').length >= 1`);
+  await settle();
+  await page.screenshot(path.join(SHOTS, '06-busqueda.png'));
+  await page.press('Escape');
+  await page.waitFor(`!document.querySelector('dialog.search-dialog').open`);
+});
+
+test('pantalla estrecha: menú deslizable y contenido legible', { skip }, async () => {
   await page.viewport(390, 844);
   await page.goto(`${base}/`);
   await page.waitFor(`document.querySelectorAll('.nav-link').length === 10`);
   assert.equal(await page.eval(`getComputedStyle(document.querySelector('.sidebar')).visibility`), 'hidden');
-  await page.waitFor(`document.body.innerText.includes('Tarea de prueba pendiente de revisión')`);
-  // El texto de cada aviso conserva un ancho legible: las acciones pasan debajo.
-  const itemWidth = await page.eval<number>(`document.querySelector('main .list-box .item-main').getBoundingClientRect().width`);
-  const vw = await page.eval<number>('document.documentElement.clientWidth');
-  assert.ok(itemWidth > 250, `ancho del texto del aviso: ${itemWidth}px (ventana ${vw}px)`);
+  await page.waitFor(bodyHas('Tarea de prueba pendiente de revisión'));
+  const itemWidth = await page.eval<number>(`document.querySelector('main .group .row-main').getBoundingClientRect().width`);
+  assert.ok(itemWidth > 250, `ancho del texto del aviso: ${itemWidth}px`);
+  await settle();
   await page.screenshot(path.join(SHOTS, '07-movil-inicio.png'));
   await page.click('.menu-btn');
   await page.waitFor(`getComputedStyle(document.querySelector('.sidebar')).visibility === 'visible'`);
@@ -226,7 +328,7 @@ test('cerrar desde la interfaz detiene el servidor', { skip }, async () => {
   await page.click('.nav-link', 'Configuración');
   await page.waitFor(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Cerrar')`);
   await page.click('button', 'Cerrar');
-  await page.waitFor(`document.body.innerText.includes('SpookyWorkspace se cerró')`);
+  await page.waitFor(bodyHas('SpookyWorkspace se cerró'));
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(stoppedReason, 'cierre desde la interfaz');
 });

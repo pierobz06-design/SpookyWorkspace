@@ -8,6 +8,7 @@ import { migrate, pendingMigrations, schemaVersion } from '../core/db/migrations
 import { TaskQueue } from '../core/queue/taskQueue.ts';
 import { audit } from '../core/security/audit.ts';
 import { getSetting } from '../core/settings.ts';
+import { WorkspaceRuntime } from '../workspace/runtime.ts';
 import { buildApp } from './app.ts';
 import { activeInstance, removeRuntime, writeRuntime, type RuntimeInfo } from './runtime.ts';
 
@@ -76,11 +77,13 @@ export async function startServer(config: AppConfig, options: StartOptions = {})
   let lastActivityMs = Date.now();
   // Se asigna más abajo, cuando el servidor ya escucha.
   let stop: (reason?: string) => Promise<void>;
+  const workspace = new WorkspaceRuntime(db, config);
   const app = buildApp({
     config,
     db,
     token,
     startedAt,
+    workspace,
     onActivity: () => {
       lastActivityMs = Date.now();
     },
@@ -94,6 +97,7 @@ export async function startServer(config: AppConfig, options: StartOptions = {})
     throw error;
   }
 
+  workspace.syncWatchers();
   const address = app.server.address();
   const port = typeof address === 'object' && address ? address.port : config.port;
   writeRuntime(config.dataDir, { pid: process.pid, port, token, startedAt: startedAt.toISOString(), version: config.version });
@@ -103,7 +107,7 @@ export async function startServer(config: AppConfig, options: StartOptions = {})
   // Cierre por inactividad (§28): libera RAM cuando la ventana lleva tiempo cerrada.
   const idleTimer = setInterval(() => {
     if (config.env === 'test') return;
-    const idle = shouldIdleShutdown({ lastActivityMs, nowMs: Date.now(), idleMinutes: getSetting(db, 'system.idleShutdownMinutes'), runningTasks: queue.counts().running });
+    const idle = shouldIdleShutdown({ lastActivityMs, nowMs: Date.now(), idleMinutes: getSetting(db, 'system.idleShutdownMinutes'), runningTasks: queue.counts().running + workspace.runner.activeCount });
     if (idle) void stop('inactividad');
   }, 60_000);
   idleTimer.unref();
@@ -115,6 +119,7 @@ export async function startServer(config: AppConfig, options: StartOptions = {})
     clearInterval(idleTimer);
     try {
       await app.close();
+      await workspace.dispose();
     } finally {
       try {
         audit(db, { actor: 'sistema', action: 'system.stop', outcome: 'ok', details: { reason } });
