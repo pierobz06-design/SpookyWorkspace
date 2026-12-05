@@ -59,3 +59,7 @@ Solo las **aprobadas** por el usuario son vinculantes.
 | D-052 | 2026-12-05 | Precios con motor determinista (costo + contingencia + margen); la IA nunca fija precios. Ofrecer bajo el mínimo exige aprobación expresa auditada antes de enviar | §47 | Aplicada |
 | D-053 | 2026-12-05 | La propuesta es HTML autocontenido (imprimible a PDF) sin costos internos; no es comprobante de pago | §47, §49 | Aplicada |
 | D-054 | 2026-12-05 | La demo privada es un proyecto con carpeta vinculado a la oportunidad, con instrucciones fijas de no publicar ni usar datos personales reales | §46 | Aplicada |
+| D-055 | 2026-12-05 | La app no envía mensajes: el usuario envía por sus canales oficiales y registra el envío; integraciones con APIs oficiales solo con autorización futura | §44, §8 | Aplicada |
+| D-056 | 2026-12-05 | Sin "primer contacto" en frío: solo se registra envío a contactos con consentimiento previo (prudencia ante la Ley 32323) | §45 | Aplicada |
+| D-057 | 2026-12-05 | Política comercial obligatoria (firma, aviso de privacidad, frecuencia, horario, retención, aviso de IA) antes de comunicar o usar IA comercial | §45 | Aplicada |
+| D-058 | 2026-12-05 | Borradores comerciales de IA con límites de la cotización y controles deterministas posteriores; escalan al usuario | §44, §47 | Aplicada |

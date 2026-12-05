@@ -468,6 +468,36 @@ test('flujo comercial: cotización con motor de precios, aprobación y demo priv
   await page.waitFor(`!document.querySelector('dialog[open]')`);
 });
 
+test('comunicación: política obligatoria, mensaje recibido, borrador y bloqueo sin consentimiento', { skip }, async () => {
+  const setVal = (sel: string, value: string) =>
+    page.eval(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await page.click('.crm-row', 'Web con reservas');
+  await page.waitFor(bodyHas('desactivada hasta que configures tu política'));
+  await page.click('dialog[open] .btn', 'Configurar política');
+  await page.waitFor(`document.querySelector('#pol-name:not([disabled])')`);
+  await setVal('#pol-name', 'Piero');
+  await setVal('#pol-notice', 'Uso tus datos solo para atender tu solicitud; puedes pedir la baja cuando quieras.');
+  await page.waitFor(`[...document.querySelectorAll('dialog[open] .btn-primary')].some((b) => b.textContent.includes('Guardar política') && !b.disabled)`);
+  await page.click('dialog[open] .btn-primary', 'Guardar política');
+  await page.waitFor(`!document.querySelector('#pol-name')?.closest('dialog[open]')`);
+  // La hoja de la oportunidad sigue abierta y recarga su estado: el aviso desaparece.
+  await page.waitFor(`document.querySelector('[aria-label="Mensaje"]') && !document.body.innerText.includes('desactivada hasta que configures')`);
+  await setVal('[aria-label="Mensaje"]', 'Hola, ¿cuánto costaría la web? Por favor no me llamen, solo correo.');
+  await page.click('dialog[open] .btn', 'Registrar lo que recibí');
+  await page.waitFor(`document.querySelector('.msg[data-dir="in"]')`);
+  await setVal('[aria-label="Mensaje"]', 'Hola, gracias por escribir. Te envío la propuesta por correo.');
+  await page.click('dialog[open] .btn', 'Guardar borrador');
+  await page.waitFor(`document.querySelector('.msg[data-status="draft"]')`);
+  await page.waitFor(bodyHas('Elige a qué contacto va dirigido'));
+  await page.click('dialog[open] .btn', 'Ya lo envié');
+  await page.waitFor(`document.querySelector('dialog[open] .notice[data-tone="danger"]')?.textContent.includes('contacto')`);
+  await settle();
+  await page.eval(`document.querySelector('.msg-list').scrollIntoView()`);
+  await page.screenshot(path.join(SHOTS, '22-conversacion.png'));
+  await page.click('dialog[open] .btn', 'Cerrar');
+  await page.waitFor(`!document.querySelector('dialog[open]')`);
+});
+
 test('memoria: guardar un recuerdo validado y rechazar secretos', { skip }, async () => {
   await page.click('.nav-link', 'Memoria');
   await page.waitFor(`document.querySelector('h1')?.textContent === 'Memoria'`);

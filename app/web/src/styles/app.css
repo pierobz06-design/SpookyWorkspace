@@ -1426,3 +1426,55 @@ code,
   background: var(--fill);
   font-size: var(--text-sm);
 }
+
+/* Conversación comercial (Fase 11) */
+.msg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: var(--space-3);
+}
+.msg {
+  max-width: 88%;
+  padding: 10px 14px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.msg[data-dir='out'] {
+  align-self: flex-end;
+  background: color-mix(in srgb, var(--accent-fill) 12%, var(--surface));
+}
+.msg[data-status='draft'] {
+  background: var(--surface);
+  box-shadow: none;
+  outline: 1px dashed var(--separator-strong, var(--separator));
+}
+.msg-meta {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+.msg-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.msg-insights {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.msg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.msg-composer {
+  padding: 12px;
+  border-radius: var(--radius-lg);
+  background: var(--fill);
+}

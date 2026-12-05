@@ -6,6 +6,8 @@ import { timeAgo } from '../lib/format';
 import { CONSENT_LABELS, money, STAGE_LABELS } from '../lib/labels';
 import { useSearch } from '../lib/router';
 import { CommercialFlow } from './clients/CommercialFlow';
+import { Conversation } from './clients/Conversation';
+import { PolicySheet } from './clients/PolicySheet';
 
 const STAGES = Object.keys(STAGE_LABELS) as Stage[];
 const toLocalInput = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '');
@@ -25,6 +27,9 @@ export default function Clients() {
   const [openCompany, setOpenCompany] = useState<string | null>(search.get('empresa'));
   const [creating, setCreating] = useState<'company' | 'opp' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [policyOpen, setPolicyOpen] = useState(false);
+  /** Cambia al cerrar la política: la conversación abierta vuelve a cargar su estado. */
+  const [policyVersion, setPolicyVersion] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -56,6 +61,9 @@ export default function Clients() {
             <button type="button" className="btn" onClick={() => setCreating('company')}>
               <IconPlus size={15} />
               Empresa
+            </button>
+            <button type="button" className="btn" onClick={() => setPolicyOpen(true)}>
+              Política comercial
             </button>
             <button type="button" className="btn btn-primary" disabled={!companies?.length} title={companies?.length ? '' : 'Primero registra una empresa'} onClick={() => setCreating('opp')}>
               <IconPlus size={15} />
@@ -185,10 +193,19 @@ export default function Clients() {
         creating={creating === 'opp'}
         companies={companies ?? []}
         businesses={businesses}
+        onOpenPolicy={() => setPolicyOpen(true)}
+        policyVersion={policyVersion}
         onClose={() => {
           setOpenOpp(null);
           setCreating(null);
           void load();
+        }}
+      />
+      <PolicySheet
+        open={policyOpen}
+        onClose={() => {
+          setPolicyOpen(false);
+          setPolicyVersion((v) => v + 1);
         }}
       />
     </>
@@ -430,7 +447,23 @@ function CompanySheet({ id, creating, businesses, onClose, onOpenOpp }: { id: st
   );
 }
 
-function OpportunitySheet({ id, creating, companies, businesses, onClose }: { id: string | null; creating: boolean; companies: Company[]; businesses: Business[]; onClose: () => void }) {
+function OpportunitySheet({
+  id,
+  creating,
+  companies,
+  businesses,
+  onClose,
+  onOpenPolicy,
+  policyVersion,
+}: {
+  id: string | null;
+  creating: boolean;
+  companies: Company[];
+  businesses: Business[];
+  onClose: () => void;
+  onOpenPolicy: () => void;
+  policyVersion: number;
+}) {
   const open = creating || id !== null;
   const [form, setForm] = useState<Record<string, string>>({});
   const [data, setData] = useState<{ opportunity: Opportunity; activities: Activity[]; company: Company } | null>(null);
@@ -602,6 +635,7 @@ function OpportunitySheet({ id, creating, companies, businesses, onClose }: { id
       <p className="field-help" style={{ marginTop: 10 }}>
         Para pasar a «Contactado» o a un estado posterior, la empresa debe tener un contacto con consentimiento registrado.
       </p>
+      {data && <Conversation key={policyVersion} opportunity={data.opportunity} contacts={data.company.contacts} onOpenPolicy={onOpenPolicy} onChanged={() => void load(data.opportunity.id)} />}
       {data && <CommercialFlow opportunity={data.opportunity} onChanged={() => void load(data.opportunity.id)} />}
       {data && (
         <>

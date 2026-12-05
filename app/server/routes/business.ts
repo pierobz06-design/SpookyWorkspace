@@ -21,6 +21,11 @@ import {
 } from '../../business/crm.ts';
 import { createDemoProject, proposalHtml, saveProposalToProject } from '../../business/flow.ts';
 import { defaultQuoteInput, deleteQuote, getQuote, listQuotes, saveQuote, setQuoteStatus } from '../../business/quotes.ts';
+import fs from 'node:fs';
+import { CHANNELS, canContact, discardMessage, draftWithAi, getPolicy, listMessages, markSent, purgeExpired, recordInbound, saveDraft, savePolicy } from '../../business/comms.ts';
+import type { AgentRunner } from '../../core/ai/adapters.ts';
+import { AGENT_IDS } from '../../core/ai/agents.ts';
+import { ProjectError } from '../../workspace/projects.ts';
 import type { Db } from '../../core/db/database.ts';
 
 const id = z.object({ id: z.uuid() });
@@ -103,7 +108,20 @@ const quoteBody = z
   })
   .strict();
 
-export function registerBusinessRoutes(app: FastifyInstance, db: Db): void {
+const policyBody = z
+  .object({
+    senderName: z.string().trim().min(2).max(120),
+    senderBusiness: z.string().max(160),
+    privacyNotice: z.string().trim().min(20).max(2000),
+    maxPerWeek: z.number().int().min(1).max(14),
+    quietFrom: z.number().int().min(0).max(23),
+    quietTo: z.number().int().min(0).max(23),
+    retentionMonths: z.number().int().min(1).max(120),
+    aiDisclosure: z.boolean(),
+  })
+  .strict();
+
+export function registerBusinessRoutes(app: FastifyInstance, db: Db, options: { runner: AgentRunner | null; workDir: string } = { runner: null, workDir: '' }): void {
   app.get('/api/businesses', async () => ({ businesses: listBusinesses(db) }));
   app.post('/api/businesses', async (req, reply) => reply.code(201).send(saveBusiness(db, strip(businessBody.extend({ name: z.string().min(2).max(120) }).parse(req.body ?? {})))));
   app.patch('/api/businesses/:id', async (req) => saveBusiness(db, { ...strip(businessBody.parse(req.body ?? {})), id: id.parse(req.params).id }));
@@ -171,6 +189,37 @@ export function registerBusinessRoutes(app: FastifyInstance, db: Db): void {
     return reply.type('text/html; charset=utf-8').send(html);
   });
   app.post('/api/quotes/:id/proposal', async (req) => ({ path: saveProposalToProject(db, id.parse(req.params).id) }));
+
+  // ---------- Comunicación (Fase 11) ----------
+  app.get('/api/commercial/policy', async () => ({ policy: getPolicy(db), expiredMessages: purgeExpired(db, true) }));
+  app.put('/api/commercial/policy', async (req) => ({ policy: savePolicy(db, policyBody.parse(req.body ?? {})) }));
+  app.post('/api/commercial/purge', async () => ({ removed: purgeExpired(db, false) }));
+  app.get('/api/opportunities/:id/messages', async (req) => {
+    const o = getOpportunity(db, id.parse(req.params).id);
+    return { messages: listMessages(db, o.id), policy: getPolicy(db), aiAvailable: options.runner !== null };
+  });
+  const msgBody = z.object({ contactId: z.uuid().nullable().optional(), channel: z.enum(CHANNELS), body: z.string().min(1).max(20_000) }).strict();
+  app.post('/api/opportunities/:id/messages/inbound', async (req, reply) => reply.code(201).send(recordInbound(db, { opportunityId: id.parse(req.params).id, ...strip(msgBody.parse(req.body ?? {})) })));
+  app.post('/api/opportunities/:id/messages/draft', async (req, reply) => reply.code(201).send(saveDraft(db, { opportunityId: id.parse(req.params).id, ...strip(msgBody.parse(req.body ?? {})) })));
+  app.post('/api/opportunities/:id/messages/ai-draft', async (req, reply) => {
+    if (!options.runner) throw new ProjectError(503, 'La ayuda de IA no está disponible en este entorno.');
+    const body = z.object({ contactId: z.uuid().nullable(), channel: z.enum(CHANNELS), guidance: z.string().max(1000), agent: z.enum(AGENT_IDS).optional() }).strict().parse(req.body ?? {});
+    fs.mkdirSync(options.workDir, { recursive: true });
+    return reply.code(201).send(await draftWithAi(db, options.runner, { opportunityId: id.parse(req.params).id, ...strip(body), contactId: body.contactId, cwd: options.workDir }));
+  });
+  app.get('/api/opportunities/:id/can-contact', async (req) => {
+    const q = z.object({ contactId: z.uuid().optional(), channel: z.enum(CHANNELS) }).parse(req.query ?? {});
+    return canContact(db, { opportunityId: id.parse(req.params).id, contactId: q.contactId ?? null, channel: q.channel });
+  });
+  app.patch('/api/messages/:id', async (req) => {
+    const body = z.object({ contactId: z.uuid().nullable().optional(), channel: z.enum(CHANNELS), body: z.string().min(1).max(20_000) }).strict().parse(req.body ?? {});
+    return saveDraft(db, { opportunityId: '', id: id.parse(req.params).id, ...strip(body) });
+  });
+  app.post('/api/messages/:id/sent', async (req) => markSent(db, id.parse(req.params).id));
+  app.delete('/api/messages/:id', async (req) => {
+    discardMessage(db, id.parse(req.params).id);
+    return { removed: true };
+  });
 
   app.post('/api/activities', async (req, reply) => {
     const body = z

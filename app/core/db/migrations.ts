@@ -423,6 +423,32 @@ CREATE TABLE quotes (
 CREATE INDEX idx_quotes_opportunity ON quotes(opportunity_id, created_at);
 `,
   },
+  {
+    version: 9,
+    name: 'comunicacion',
+    sql: `
+CREATE TABLE crm_messages (
+  id              TEXT PRIMARY KEY,
+  opportunity_id  TEXT NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+  company_id      TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  contact_id      TEXT REFERENCES contacts(id) ON DELETE SET NULL,
+  direction       TEXT NOT NULL CHECK (direction IN ('in', 'out')),
+  channel         TEXT NOT NULL CHECK (channel IN ('email', 'whatsapp', 'phone', 'meeting', 'form', 'other')),
+  body            TEXT NOT NULL,
+  status          TEXT NOT NULL CHECK (status IN ('received', 'draft', 'sent', 'discarded')),
+  author          TEXT NOT NULL CHECK (author IN ('client', 'user', 'ai')),
+  agent           TEXT,
+  insights        TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(insights)),
+  escalate        INTEGER NOT NULL DEFAULT 0 CHECK (escalate IN (0, 1)),
+  escalate_reason TEXT NOT NULL DEFAULT '',
+  created_at      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL,
+  sent_at         TEXT
+) STRICT;
+CREATE INDEX idx_messages_opp ON crm_messages(opportunity_id, created_at);
+CREATE INDEX idx_messages_sent ON crm_messages(company_id, direction, sent_at);
+`,
+  },
 ];
 
 export class MigrationError extends Error {

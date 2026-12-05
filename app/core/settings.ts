@@ -26,6 +26,24 @@ export const SETTINGS = {
   'vscode.autoOpen': z.boolean().default(false),
   'backups.retention': z.number().int().min(1).max(100).default(10),
   'system.emergencyStop': z.boolean().default(false),
+  /**
+   * Política comercial (§45). null = sin configurar: no se puede marcar nada como enviado
+   * ni pedir borradores a la IA hasta que el usuario la complete.
+   */
+  'commercial.policy': z
+    .object({
+      senderName: z.string().min(2).max(120),
+      senderBusiness: z.string().max(160),
+      privacyNotice: z.string().min(20).max(2000),
+      maxPerWeek: z.number().int().min(1).max(14),
+      quietFrom: z.number().int().min(0).max(23),
+      quietTo: z.number().int().min(0).max(23),
+      retentionMonths: z.number().int().min(1).max(120),
+      aiDisclosure: z.boolean(),
+      configuredAt: z.string().max(40),
+    })
+    .nullable()
+    .default(null),
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS;

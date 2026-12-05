@@ -1,9 +1,12 @@
 # HANDOFF — estado actual (se reemplaza en cada sesión, no se acumula)
 
 **Actualizado:** 2026-12-04 · **Agente:** Claude Code (Opus 5.5)
-**Fase actual:** 10 — Primer flujo comercial · **Estado:** completada (2026-12-05), pendiente de aprobación. Las Fases 5 a 10 se hicieron seguidas por pedido del usuario. Siguiente: Fase 11 — Comunicación (antes, verificar la Ley 29733 y su reglamento vigentes).
+**Fase actual:** 11 — Comunicación · **Estado:** completada (2026-12-05), pendiente de aprobación. Las Fases 5 a 11 se hicieron seguidas por pedido del usuario. Siguiente: Fase 12 — Reuniones (PPTX, DOCX, PDF, explicación técnica, preguntas y preparación).
 **Medidor de límite:** `node tools/claude-usage.ts` (consulta mínima con haiku). Pausar cerca del 98 % de la ventana de 5 h y dejar este archivo al día.
 **Repositorio:** https://github.com/pierobz06-design/SpookyWorkspace (público, `main`). Identidad de commits solo de este repositorio: `pierobz06-design <249880928+pierobz06-design@users.noreply.github.com>`.
+
+## Fase 11 (2026-12-05)
+- `app/business/comms.ts`, migración 9 (`crm_messages`), ajuste `commercial.policy`, rutas en `routes/business.ts` (el ejecutor de IA llega por `AppDeps.agentRunner`; en pruebas solo simulado), `pages/clients/{Conversation,PolicySheet}.tsx`. Verificación legal y diseño: `docs/fase-11/PLAN.md`. Pruebas: 134/134, 24/24 E2E y una prueba real con Gemini.
 
 ## Fase 10 (2026-12-05)
 - `app/business/quotes.ts` (motor de precios), `app/business/flow.ts` (demo privada y propuesta), migración 8 (`quotes`), rutas en `routes/business.ts`, `pages/clients/CommercialFlow.tsx` dentro de la oportunidad. Plan: `docs/fase-10/PLAN.md`. Pruebas: 126/126 y 23/23 E2E.

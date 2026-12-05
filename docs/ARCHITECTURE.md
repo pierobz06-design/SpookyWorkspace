@@ -165,3 +165,8 @@ Estados: `pending → running → succeeded | failed | cancelled | needs_review`
 
 ## Arranque (`app/server/start.ts`)
 Instancia única → base y migraciones → recuperación de tareas → servidor en 127.0.0.1 → archivo `data/<entorno>/server.json` (pid, puerto, token), que se borra al cerrar.
+
+## Comunicación comercial (Fase 11, `app/business/comms.ts`)
+- Tabla `crm_messages` (migración 9): recibidos, borradores, enviados y descartados por oportunidad, con canal, autor (cliente, usuario, IA), notas extraídas y escalado. Ajuste `commercial.policy` (null = sin configurar).
+- `canContact` concentra los bloqueos (política, consentimiento, baja, rechazo, límite semanal, horario). `draftWithAi` usa el `AgentRunner` recibido por `AppDeps.agentRunner` (en pruebas, solo simulado), registra la ejecución en `agent_runs` y respeta presupuesto y parada de emergencia.
+- API: `/api/commercial/policy` (GET, PUT), `/api/commercial/purge`, `/api/opportunities/:id/messages`, `…/messages/inbound`, `…/messages/draft`, `…/messages/ai-draft`, `…/can-contact`, `/api/messages/:id` (PATCH, DELETE), `/api/messages/:id/sent`.

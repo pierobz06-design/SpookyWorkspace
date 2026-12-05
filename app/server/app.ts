@@ -1,6 +1,8 @@
 import { timingSafeEqual } from 'node:crypto';
+import path from 'node:path';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { z, ZodError } from 'zod';
+import { runAgentCli, type AgentRunner } from '../core/ai/adapters.ts';
 import type { AppConfig } from '../core/config.ts';
 import { createBackup, listBackups } from '../core/db/backup.ts';
 import type { Db } from '../core/db/database.ts';
@@ -37,6 +39,8 @@ export interface AppDeps {
   webDir?: string;
   /** Vigilantes y procesos del módulo Workspace; si falta, se crea uno propio. */
   workspace?: WorkspaceRuntime;
+  /** Ejecutor de IA para funciones directas (borradores comerciales). En pruebas, uno simulado o ninguno. */
+  agentRunner?: AgentRunner;
 }
 
 const PUBLIC_EXACT = new Set(['/api/health', '/auth/session', '/theme-init.js', '/favicon.svg']);
@@ -314,7 +318,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerWorkspaceRoutes(app, db, workspace);
   registerAgentRoutes(app, db);
   registerMemoryRoutes(app, db);
-  registerBusinessRoutes(app, db);
+  registerBusinessRoutes(app, db, { runner: deps.agentRunner ?? (config.env === 'test' ? null : runAgentCli), workDir: path.join(config.dataDir, 'comercial') });
   if (ownsWorkspace) app.addHook('onClose', async () => workspace.dispose());
 
   // --- Interfaz (archivos compilados + rutas de la aplicación de una sola página) ---

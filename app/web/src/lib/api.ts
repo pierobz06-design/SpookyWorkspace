@@ -351,6 +351,38 @@ export interface Quote {
   updatedAt: string;
 }
 
+export type Channel = 'email' | 'whatsapp' | 'phone' | 'meeting' | 'form' | 'other';
+
+export interface CommercialPolicy {
+  senderName: string;
+  senderBusiness: string;
+  privacyNotice: string;
+  maxPerWeek: number;
+  quietFrom: number;
+  quietTo: number;
+  retentionMonths: number;
+  aiDisclosure: boolean;
+  configuredAt?: string;
+}
+
+export interface CrmMessage {
+  id: string;
+  opportunityId: string;
+  contactId: string | null;
+  contactName: string | null;
+  direction: 'in' | 'out';
+  channel: Channel;
+  body: string;
+  status: 'received' | 'draft' | 'sent' | 'discarded';
+  author: 'client' | 'user' | 'ai';
+  agent: string | null;
+  insights: { needs?: string[]; objections?: string[]; agreements?: string[]; questions?: string[]; nextStep?: string };
+  escalate: boolean;
+  escalateReason: string;
+  createdAt: string;
+  sentAt: string | null;
+}
+
 export interface Activity {
   id: number;
   type: string;
@@ -515,6 +547,18 @@ export const api = {
   quoteStatus: (id: string, status: 'approved' | 'sent' | 'accepted' | 'rejected') => request<Quote>('POST', `/api/quotes/${id}/status`, { status }),
   deleteQuote: (id: string) => request<{ removed: boolean }>('DELETE', `/api/quotes/${id}`),
   saveProposal: (id: string) => request<{ path: string }>('POST', `/api/quotes/${id}/proposal`, {}),
+  policy: () => request<{ policy: CommercialPolicy | null; expiredMessages: number }>('GET', '/api/commercial/policy'),
+  savePolicy: (p: Omit<CommercialPolicy, 'configuredAt'>) => request<{ policy: CommercialPolicy }>('PUT', '/api/commercial/policy', p),
+  purgeMessages: () => request<{ removed: number }>('POST', '/api/commercial/purge', {}),
+  crmMessages: (opportunityId: string) => request<{ messages: CrmMessage[]; policy: CommercialPolicy | null; aiAvailable: boolean }>('GET', `/api/opportunities/${opportunityId}/messages`),
+  inbound: (opportunityId: string, m: { contactId: string | null; channel: Channel; body: string }) => request<CrmMessage>('POST', `/api/opportunities/${opportunityId}/messages/inbound`, m),
+  draft: (opportunityId: string, m: { contactId: string | null; channel: Channel; body: string }) => request<CrmMessage>('POST', `/api/opportunities/${opportunityId}/messages/draft`, m),
+  aiDraft: (opportunityId: string, m: { contactId: string | null; channel: Channel; guidance: string }) => request<CrmMessage>('POST', `/api/opportunities/${opportunityId}/messages/ai-draft`, m),
+  canContact: (opportunityId: string, contactId: string | null, channel: Channel) =>
+    request<{ ok: boolean; reasons: string[] }>('GET', `/api/opportunities/${opportunityId}/can-contact?${new URLSearchParams({ channel, ...(contactId ? { contactId } : {}) })}`),
+  updateDraft: (id: string, m: { contactId: string | null; channel: Channel; body: string }) => request<CrmMessage>('PATCH', `/api/messages/${id}`, m),
+  markSent: (id: string) => request<CrmMessage>('POST', `/api/messages/${id}/sent`, {}),
+  discardDraft: (id: string) => request<{ removed: boolean }>('DELETE', `/api/messages/${id}`),
   completeActivity: (id: number) => request<{ done: boolean }>('POST', `/api/activities/${id}/done`, {}),
   resumeAgent: (id: AgentId) => request<{ resumed: boolean }>('POST', `/api/agents/${id}/resume`, {}),
   extendBudget: (runs: number) => request<BudgetState>('POST', '/api/budget/extend', { runs }),

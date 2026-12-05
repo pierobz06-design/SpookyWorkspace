@@ -89,6 +89,7 @@ export async function startServer(config: AppConfig, options: StartOptions = {})
     token,
     startedAt,
     workspace,
+    ...(options.agentRunner ? { agentRunner: options.agentRunner } : {}),
     onActivity: () => {
       lastActivityMs = Date.now();
     },
