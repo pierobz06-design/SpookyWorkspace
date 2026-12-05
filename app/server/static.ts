@@ -24,6 +24,8 @@ export interface StaticFile {
   type: string;
   /** Los archivos de /assets llevan hash en el nombre: se pueden guardar en caché para siempre. */
   immutable: boolean;
+  mtimeMs: number;
+  size: number;
 }
 
 export class StaticFiles {
@@ -50,15 +52,21 @@ export class StaticFiles {
     const type = TYPES[path.extname(file).toLowerCase()];
     if (!type) return null;
 
-    const cached = this.#useCache ? this.#cache.get(file) : undefined;
-    if (cached) return cached;
     try {
+      // La caché se valida con fecha y tamaño en cada petición: si la interfaz se recompila con la
+      // aplicación abierta, se entrega la versión nueva (antes, index.html viejo → páginas en negro).
       const st = fs.lstatSync(file);
-      if (!st.isFile()) return null;
-      const entry: StaticFile = { body: fs.readFileSync(file), type, immutable: relative.startsWith('assets/') };
+      if (!st.isFile()) {
+        this.#cache.delete(file);
+        return null;
+      }
+      const cached = this.#useCache ? this.#cache.get(file) : undefined;
+      if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) return cached;
+      const entry: StaticFile = { body: fs.readFileSync(file), type, immutable: relative.startsWith('assets/'), mtimeMs: st.mtimeMs, size: st.size };
       if (this.#useCache) this.#cache.set(file, entry);
       return entry;
     } catch {
+      this.#cache.delete(file);
       return null;
     }
   }

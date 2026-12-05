@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
+import { lazyPage } from '../../lib/lazyPage';
 import { IconCode, IconExternal } from '../../components/icons';
 import { KIND_LABELS, PageHeader } from '../../components/ui';
 import { api, type Integrations, type Project } from '../../lib/api';
@@ -6,10 +7,10 @@ import { MODE_INFO } from '../../lib/labels';
 import { navigate, useSearch } from '../../lib/router';
 import ChatTab from './ChatTab';
 
-const FilesTab = lazy(() => import('./FilesTab'));
-const RunTab = lazy(() => import('./RunTab'));
-const HistoryTab = lazy(() => import('./HistoryTab'));
-const ProjectSettingsTab = lazy(() => import('./ProjectSettingsTab'));
+const FilesTab = lazyPage(() => import('./FilesTab'));
+const RunTab = lazyPage(() => import('./RunTab'));
+const HistoryTab = lazyPage(() => import('./HistoryTab'));
+const ProjectSettingsTab = lazyPage(() => import('./ProjectSettingsTab'));
 
 type Tab = 'chat' | 'archivos' | 'ejecucion' | 'historial' | 'ajustes';
 const TAB_LABELS: Record<Tab, string> = { chat: 'Chat', archivos: 'Archivos', ejecucion: 'Ejecución', historial: 'Historial', ajustes: 'Ajustes' };

@@ -1,10 +1,11 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { Topbar } from './components/Topbar';
 import { api, getConnection, subscribeConnection, type Integrations, type Settings } from './lib/api';
 import { matchProject, usePath } from './lib/router';
 import { applySidebarCollapsed, applyTheme } from './lib/theme';
 import { usePolling } from './lib/usePolling';
+import { lazyPage, PageErrorBoundary } from './lib/lazyPage';
 import { findNav } from './nav';
 import Home from './pages/Home';
 import Pending, { NotFound } from './pages/Pending';
@@ -13,13 +14,13 @@ import MeetingsPage from './pages/Meetings';
 import FinancesPage from './pages/Finances';
 
 // Carga bajo demanda (§28): cada módulo se descarga solo al abrirlo.
-const SettingsPage = lazy(() => import('./pages/Settings'));
-const ProjectsPage = lazy(() => import('./pages/Projects'));
-const ProjectWorkspace = lazy(() => import('./pages/project/ProjectWorkspace'));
-const AgentsPage = lazy(() => import('./pages/Agents'));
-const MemoryPage = lazy(() => import('./pages/Memory'));
-const BusinessesPage = lazy(() => import('./pages/Businesses'));
-const ClientsPage = lazy(() => import('./pages/Clients'));
+const SettingsPage = lazyPage(() => import('./pages/Settings'));
+const ProjectsPage = lazyPage(() => import('./pages/Projects'));
+const ProjectWorkspace = lazyPage(() => import('./pages/project/ProjectWorkspace'));
+const AgentsPage = lazyPage(() => import('./pages/Agents'));
+const MemoryPage = lazyPage(() => import('./pages/Memory'));
+const BusinessesPage = lazyPage(() => import('./pages/Businesses'));
+const ClientsPage = lazyPage(() => import('./pages/Clients'));
 
 const HOME_REFRESH_MS = 15_000;
 const HIDDEN_HEARTBEAT_MS = 5 * 60_000;
@@ -34,11 +35,14 @@ export function App() {
   const home = usePolling((signal) => api.home(signal), HOME_REFRESH_MS);
   const mainRef = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
+  // Cambios hechos por el usuario antes de que lleguen los ajustes guardados: tienen prioridad.
+  const earlyPatch = useRef<Partial<Settings>>({});
 
   useEffect(() => {
     api
       .settings()
-      .then((s) => {
+      .then((loaded) => {
+        const s = { ...loaded, ...earlyPatch.current };
         setSettings(s);
         applyTheme(s.theme);
         applySidebarCollapsed(s.sidebarCollapsed);
@@ -72,6 +76,7 @@ export function App() {
 
   const updateSettings = useCallback(async (patch: Partial<Settings>) => {
     // Cambio visual inmediato; el servidor confirma y persiste.
+    Object.assign(earlyPatch.current, patch);
     if (patch.theme) applyTheme(patch.theme);
     if (patch.sidebarCollapsed !== undefined) applySidebarCollapsed(patch.sidebarCollapsed);
     setSettings((s) => (s ? { ...s, ...patch } : s));
@@ -137,7 +142,9 @@ export function App() {
               No hay conexión con el servidor de SpookyWorkspace. Si lo cerraste, ábrelo de nuevo desde su acceso directo.
             </div>
           )}
-          <Suspense fallback={<p className="row-empty">Cargando…</p>}>{page}</Suspense>
+          <PageErrorBoundary>
+            <Suspense fallback={<p className="row-empty">Cargando…</p>}>{page}</Suspense>
+          </PageErrorBoundary>
         </div>
       </main>
     </div>

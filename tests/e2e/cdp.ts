@@ -117,6 +117,12 @@ export class Page {
     await loaded;
   }
 
+  /** Desactiva la caché HTTP del navegador (para simular archivos que nunca se descargaron). */
+  async setCacheDisabled(disabled: boolean): Promise<void> {
+    await this.#conn.send('Network.enable');
+    await this.#conn.send('Network.setCacheDisabled', { cacheDisabled: disabled });
+  }
+
   async reload(): Promise<void> {
     const loaded = new Promise<void>((resolve) => {
       const off = this.#conn.on('Page.loadEventFired', () => {
@@ -144,6 +150,23 @@ export class Page {
   }
 
   /** Clic sobre el primer elemento que coincide con el selector y, opcionalmente, contiene un texto. */
+  /**
+   * Clic que se repite hasta que se cumple la condición: si la lista se vuelve a dibujar justo al
+   * hacer clic, el elemento queda fuera de la página y el clic se pierde (pasa con los datos recién recargados).
+   */
+  async clickUntil(selector: string, text: string, condition: string, timeoutMs = 10_000): Promise<void> {
+    const end = Date.now() + timeoutMs;
+    for (;;) {
+      await this.click(selector, text).catch(() => undefined);
+      try {
+        await this.waitFor(condition, 1500);
+        return;
+      } catch (error) {
+        if (Date.now() > end) throw error;
+      }
+    }
+  }
+
   async click(selector: string, text?: string): Promise<void> {
     const ok = await this.eval<boolean>(`(() => {
       const els = [...document.querySelectorAll(${JSON.stringify(selector)})];

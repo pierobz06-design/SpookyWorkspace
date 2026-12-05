@@ -5,6 +5,12 @@
 **Medidor de límite:** `node tools/claude-usage.ts` (consulta mínima con haiku). Pausar cerca del 98 % de la ventana de 5 h y dejar este archivo al día.
 **Repositorio:** https://github.com/pierobz06-design/SpookyWorkspace (público, `main`). Identidad de commits solo de este repositorio: `pierobz06-design <249880928+pierobz06-design@users.noreply.github.com>`.
 
+## Corrección: pantalla negra en Memoria, Agentes IA, Proyectos y Clientes (2026-12-05, reportado por el usuario)
+- Causa: `npm run test:e2e` recompila `dist/web`, que es la interfaz que sirve la app real. El servidor abierto guardaba en memoria el `index.html` viejo, que pedía archivos de secciones ya borrados → la sección fallaba y, sin captura de errores, quedaba en negro.
+- Arreglo (D-073): `server/static.ts` revalida la caché por fecha y tamaño; `web/src/lib/lazyPage.tsx` recarga una vez si falta una sección y `PageErrorBoundary` muestra un aviso con «Recargar». También se corrigió una carrera real: contraer el menú justo al abrir podía deshacerse al llegar los ajustes guardados (`App.tsx`, `earlyPatch`).
+- Pruebas: `tests/static.test.ts` y E2E «nunca pantalla vacía» (oculta el archivo de Memoria con la caché del navegador desactivada). E2E más robustas: `clickUntil` para filas que se redibujan. 162/162 y 29/29 E2E en 3 corridas seguidas.
+- **El usuario debe cerrar la app (Configuración → Acerca de → Cerrar) y abrirla de nuevo una vez** para que el servidor use el código corregido.
+
 ## Fase 16 — Auditoría final (2026-12-05)
 - Informe: `docs/fase-16/AUDITORIA.md`. 0 vulnerabilidades; licencias de producción permisivas; base real limpia; rendimiento igual o mejor que en F8; 104 MB de temporales de pruebas borrados.
 - Hueco corregido (§55): `app/workspace/editGuard.ts` + `replies.ts`: turno por proyecto (una IA con escritura a la vez; las demás esperan 30 s) y aviso en el chat y el Historial si una IA modifica archivos que el usuario editó en las últimas 2 h. Pruebas: `tests/editGuard.test.ts`.

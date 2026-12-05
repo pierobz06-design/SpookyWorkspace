@@ -436,7 +436,7 @@ test('CRM: negocio, empresa, oportunidad y bloqueo de contacto sin consentimient
 test('flujo comercial: cotización con motor de precios, aprobación y demo privada', { skip }, async () => {
   const set = (sel: string, value: string) =>
     page.eval(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-  await page.click('.crm-row', 'Web con reservas');
+  await page.clickUntil('.crm-row', 'Web con reservas', `document.querySelector('dialog[open]')`);
   await page.waitFor(bodyHas('Demo y cotización'));
   await page.waitFor(`[...document.querySelectorAll('dialog[open] .btn')].some((b) => b.textContent.includes('Nueva cotización'))`);
   await page.click('dialog[open] .btn', 'Nueva cotización');
@@ -470,7 +470,7 @@ test('flujo comercial: cotización con motor de precios, aprobación y demo priv
 test('comunicación: política obligatoria, mensaje recibido, borrador y bloqueo sin consentimiento', { skip }, async () => {
   const setVal = (sel: string, value: string) =>
     page.eval(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-  await page.click('.crm-row', 'Web con reservas');
+  await page.clickUntil('.crm-row', 'Web con reservas', `document.querySelector('dialog[open]')`);
   await page.waitFor(bodyHas('desactivada hasta que configures tu política'));
   await page.click('dialog[open] .btn', 'Configurar política');
   await page.waitFor(`document.querySelector('#pol-name:not([disabled])')`);
@@ -616,6 +616,29 @@ test('sin errores de consola ni violaciones de seguridad (CSP)', { skip }, () =>
   // Esperados: 401 (sin sesión), 400 (secreto rechazado a propósito) y 409 (contacto sin consentimiento, bloqueado a propósito).
   const relevant = page.errors.filter((e) => !/status of 40[019]|Unauthorized|Bad Request|Conflict/.test(e));
   assert.deepEqual(relevant, []);
+});
+
+test('nunca pantalla vacía: si falta el archivo de una sección, se recarga una vez y luego explica el error', { skip }, async () => {
+  // Caso real: la interfaz se recompiló con la ventana abierta y el archivo de la sección cambió de nombre.
+  const assets = path.join(ROOT_DIR, 'dist', 'web', 'assets');
+  const chunk = fs.readdirSync(assets).find((f) => /^Memory-.*\.js$/.test(f))!;
+  const hidden = path.join(assets, `${chunk}.oculto`);
+  await page.click('.nav-link', 'Inicio');
+  await page.waitFor(`location.pathname === '/'`);
+  await page.setCacheDisabled(true); // como si la sección nunca se hubiera descargado
+  await page.reload(); // olvida los módulos ya cargados
+  await page.waitFor(`document.querySelectorAll('.nav-link').length === 10`);
+  fs.renameSync(path.join(assets, chunk), hidden);
+  try {
+    await page.click('.nav-link', 'Memoria');
+    await page.waitFor(bodyHas('No se pudo mostrar esta sección'), 15_000);
+    assert.ok(await page.eval<boolean>(`document.querySelectorAll('.nav-link').length === 10`), 'el menú sigue disponible');
+  } finally {
+    fs.renameSync(hidden, path.join(assets, chunk));
+    await page.setCacheDisabled(false);
+  }
+  await page.click('button.btn-primary', 'Recargar');
+  await page.waitFor(`document.querySelector('h1')?.textContent === 'Memoria'`, 15_000);
 });
 
 test('cerrar desde la interfaz detiene el servidor', { skip }, async () => {
