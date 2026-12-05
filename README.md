@@ -2,53 +2,77 @@
 
 Aplicación local para gestionar proyectos académicos, personales y profesionales, investigación y negocios con ayuda de Claude, Codex y Gemini. Funciona en tu PC: los datos son tuyos y no dependen de ninguna suscripción.
 
-> **Estado:** Fase 1 (fundamentos). Ya funcionan el servidor seguro, la base de datos, las copias y la cola de tareas. La interfaz gráfica llega en la Fase 2. Avance detallado: [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Estado:** Fase 2 (interfaz). Ya funcionan la interfaz con sus cuatro temas, Inicio con datos reales, Configuración, búsqueda, copias, parada de emergencia y el acceso directo. Los módulos marcados "En desarrollo" llegan en fases posteriores. Avance: [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Requisitos
-- Windows 10/11
+- Windows 10/11 con Microsoft Edge (viene con Windows)
 - [Node.js](https://nodejs.org) 24 o superior (`node -v` para comprobarlo)
 
-## Primera instalación
+## Primera instalación (una sola vez)
 ```powershell
 cd C:\SpookyWorkspace
-npm ci
+npm ci             # instala las versiones exactas de package-lock.json
+npm run build      # compila la interfaz en dist\web
+npm run shortcut   # crea el acceso directo en el Escritorio y en el menú Inicio
 ```
-`npm ci` instala exactamente las versiones registradas en `package-lock.json`. El archivo `.npmrc` impide que los paquetes ejecuten scripts durante la instalación, por seguridad.
+El archivo `.npmrc` impide que los paquetes ejecuten scripts durante la instalación, por seguridad.
 
 ## Uso diario
-| Acción | Comando | Para qué sirve |
-|---|---|---|
-| Iniciar | `npm start` | Arranca la aplicación con tus datos reales. Muestra un enlace "Abrir sesión". |
-| Cerrar | `Ctrl + C` en la terminal | Cierra ordenadamente y guarda el registro. |
-| Modo desarrollo | `npm run dev` | Usa otra base de datos (`data/development`) y se reinicia al editar código. |
-| Comprobar todo | `npm run check` | Revisa los tipos de TypeScript y ejecuta todas las pruebas. |
+**Abre SpookyWorkspace con su acceso directo.** Si el servidor no está activo, se inicia en segundo plano (sin ventana de consola) y se abre una ventana propia de Windows. No hace falta abrir VS Code ni escribir comandos.
 
-En la Fase 2 se añadirá un acceso directo para abrirla sin terminal.
+| Acción | Cómo |
+|---|---|
+| Abrir | Acceso directo "SpookyWorkspace" (Escritorio o menú Inicio) |
+| Cerrar del todo | Configuración → Acerca de → **Cerrar**. Si solo cierras la ventana, el servidor se apaga solo tras 30 minutos sin uso (ajustable) y nunca con tareas en curso. |
+| Cambiar tema | Configuración → Apariencia (Claro, Oscuro, Mixto o Sistema) |
+| Buscar | Lupa de la barra superior o `Ctrl + K` |
+| Parar todo | Configuración → Seguridad → Parada de emergencia |
+| Quitar los accesos directos | `npm run shortcut -- -Remove` |
+
+Registro del servidor: `data\production\logs\server.log`.
+
+## Actualizar tras cambios en el código
+```powershell
+npm ci; npm run build
+```
+Después cierra SpookyWorkspace desde Configuración y vuelve a abrirlo.
+
+## Para desarrollo
+| Comando | Para qué sirve |
+|---|---|
+| `npm run dev` | Servidor de desarrollo (base `data\development`), se reinicia al cambiar el código |
+| `npm run dev:web` | Recompila la interfaz al guardar |
+| `npm start` | Servidor de producción en la terminal (muestra el enlace de sesión) |
+| `npm run check` | Tipos de TypeScript + pruebas unitarias e integración |
+| `npm run test:e2e` | Compila y prueba la interfaz real con Edge sin ventana; capturas en `tmp\screenshots` |
 
 ## Copias de seguridad
-| Acción | Comando |
+| Acción | Cómo |
 |---|---|
-| Crear copia | `npm run db:backup` |
-| Ver copias | `npm run db:list-backups` |
-| Restaurar | `npm run db:restore -- NOMBRE.db` (con la aplicación cerrada) |
+| Crear copia | Configuración → Copias de seguridad, o `npm run db:backup` |
+| Ver copias | Configuración, o `npm run db:list-backups` |
+| Restaurar | Cierra la aplicación y ejecuta `npm run db:restore -- NOMBRE.db` |
 
-Las copias están en `backups\production`. Antes de restaurar se guarda automáticamente el estado actual, así que restaurar nunca te hace perder datos. También se crea una copia automática antes de actualizar la estructura de la base de datos. Se conservan las últimas 10 (ajustable).
+Las copias están en `backups\production` y se verifican al crearse. Antes de restaurar se guarda el estado actual, así que restaurar nunca te hace perder datos. También se copia todo automáticamente antes de actualizar la estructura de la base. Se conservan las últimas 10 (ajustable).
 
 ## Carpetas
 | Carpeta | Contenido | ¿Va a Git? |
 |---|---|---|
-| `app/` | Código de la aplicación | Sí |
-| `tests/` | Pruebas automáticas | Sí |
+| `app/` | Código: `core` (servicios), `server` (API), `web` (interfaz) | Sí |
+| `scripts/` | Lanzador, acceso directo e icono | Sí |
+| `tests/` | Pruebas automáticas (`e2e/` con navegador) | Sí |
 | `docs/` | Documentación y continuidad entre IA | Sí |
-| `data/` | Tu base de datos real, separada por entorno | No |
+| `dist/` | Interfaz compilada (`npm run build`) | No |
+| `data/` | Tu base de datos real y registros, separados por entorno | No |
 | `backups/` | Copias de seguridad | No |
-| `tmp/` | Temporales (se pueden borrar) | No |
+| `tmp/` | Temporales y capturas de pruebas (se pueden borrar) | No |
 
 ## Seguridad en pocas palabras
-La aplicación solo es accesible desde tu PC (`127.0.0.1`). Cada arranque genera una clave de sesión nueva. Los agentes solo podrán tocar carpetas que tú autorices. Hay una parada de emergencia. Detalle: [docs/SECURITY.md](docs/SECURITY.md).
+La aplicación solo es accesible desde tu PC (`127.0.0.1`). Cada arranque genera una clave de sesión nueva que no se escribe en los registros. Los agentes solo podrán tocar carpetas que tú autorices. Hay una parada de emergencia. Detalle: [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Documentación
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): cómo está construida.
+- [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md): diseño, temas y componentes.
 - [docs/SECURITY.md](docs/SECURITY.md): medidas y límites de seguridad.
 - [docs/COST_CONTROL.md](docs/COST_CONTROL.md): costes y presupuestos.
 - [AGENTS.md](AGENTS.md): reglas para Claude, Codex y Gemini.

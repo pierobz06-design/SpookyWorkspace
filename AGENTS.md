@@ -19,8 +19,14 @@ Fuente maestra: `REQUISITOS_MAESTROS.md` (§N = sección). **No modificarlo, res
 - Idioma: español natural, explicaciones comprensibles para principiantes.
 - No declarar algo terminado sin probarlo; distinguir simulación de prueba real (§58).
 
-## Estructura de carpetas (desde Fase 1)
-`app/` código · `data/` datos reales (no versionar) · `tests/` pruebas · `tmp/` temporales · `backups/` copias · `docs/` documentación.
+## Estructura de carpetas
+`app/core` servicios · `app/server` API · `app/web` interfaz · `scripts/` lanzador · `tests/` pruebas (`e2e/` con Edge) · `docs/` documentación · sin versionar: `data/` datos reales, `dist/` interfaz compilada, `tmp/`, `backups/`.
+
+## Convenciones técnicas
+- Comprobar antes de entregar: `npm run check` y, si cambia la interfaz, `npm run test:e2e`.
+- Archivos de texto en UTF-8 sin BOM (los `.ps1` sí llevan BOM). No editarlos con `Set-Content`/`Out-File` de Windows PowerShell 5: corrompe los acentos.
+- Nuevas tablas o columnas: siempre con una migración nueva en `app/core/db/migrations.ts`; nunca editar una ya aplicada.
+- Commits pequeños y específicos en español, con la identidad local del repositorio.
 
 ## Al terminar o al cortarse una sesión (obligatorio)
 Actualizar `docs/HANDOFF.md` (reemplazar, no acumular): tarea, archivos tocados, decisiones, pruebas y resultados, errores, siguiente paso exacto. Si cambió el estado de un requisito, actualizar su fila en `docs/TRACEABILITY.md`. Las decisiones nuevas aprobadas van a `docs/DECISIONS.md`.

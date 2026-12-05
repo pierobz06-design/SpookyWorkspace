@@ -3,8 +3,8 @@
 | Fase | Nombre | Estado | Fecha | Notas |
 |---|---|---|---|---|
 | 0 | Diagnóstico y viabilidad | Aprobada | 2026-12-04 | `docs/fase-0/DIAGNOSTICO.md` |
-| 1 | Fundamentos | Completada, pendiente de aprobación | 2026-12-04 | 48 pruebas OK; arranque 194 ms, 88,6 MB RAM. Ver HANDOFF |
-| 2 | Interfaz | No iniciada | — | |
+| 1 | Fundamentos | Aprobada | 2026-12-04 | 48 pruebas; commit 24b83a5 |
+| 2 | Interfaz | Completada, pendiente de aprobación | 2026-12-04 | 60 + 12 E2E OK; acceso directo probado en real. Ver HANDOFF |
 | 3 | Proyectos y VS Code | No iniciada | — | |
 | 4 | IA inicial | No iniciada | — | |
 | 5 | Orquestación | No iniciada | — | |
