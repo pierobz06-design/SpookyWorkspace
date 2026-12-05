@@ -1,0 +1,39 @@
+# Dependencias y compilados
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Datos reales, temporales y copias (nunca al repositorio)
+data/
+tmp/
+backups/
+
+# Bases de datos sueltas
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-*
+
+# Secretos
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+auth.json
+credentials*.json
+secrets/
+
+# Registros y sistema
+*.log
+npm-debug.log*
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Configuración local de herramientas
+.claude/settings.local.json
+.vscode/*
+!.vscode/extensions.json
