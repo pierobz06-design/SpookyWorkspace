@@ -1,13 +1,23 @@
 import { useEffect, useRef } from 'react';
 import type { AttentionItem } from '../lib/api';
 import { navigate, onLinkClick } from '../lib/router';
-import { IconBell, IconLogo, IconMenu, IconSearch, IconSettings } from './icons';
+import { IconBell, IconMenu, IconSearch, IconSettings } from './icons';
 import { SearchDialog } from './SearchDialog';
 
 interface Props {
   navOpen: boolean;
   onToggleNav: () => void;
   attention: AttentionItem[];
+}
+
+function Logo() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M16 6c-4.4 0-8 3.6-8 8v11l2.7-2 2.6 2 2.7-2 2.7 2 2.6-2 2.7 2V14c0-4.4-3.6-8-8-8z" fill="currentColor" />
+      <circle cx="13" cy="14" r="1.7" fill="var(--text)" />
+      <circle cx="19" cy="14" r="1.7" fill="var(--text)" />
+    </svg>
+  );
 }
 
 export function Topbar({ navOpen, onToggleNav, attention }: Props) {
@@ -39,12 +49,16 @@ export function Topbar({ navOpen, onToggleNav, attention }: Props) {
         <IconMenu size={18} />
       </button>
       <div className="brand">
-        <IconLogo size={18} />
+        <span className="brand-mark">
+          <Logo />
+        </span>
         <span>SpookyWorkspace</span>
       </div>
       <div className="topbar-actions">
-        <button type="button" className="icon-btn" aria-label="Buscar (Ctrl+K)" title="Buscar (Ctrl+K)" onClick={() => searchRef.current?.showModal()}>
-          <IconSearch />
+        <button type="button" className="search-trigger" aria-label="Buscar (Ctrl+K)" onClick={() => searchRef.current?.showModal()}>
+          <IconSearch size={15} />
+          <span>Buscar</span>
+          <kbd>Ctrl K</kbd>
         </button>
         <button
           type="button"
@@ -53,7 +67,7 @@ export function Topbar({ navOpen, onToggleNav, attention }: Props) {
           aria-label={count ? `Notificaciones: ${count} pendientes` : 'Notificaciones'}
           title="Notificaciones"
         >
-          <IconBell />
+          <IconBell size={17} />
           {count > 0 && (
             <span className="badge" aria-hidden="true">
               {count > 9 ? '9+' : count}
@@ -61,21 +75,23 @@ export function Topbar({ navOpen, onToggleNav, attention }: Props) {
           )}
         </button>
         <button type="button" className="icon-btn" aria-label="Configuración" title="Configuración" onClick={() => navigate('/configuracion')}>
-          <IconSettings />
+          <IconSettings size={17} />
         </button>
       </div>
 
       <div id="notifications" popover="auto" className="popover" role="dialog" aria-label="Notificaciones">
         <p className="popover-title">Notificaciones</p>
         {count === 0 ? (
-          <p className="empty">No hay nada pendiente.</p>
+          <p className="row-empty">No hay nada pendiente.</p>
         ) : (
-          <ul className="list-box">
+          <ul className="group">
             {attention.map((a) => (
               <li key={a.id}>
-                <div className="item-main">
-                  <div className="item-title">{a.title}</div>
-                  {a.detail && <div className="item-detail">{a.detail}</div>}
+                <div className="row">
+                  <div className="row-main">
+                    <div className="row-title">{a.title}</div>
+                    {a.detail && <div className="row-subtitle">{a.detail}</div>}
+                  </div>
                 </div>
               </li>
             ))}

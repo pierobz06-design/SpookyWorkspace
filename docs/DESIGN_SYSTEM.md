@@ -1,48 +1,42 @@
 # Sistema de diseño
 
-Fuente visual: `referencia-interfaz.webp` y §26–30. Objetivo: interfaz sobria, neutra, legible y rápida.
+Fuente visual: `referencia-interfaz.webp` y §26–30. Estética inspirada en macOS/iOS (revisión pedida por el usuario el 2026-12-04), respetando las restricciones del §26.
 
 ## Principios
-- Colores neutros; el color solo comunica estado (verde en curso, naranja en espera, rojo problema o acción peligrosa).
-- Sin degradados, brillos, sombras decorativas, tarjetas gigantes, gráficos decorativos, porcentajes inventados ni animaciones pesadas (solo transiciones de 120 ms, desactivadas con "reducir movimiento").
-- Sin botones falsos: si una función no existe aún, se explica en texto y no se muestra control.
-- Estados vacíos útiles: dicen qué aparecerá ahí. Nunca datos de ejemplo.
-- Divulgación progresiva: los detalles técnicos se muestran solo donde hacen falta (p. ej. Configuración → Acerca de).
-- Ventana nativa de Windows (Edge en modo aplicación): no se dibujan controles de ventana ni "círculos de macOS".
+- Grises del sistema y un solo color de acento (azul). El color solo comunica estado: verde (en curso o correcto), naranja (espera o revisión) y rojo (fallo o acción peligrosa).
+- Superficies agrupadas: listas en tarjetas redondeadas (10 px) con separadores finos sangrados, como en Ajustes de iOS y macOS.
+- Barras translúcidas (`backdrop-filter`) en el menú y la barra superior. Sin degradados, brillos ni halos.
+- Títulos grandes y en negrita (28 px, Segoe UI Variable Display), con interletrado ajustado.
+- Movimiento breve (120–220 ms, curva estándar de Apple). Se desactiva con "reducir movimiento".
+- Sin botones falsos: lo que no existe se explica en texto. Estados vacíos con icono suave, título y explicación (al estilo de ContentUnavailableView).
+- Ventana nativa de Windows (Edge en modo app): no se dibujan controles de ventana ni los círculos de macOS.
 
 ## Tokens (`app/web/src/styles/tokens.css`)
 | Token | Uso |
 |---|---|
-| `--bg`, `--bg-chrome`, `--surface` | Fondo del contenido, del menú/barra superior y de cajas |
-| `--border`, `--border-strong` | Separadores discretos y bordes de controles |
+| `--bg`, `--surface`, `--surface-2` | Fondo (#f5f5f7 / #1c1c1e), tarjetas y zonas secundarias |
+| `--bg-chrome`, `--chrome-glass` | Menú y barra superior (sólido para medir contraste, translúcido para mostrar) |
+| `--fill`, `--fill-strong`, `--hover`, `--active` | Botones grises, controles e interacción |
+| `--separator`, `--border`, `--border-strong` | Separadores finos y bordes de campos |
 | `--text`, `--text-muted` | Texto principal y secundario |
-| `--accent`, `--accent-text`, `--focus` | Enlaces, botón principal y anillo de foco |
+| `--accent` / `--accent-fill` / `--accent-text` / `--accent-soft` | Enlaces / botón principal y burbuja propia / su texto / selección suave |
 | `--success`, `--warning`, `--danger` | Estados |
-| `--hover`, `--active` | Fondos de interacción |
-| `--space-1…6`, `--radius-*`, `--text-*` | Espaciado (4 px base), radios y tamaños de letra |
+| `--shadow-sm`, `--shadow-lg` | Tarjetas / hojas y paneles |
+| `--console-bg`, `--console-text` | Salida de comandos (siempre oscura) |
 
-Tipografía: Segoe UI Variable (la de Windows 11), 14 px base.
+`--accent` (texto) y `--accent-fill` (fondos) están separados para que ambos cumplan el contraste WCAG en claro y en oscuro. `tests/designTokens.test.ts` lo verifica: texto ≥ 7:1, texto secundario y acento ≥ 4,5:1, estados ≥ 3:1, consola ≥ 7:1. Además exige que el bloque oscuro de "Sistema" sea idéntico al del tema oscuro.
 
 ## Temas
-| Tema | Implementación |
-|---|---|
-| Claro | Tokens base |
-| Oscuro | Bloque `@dark-start … @dark-end` |
-| Mixto | Contenido claro; `.chrome` (menú y barra superior) con los tokens oscuros |
-| Sistema (por defecto) | `prefers-color-scheme`: sigue a Windows en vivo, sin recargar |
+Claro · Oscuro · Mixto (`.chrome` con los tokens oscuros) · Sistema (predeterminado; sigue a Windows en vivo). El tema se guarda en el servidor y en `localStorage`; `public/theme-init.js` lo aplica antes de pintar.
 
-El bloque oscuro está repetido dentro de `@media` (CSS no permite reutilizarlo). La prueba `tests/designTokens.test.ts` exige que ambos sean idénticos y comprueba el contraste WCAG: texto ≥ 7:1, texto secundario y acento ≥ 4.5:1, estados ≥ 3:1.
-
-El tema elegido se guarda en el servidor (fuente de verdad) y en `localStorage`, que `public/theme-init.js` lee antes de pintar para evitar parpadeos (la CSP no permite scripts en línea).
-
-## Estructura
-- Barra superior (48 px): marca, búsqueda (Ctrl+K), notificaciones y configuración.
-- Menú lateral (184 px, contraído 52 px; se recuerda): 9 módulos + Configuración abajo, separado.
-- Contenido: máx. 920 px, título 20 px, secciones 16 px.
-- ≤ 760 px: el menú pasa a panel deslizable con fondo atenuado; las acciones de las listas bajan bajo el texto.
-
-## Componentes (`app/web/src/styles/app.css`)
-`list-box` (lista enmarcada con separadores, como "Requiere tu atención"), `plain-list` + `status-dot` ("Trabajo en curso"), `text-list` ("Resultados recientes"), `btn` (`-primary`, `-danger`, `-sm`), `icon-btn`, `badge`, `segmented` (selector de tema), `setting-row`, `notice`, `tag`, `kv`, `table`, `dialog`, `popover`. Iconos propios en `components/icons.tsx` (trazo 1.6, 16 px).
+## Componentes (`app/web/src/styles/app.css`, `components/ui.tsx`)
+- Estructura: `topbar` (marca, botón Buscar con atajo Ctrl K, notificaciones, configuración) · `sidebar` (212 px, contraído 60 px) · `content` (máx. 980 px; 1280 px en el espacio de proyecto).
+- Listas: `group` + `row` (`row-icon`, `row-main`, `row-title`, `row-subtitle`, `row-meta`, `row-actions`, `chevron`), `row-link` (filas pulsables) y `row-empty`.
+- Controles: `btn` (gris), `btn-primary`, `btn-danger`, `btn-sm` (píldora), `btn-plain`, `icon-btn`, `switch` (interruptor iOS), `segmented` (temas y pestañas), `input`, `textarea`, `select`, `field`.
+- Mensajes: `notice` (con franja de color según el tono), `tag`, `badge`, `status-dot`, `empty-state`.
+- Capas: `sheet` (hoja modal con `<dialog>`, fondo desenfocado), `search-dialog` (al estilo Spotlight), `popover` (notificaciones).
+- Proyecto: `chat` (lista de conversaciones + burbujas `msg-user` / `msg-assistant` + `composer`), `files` (árbol + visor `code` con números de línea y `diff-add` / `diff-del`), `console`.
+- Pantallas estrechas (≤ 760 px): el menú pasa a panel deslizable. A 860 px o menos, el chat y los archivos se apilan en una columna.
 
 ## Accesibilidad
-Enlace "Saltar al contenido", `aria-current` en el menú, foco al título al cambiar de página, foco visible, etiquetas en todos los controles con iconos, diálogos y paneles nativos (`<dialog>`, `popover`) que se cierran con Escape, contraste verificado.
+Enlace "Saltar al contenido", `aria-current` en el menú, foco al título al cambiar de página, anillo de foco visible de 3 px, etiquetas en todos los controles con icono, diálogos y paneles nativos (Escape cierra), `role="switch"` en los interruptores, `aria-live` en la consola y contraste verificado.

@@ -11,7 +11,7 @@ interface Props {
 function NavLink({ item, path, collapsed }: { item: NavItem; path: string; collapsed: boolean }) {
   const Icon = item.icon;
   const pending = item.availableInPhase !== null;
-  const current = path === item.path;
+  const current = item.path === '/' ? path === '/' : path === item.path || path.startsWith(`${item.path}/`);
   const hint = pending ? `${item.label} (en desarrollo, Fase ${item.availableInPhase})` : item.label;
   return (
     <li>

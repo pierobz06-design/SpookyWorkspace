@@ -1,6 +1,9 @@
 import { useState } from 'react';
+import { IconCheck, IconClock, IconSparkle } from '../components/icons';
+import { EmptyState, PageHeader, SectionHeader, StatusDot } from '../components/ui';
 import { api, type AttentionItem, type HomeSummary } from '../lib/api';
 import { timeAgo } from '../lib/format';
+import { navigate } from '../lib/router';
 
 interface Props {
   home: HomeSummary | null;
@@ -8,7 +11,9 @@ interface Props {
   refresh: () => Promise<void>;
 }
 
-/** Inicio (§30): tres bloques como en la referencia, solo con datos reales. */
+const today = new Intl.DateTimeFormat('es-PE', { weekday: 'long', day: 'numeric', month: 'long' });
+
+/** Inicio (§30): los tres bloques de la referencia, solo con datos reales. */
 export default function Home({ home, error, refresh }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -26,11 +31,11 @@ export default function Home({ home, error, refresh }: Props) {
     }
   };
 
+  const date = today.format(new Date());
+
   return (
     <>
-      <h1 className="page-title" tabIndex={-1}>
-        Resumen de hoy
-      </h1>
+      <PageHeader title="Resumen de hoy" subtitle={date.charAt(0).toUpperCase() + date.slice(1)} />
       {(error || actionError) && (
         <div className="notice" data-tone="danger" role="alert">
           {actionError ?? error}
@@ -38,110 +43,111 @@ export default function Home({ home, error, refresh }: Props) {
       )}
 
       <section className="section" aria-labelledby="attention-title">
-        <h2 className="section-title" id="attention-title">
-          Requiere tu atención
-        </h2>
-        {!home ? (
-          <p className="empty">Cargando…</p>
-        ) : home.attention.length === 0 ? (
-          <p className="empty">Nada pendiente. Aquí aparecerán aprobaciones, tareas interrumpidas y problemas que necesiten una decisión tuya.</p>
-        ) : (
-          <ul className="list-box">
-            {home.attention.map((item) => (
-              <AttentionRow key={item.id} item={item} busy={busy} act={act} />
-            ))}
-          </ul>
-        )}
+        <SectionHeader title="Requiere tu atención" id="attention-title" />
+        <div className="group">
+          {!home ? (
+            <p className="row-empty">Cargando…</p>
+          ) : home.attention.length === 0 ? (
+            <EmptyState icon={<IconCheck size={22} />} title="Todo al día" text="Aquí aparecerán aprobaciones, tareas interrumpidas y problemas que necesiten una decisión tuya." />
+          ) : (
+            home.attention.map((item) => <AttentionRow key={item.id} item={item} busy={busy} act={act} />)
+          )}
+        </div>
       </section>
 
       <section className="section" aria-labelledby="work-title">
-        <h2 className="section-title" id="work-title">
-          Trabajo en curso
-        </h2>
-        {!home ? (
-          <p className="empty">Cargando…</p>
-        ) : home.inProgress.length === 0 ? (
-          <p className="empty">
-            Ningún agente está trabajando ahora.
-            {home.pendingCount > 0 ? ` Hay ${home.pendingCount} ${home.pendingCount === 1 ? 'tarea' : 'tareas'} en espera.` : ''}
-          </p>
-        ) : (
-          <ul className="plain-list">
-            {home.inProgress.map((w) => (
-              <li key={w.taskId} className="status-item">
-                <span className="status-dot" data-state={w.state} aria-hidden="true" />
-                <div className="setting-row">
-                  <div>
-                    <div className="item-title">{w.worker ?? 'Agente'}</div>
-                    <div className="item-detail">
-                      {w.title}
-                      {w.state === 'stopping' ? ' · deteniéndose' : ''}
-                    </div>
+        <SectionHeader
+          title="Trabajo en curso"
+          id="work-title"
+          note={home && home.pendingCount > 0 ? `${home.pendingCount} ${home.pendingCount === 1 ? 'tarea' : 'tareas'} en espera de un agente` : undefined}
+        />
+        <div className="group">
+          {!home ? (
+            <p className="row-empty">Cargando…</p>
+          ) : home.inProgress.length === 0 ? (
+            <EmptyState
+              icon={<IconClock size={22} />}
+              title="Nada en ejecución"
+              text={
+                home.pendingCount > 0
+                  ? 'Las tareas en espera se procesarán cuando haya un agente de IA conectado.'
+                  : 'Cuando un agente o un comando de tus proyectos esté trabajando, lo verás aquí.'
+              }
+            />
+          ) : (
+            home.inProgress.map((w) => (
+              <div key={w.taskId} className="row">
+                <StatusDot state={w.state} />
+                <div
+                  className="row-main"
+                  role={w.projectId ? 'link' : undefined}
+                  tabIndex={w.projectId ? 0 : undefined}
+                  style={{ cursor: w.projectId ? 'pointer' : undefined }}
+                  onClick={() => w.projectId && navigate(`/proyectos/${w.projectId}${w.kind === 'command' ? '?tab=ejecucion' : ''}`)}
+                  onKeyDown={(e) => e.key === 'Enter' && w.projectId && navigate(`/proyectos/${w.projectId}`)}
+                >
+                  <div className="row-title">{w.worker ?? 'Agente'}</div>
+                  <div className="row-subtitle">
+                    {w.kind === 'command' ? <code>{w.title}</code> : w.title}
+                    {w.state === 'stopping' ? ' · deteniéndose' : ''}
                   </div>
-                  {w.state === 'running' && (
-                    <button type="button" className="btn btn-sm" disabled={busy !== null} onClick={() => act(`cancel-${w.taskId}`, () => api.cancelTask(w.taskId))}>
-                      Detener
-                    </button>
-                  )}
                 </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        {home && home.inProgress.length > 0 && home.pendingCount > 0 && (
-          <p className="empty">
-            {home.pendingCount} {home.pendingCount === 1 ? 'tarea' : 'tareas'} en espera.
-          </p>
-        )}
+                {w.state === 'running' && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={busy !== null}
+                    onClick={() => act(`stop-${w.taskId}`, () => (w.kind === 'command' ? api.stopRun(w.taskId) : api.cancelTask(w.taskId)))}
+                  >
+                    Detener
+                  </button>
+                )}
+              </div>
+            ))
+          )}
+        </div>
       </section>
 
-      <hr className="section-divider" />
-
       <section className="section" aria-labelledby="results-title">
-        <h2 className="section-title" id="results-title">
-          Resultados recientes
-        </h2>
-        {!home ? (
-          <p className="empty">Cargando…</p>
-        ) : home.recent.length === 0 ? (
-          <p className="empty">Todavía no hay resultados. Aquí verás las tareas terminadas de tus proyectos y agentes.</p>
-        ) : (
-          <ul className="text-list">
-            {home.recent.map((r) => (
-              <li key={r.taskId}>
-                {r.title}
-                <time dateTime={r.finishedAt}>{timeAgo(r.finishedAt)}</time>
-              </li>
-            ))}
-          </ul>
-        )}
+        <SectionHeader title="Resultados recientes" id="results-title" />
+        <div className="group">
+          {!home ? (
+            <p className="row-empty">Cargando…</p>
+          ) : home.recent.length === 0 ? (
+            <EmptyState icon={<IconSparkle size={22} />} title="Sin resultados todavía" text="Aquí verás las tareas terminadas de tus proyectos y agentes." />
+          ) : (
+            home.recent.map((r) => (
+              <div key={r.taskId} className="row">
+                <div className="row-main">
+                  <div className="row-title">{r.title}</div>
+                </div>
+                <time className="row-meta" dateTime={r.finishedAt}>
+                  {timeAgo(r.finishedAt)}
+                </time>
+              </div>
+            ))
+          )}
+        </div>
       </section>
     </>
   );
 }
 
-function AttentionRow({
-  item,
-  busy,
-  act,
-}: {
-  item: AttentionItem;
-  busy: string | null;
-  act: (key: string, fn: () => Promise<unknown>) => Promise<void>;
-}) {
+function AttentionRow({ item, busy, act }: { item: AttentionItem; busy: string | null; act: (key: string, fn: () => Promise<unknown>) => Promise<void> }) {
   const disabled = busy !== null;
   const taskId = item.taskId;
   return (
-    <li>
-      <div className="item-main">
-        <div className="item-title">
+    <div className="row">
+      <StatusDot state={item.type === 'task_failed' ? 'failed' : 'waiting'} />
+      <div className="row-main">
+        <div className="row-title">
           {item.type === 'task_review' && 'Revisar tarea interrumpida: '}
           {item.type === 'task_failed' && 'Tarea fallida: '}
           {item.title}
         </div>
-        {item.detail && <div className="item-detail">{item.detail}</div>}
+        {item.detail && <div className="row-subtitle">{item.detail}</div>}
       </div>
-      <div className="item-actions">
+      <div className="row-actions">
         {item.type === 'emergency_stop' && (
           <button type="button" className="btn btn-sm" disabled={disabled} onClick={() => act('resume', () => api.resume())}>
             Reanudar
@@ -173,6 +179,6 @@ function AttentionRow({
           </>
         )}
       </div>
-    </li>
+    </div>
   );
 }

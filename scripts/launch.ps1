@@ -28,8 +28,59 @@ function Get-ActiveServer {
   return $null
 }
 
+# Ventanas de SpookyWorkspace ya abiertas (Edge en modo app). El título de la app siempre
+# es "SpookyWorkspace" o empieza por "SpookyWorkspace · ".
+Add-Type -Namespace Spooky -Name Win -MemberDefinition @"
+  public delegate bool EnumProc(System.IntPtr h, System.IntPtr l);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, System.IntPtr l);
+  [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int GetWindowText(System.IntPtr h, System.Text.StringBuilder s, int n);
+  [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int GetClassName(System.IntPtr h, System.Text.StringBuilder s, int n);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr h);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool IsIconic(System.IntPtr h);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int c);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool PostMessage(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint pid);
+"@
+
+function Get-AppWindows {
+  $found = New-Object System.Collections.Generic.List[System.IntPtr]
+  $callback = [Spooky.Win+EnumProc]{
+    param($h, $l)
+    if ([Spooky.Win]::IsWindowVisible($h)) {
+      $title = New-Object System.Text.StringBuilder 512
+      $class = New-Object System.Text.StringBuilder 256
+      [void][Spooky.Win]::GetWindowText($h, $title, 512)
+      [void][Spooky.Win]::GetClassName($h, $class, 256)
+      $t = $title.ToString()
+      if ($class.ToString() -eq "Chrome_WidgetWin_1" -and ($t -eq "SpookyWorkspace" -or $t.StartsWith("SpookyWorkspace · "))) {
+        # Segunda barrera: solo ventanas de Microsoft Edge (VS Code también usa ventanas de Chromium).
+        $procId = [uint32]0
+        [void][Spooky.Win]::GetWindowThreadProcessId($h, [ref]$procId)
+        $proc = Get-Process -Id $procId -ErrorAction SilentlyContinue
+        if ($proc -and $proc.ProcessName -eq "msedge") { $found.Add($h) }
+      }
+    }
+    return $true
+  }
+  [void][Spooky.Win]::EnumWindows($callback, [System.IntPtr]::Zero)
+  return $found
+}
+
 $server = Get-ActiveServer
-if (-not $server) {
+if ($server) {
+  # Ya está abierto: se trae la ventana existente al frente en lugar de abrir otra.
+  $windows = Get-AppWindows
+  if ($windows.Count -gt 0) {
+    $w = $windows[0]
+    if ([Spooky.Win]::IsIconic($w)) { [void][Spooky.Win]::ShowWindow($w, 9) }
+    [void][Spooky.Win]::SetForegroundWindow($w)
+    exit 0
+  }
+} else {
+  # Las ventanas que quedaran abiertas son de una sesión anterior (ya no válida): se cierran.
+  foreach ($w in Get-AppWindows) { [void][Spooky.Win]::PostMessage($w, 0x0010, [System.IntPtr]::Zero, [System.IntPtr]::Zero) }
+
   $node = (Get-Command node -ErrorAction SilentlyContinue).Source
   if (-not $node) { Show-Error 'No se encontró Node.js. Instala Node.js 24 o superior y vuelve a intentarlo.'; exit 1 }
   if (-not (Test-Path (Join-Path $root 'dist\web\index.html'))) {
