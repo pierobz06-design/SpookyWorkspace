@@ -1,5 +1,6 @@
 import { AGENT_INFO, type AgentId } from './ai/agents.ts';
 import { budgetState } from './ai/router.ts';
+import { dueFollowUps } from '../business/crm.ts';
 import { getRows, type Db } from './db/database.ts';
 import { TaskQueue, type Task } from './queue/taskQueue.ts';
 import { isEmergencyStopped } from './system.ts';
@@ -11,7 +12,11 @@ import { isEmergencyStopped } from './system.ts';
 
 export interface AttentionItem {
   id: string;
-  type: 'emergency_stop' | 'task_review' | 'task_failed' | 'budget_exceeded';
+  type: 'emergency_stop' | 'task_review' | 'task_failed' | 'budget_exceeded' | 'follow_up';
+  /** Para seguimientos del CRM: actividad y oportunidad. */
+  activityId?: number;
+  opportunityId?: string | null;
+  companyId?: string;
   title: string;
   detail: string | null;
   taskId?: string;
@@ -74,6 +79,18 @@ export function homeSummary(db: Db, now = new Date()): HomeSummary {
       title: 'Presupuesto diario de IA alcanzado',
       detail: `Se usaron ${budget.used} de ${budget.limit} respuestas hoy. Las tareas esperan en la cola hasta mañana o hasta que amplíes el límite.`,
       at: now.toISOString(),
+    });
+  }
+  for (const f of dueFollowUps(db, now)) {
+    attention.push({
+      id: `follow-${f.id}`,
+      type: 'follow_up',
+      title: `Seguimiento: ${f.companyName}${f.opportunityTitle ? ` · ${f.opportunityTitle}` : ''}`,
+      detail: `${f.summary} (${new Date(f.dueAt) < new Date(new Date(now).setHours(0, 0, 0, 0)) ? 'vencido' : 'hoy'})`,
+      activityId: f.id,
+      opportunityId: f.opportunityId,
+      companyId: f.companyId,
+      at: f.dueAt,
     });
   }
   for (const t of queue.list({ status: 'needs_review', limit: 20 })) {

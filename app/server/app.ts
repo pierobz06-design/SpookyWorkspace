@@ -16,6 +16,7 @@ import { validateProjectsRoot } from '../workspace/projects.ts';
 import { WorkspaceRuntime } from '../workspace/runtime.ts';
 import { registerAgentRoutes } from './routes/agents.ts';
 import { registerMemoryRoutes } from './routes/memory.ts';
+import { registerBusinessRoutes } from './routes/business.ts';
 import { registerWorkspaceRoutes } from './routes/workspace.ts';
 import { StaticFiles } from './static.ts';
 
@@ -313,6 +314,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerWorkspaceRoutes(app, db, workspace);
   registerAgentRoutes(app, db);
   registerMemoryRoutes(app, db);
+  registerBusinessRoutes(app, db);
   if (ownsWorkspace) app.addHook('onClose', async () => workspace.dispose());
 
   // --- Interfaz (archivos compilados + rutas de la aplicación de una sola página) ---

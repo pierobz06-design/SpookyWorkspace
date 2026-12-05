@@ -1,0 +1,153 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import {
+  addActivity,
+  completeActivity,
+  deleteCompany,
+  deleteContact,
+  deleteOpportunity,
+  exportCsv,
+  getCompany,
+  getOpportunity,
+  listActivities,
+  listBusinesses,
+  listCompanies,
+  listOpportunities,
+  saveBusiness,
+  saveCompany,
+  saveContact,
+  saveOpportunity,
+  STAGES,
+} from '../../business/crm.ts';
+import type { Db } from '../../core/db/database.ts';
+
+const id = z.object({ id: z.uuid() });
+const isoDate = z.iso.datetime({ offset: true }).nullable();
+const strip = <T extends Record<string, unknown>>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as { [K in keyof T]: Exclude<T[K], undefined> };
+
+const businessBody = z
+  .object({
+    name: z.string().min(2).max(120),
+    description: z.string().max(2000),
+    objectives: z.string().max(4000),
+    strategy: z.string().max(8000),
+    budgetCents: z.number().int().min(0).max(100_000_000_00),
+    currency: z.string().length(3),
+    status: z.enum(['active', 'paused', 'archived', 'closed']),
+  })
+  .partial()
+  .strict();
+const companyBody = z
+  .object({
+    businessId: z.uuid().nullable(),
+    name: z.string().min(2).max(200),
+    ruc: z.string().max(11).nullable(),
+    industry: z.string().max(120),
+    city: z.string().max(120),
+    website: z.string().max(300),
+    source: z.string().max(500),
+    notes: z.string().max(4000),
+  })
+  .partial()
+  .strict();
+const contactBody = z
+  .object({
+    companyId: z.uuid(),
+    name: z.string().min(2).max(160),
+    role: z.string().max(120),
+    email: z.string().max(200),
+    phone: z.string().max(40),
+    consentStatus: z.enum(['unknown', 'granted', 'denied', 'withdrawn']),
+    consentBasis: z.string().max(500),
+    optOut: z.boolean(),
+    notes: z.string().max(2000),
+  })
+  .partial()
+  .strict();
+const oppBody = z
+  .object({
+    businessId: z.uuid().nullable(),
+    companyId: z.uuid(),
+    title: z.string().min(2).max(200),
+    need: z.string().max(4000),
+    stage: z.enum(STAGES),
+    valueCents: z.number().int().min(0).max(100_000_000_00).nullable(),
+    currency: z.string().length(3),
+    nextAction: z.string().max(300),
+    nextActionAt: isoDate,
+    projectId: z.uuid().nullable(),
+    lostReason: z.string().max(1000),
+  })
+  .partial()
+  .strict();
+
+export function registerBusinessRoutes(app: FastifyInstance, db: Db): void {
+  app.get('/api/businesses', async () => ({ businesses: listBusinesses(db) }));
+  app.post('/api/businesses', async (req, reply) => reply.code(201).send(saveBusiness(db, strip(businessBody.extend({ name: z.string().min(2).max(120) }).parse(req.body ?? {})))));
+  app.patch('/api/businesses/:id', async (req) => saveBusiness(db, { ...strip(businessBody.parse(req.body ?? {})), id: id.parse(req.params).id }));
+
+  app.get('/api/companies', async (req) => {
+    const q = z.object({ q: z.string().max(120).optional(), businessId: z.uuid().optional() }).parse(req.query ?? {});
+    return { companies: listCompanies(db, strip(q)) };
+  });
+  app.get('/api/companies/:id', async (req) => {
+    const c = getCompany(db, id.parse(req.params).id);
+    return { company: c, opportunities: listOpportunities(db, { companyId: c.id }), activities: listActivities(db, { companyId: c.id }) };
+  });
+  app.post('/api/companies', async (req, reply) => reply.code(201).send(saveCompany(db, strip(companyBody.extend({ name: z.string().min(2).max(200) }).parse(req.body ?? {})))));
+  app.patch('/api/companies/:id', async (req) => saveCompany(db, { ...strip(companyBody.parse(req.body ?? {})), id: id.parse(req.params).id }));
+  app.delete('/api/companies/:id', async (req) => {
+    deleteCompany(db, id.parse(req.params).id);
+    return { removed: true };
+  });
+
+  app.post('/api/contacts', async (req, reply) => reply.code(201).send(saveContact(db, strip(contactBody.extend({ companyId: z.uuid(), name: z.string().min(2).max(160) }).parse(req.body ?? {})))));
+  app.patch('/api/contacts/:id', async (req) => saveContact(db, { ...strip(contactBody.parse(req.body ?? {})), id: id.parse(req.params).id }));
+  app.delete('/api/contacts/:id', async (req) => {
+    deleteContact(db, id.parse(req.params).id);
+    return { removed: true };
+  });
+
+  app.get('/api/opportunities', async (req) => {
+    const q = z.object({ q: z.string().max(120).optional(), stage: z.enum(STAGES).optional(), businessId: z.uuid().optional() }).parse(req.query ?? {});
+    return { opportunities: listOpportunities(db, strip(q)) };
+  });
+  app.get('/api/opportunities/:id', async (req) => {
+    const o = getOpportunity(db, id.parse(req.params).id);
+    return { opportunity: o, activities: listActivities(db, { opportunityId: o.id }), company: getCompany(db, o.companyId) };
+  });
+  app.post('/api/opportunities', async (req, reply) =>
+    reply.code(201).send(saveOpportunity(db, strip(oppBody.extend({ companyId: z.uuid(), title: z.string().min(2).max(200) }).parse(req.body ?? {})))),
+  );
+  app.patch('/api/opportunities/:id', async (req) => saveOpportunity(db, { ...strip(oppBody.parse(req.body ?? {})), id: id.parse(req.params).id }));
+  app.delete('/api/opportunities/:id', async (req) => {
+    deleteOpportunity(db, id.parse(req.params).id);
+    return { removed: true };
+  });
+
+  app.post('/api/activities', async (req, reply) => {
+    const body = z
+      .object({
+        companyId: z.uuid().optional(),
+        opportunityId: z.uuid().optional(),
+        contactId: z.uuid().nullable().optional(),
+        type: z.enum(['note', 'call', 'meeting', 'email', 'proposal', 'quote', 'follow_up']),
+        summary: z.string().min(1).max(2000),
+        dueAt: isoDate.optional(),
+      })
+      .strict()
+      .parse(req.body ?? {});
+    return reply.code(201).send(addActivity(db, strip(body)));
+  });
+  app.post('/api/activities/:id/done', async (req) => {
+    completeActivity(db, z.object({ id: z.coerce.number().int().positive() }).parse(req.params).id);
+    return { done: true };
+  });
+
+  app.get('/api/crm-export/:kind', async (req, reply) => {
+    const { kind } = z.object({ kind: z.enum(['companies', 'contacts', 'opportunities']) }).parse(req.params);
+    const names = { companies: 'empresas', contacts: 'contactos', opportunities: 'oportunidades' };
+    reply.header('content-disposition', `attachment; filename="${names[kind]}-spookyworkspace.csv"`);
+    return reply.type('text/csv; charset=utf-8').send(exportCsv(db, kind));
+  });
+}

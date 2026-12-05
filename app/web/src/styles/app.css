@@ -1386,3 +1386,24 @@ code,
   color: var(--accent);
   background: var(--accent-soft);
 }
+
+.crm-row {
+  width: 100%;
+  border: 0;
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+.sheet .section-title {
+  font-size: var(--text-md);
+  margin-bottom: 8px;
+}
+
+/* Los botones de las hojas largas siempre visibles. */
+.sheet-footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  border-top: 0.5px solid var(--separator);
+}

@@ -52,3 +52,7 @@ Solo las **aprobadas** por el usuario son vinculantes.
 | D-045 | 2026-12-05 | Evaluación con recuentos y medianas reales y valoraciones del usuario ("Útil" / "No útil"), sin puntuaciones ni porcentajes inventados | §24 | Aplicada |
 | D-046 | 2026-12-05 | Indexación inicial por tandas de 20 archivos cediendo el control (`indexProjectAsync`); la incremental sigue siendo inmediata | El banco mostró ~6 s de bloqueo en proyectos grandes (§28) | Aplicada (continuación autorizada) |
 | D-047 | 2026-12-05 | Validación de seguridad automática sobre TODAS las rutas registradas en el servidor | Evitar que una ruta nueva quede sin protección | Aplicada |
+| D-048 | 2026-12-05 | Business Engine en `app/business`; CRM propio en SQLite (empresas, contactos, oportunidades con los 12 estados de §43, actividades), sin CRM externo | §43, datos accesibles sin suscripciones | Aplicada (continuación autorizada) |
+| D-049 | 2026-12-05 | Cumplimiento técnico: no se puede pasar a "contactado" o posterior, ni registrar llamadas, reuniones o correos, sin un contacto con consentimiento registrado (con su base) y sin baja; la baja retira el consentimiento y queda en el historial | §45 (preventivo, no solo aviso). No implica declarar cumplimiento legal | Aplicada |
+| D-050 | 2026-12-05 | Importes en céntimos enteros y soles (PEN) por defecto; RUC validado (11 dígitos, prefijos 10/15/16/17/20) y único | §47–49, precisión | Aplicada |
+| D-051 | 2026-12-05 | Exportación CSV con ";" y BOM (Excel en español) | §43 | Aplicada |

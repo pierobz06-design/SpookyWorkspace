@@ -53,6 +53,11 @@ app/server/routes/agents.ts  API de agentes y aprobación de propuestas
 ```
 Módulo futuro: `app/business` (Fase 9+).
 
+## Negocios y CRM (Fase 9, `app/business/crm.ts`)
+- Tablas `businesses`, `companies` (RUC opcional y único), `contacts` (consentimiento, base, fecha, baja), `opportunities` (12 estados, importe en céntimos, próxima acción) y `crm_activities` (notas, seguimientos, cambios de estado, consentimientos). `projects.business_id` vincula proyectos y negocios.
+- Reglas: estados de "contactado" en adelante y actividades de llamada, reunión o correo exigen un contacto autorizado; un rechazo exige motivo; la próxima acción con fecha genera un seguimiento que aparece en Inicio cuando vence.
+- API: `/api/businesses*`, `/api/companies*`, `/api/contacts*`, `/api/opportunities*`, `/api/activities*`, `/api/crm-export/:kind`. Interfaz: **Negocios** y **Clientes**.
+
 ## Memoria y aprendizaje (Fase 7, `app/workspace/memory.ts`)
 - `memories` + `memory_fts`: global o por proyecto; solo `validated` y vigente llega a las instrucciones (≤ 2000 caracteres, por relevancia con el mensaje y preferencias), y solo al iniciar sesión.
 - Las IA proponen con `[[RECUERDO: …]]` → recuerdo `proposal` (confianza baja) que el usuario valida o rechaza en **Memoria**; al validar se avisa de posibles duplicados o contradicciones.

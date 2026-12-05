@@ -191,14 +191,14 @@ test('el menú se contrae y lo recuerda', { skip }, async () => {
 
 test('navegación sin recargar y módulos pendientes identificados', { skip }, async () => {
   await page.eval('window.__sinRecarga = true');
-  await page.click('.nav-link', 'Clientes');
-  await page.waitFor(`document.querySelector('h1')?.textContent === 'Clientes'`);
+  await page.click('.nav-link', 'Mensajes');
+  await page.waitFor(`document.querySelector('h1')?.textContent === 'Mensajes'`);
   await page.waitFor(`document.activeElement.tagName === 'H1'`);
   assert.equal(await page.eval('window.__sinRecarga'), true);
-  assert.equal(await page.eval('location.pathname'), '/clientes');
-  assert.equal(await page.eval('document.title'), 'SpookyWorkspace · Clientes', 'el título empieza por el nombre de la app');
+  assert.equal(await page.eval('location.pathname'), '/mensajes');
+  assert.equal(await page.eval('document.title'), 'SpookyWorkspace · Mensajes', 'el título empieza por el nombre de la app');
   assert.equal(await page.eval(`document.activeElement.tagName`), 'H1', 'el foco va al encabezado');
-  assert.match(await page.eval<string>('document.querySelector("main").innerText'), /Fase 9/);
+  assert.match(await page.eval<string>('document.querySelector("main").innerText'), /Fase 11/);
   assert.equal(await page.eval(`document.querySelectorAll('main button').length`), 0, 'sin botones falsos');
   await page.eval('history.back()');
   await page.waitFor(`location.pathname === '/'`);
@@ -392,6 +392,48 @@ test('pantalla estrecha: menú deslizable y contenido legible', { skip }, async 
   await page.viewport(1280, 800);
 });
 
+test('CRM: negocio, empresa, oportunidad y bloqueo de contacto sin consentimiento', { skip }, async () => {
+  const set = (sel: string, value: string) =>
+    page.eval(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); const proto = el.tagName === 'SELECT' ? HTMLSelectElement.prototype : el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); })()`);
+  await page.click('.nav-link', 'Negocios');
+  await page.waitFor(bodyHas('Aún no tienes negocios'));
+  await page.click('.empty-actions .btn', 'Nuevo negocio');
+  await page.waitFor(`document.querySelector('dialog[open] #bz-name')`);
+  await page.type('#bz-name', 'Agencia web');
+  await page.waitFor(`[...document.querySelectorAll('dialog[open] .btn-primary')].some((b) => b.textContent.includes('Guardar') && !b.disabled)`);
+  await page.click('dialog[open] .btn-primary', 'Guardar');
+  await page.waitFor(bodyHas('0 empresas'));
+
+  await page.click('.nav-link', 'Clientes');
+  await page.waitFor(bodyHas('Aún no hay clientes'));
+  await page.click('.empty-actions .btn', 'Registrar empresa');
+  await page.waitFor(`document.querySelector('dialog[open] #co-name')`);
+  await page.type('#co-name', 'Clínica Sonrisa');
+  await set('#co-ruc', '20601234567');
+  await page.waitFor(`[...document.querySelectorAll('dialog[open] .btn-primary')].some((b) => b.textContent.includes('Registrar') && !b.disabled)`);
+  await page.click('dialog[open] .btn-primary', 'Registrar');
+  await page.waitFor(bodyHas('Añadir contacto'));
+  await page.click('dialog[open] .btn', 'Cerrar');
+  await page.waitFor(`!document.querySelector('dialog[open]')`);
+
+  await page.click('.page-header .btn-primary', 'Oportunidad');
+  await page.waitFor(`document.querySelector('dialog[open] #op-title')`);
+  await page.type('#op-title', 'Web con reservas');
+  await page.waitFor(`[...document.querySelectorAll('dialog[open] .btn-primary')].some((b) => b.textContent.includes('Crear') && !b.disabled)`);
+  await page.click('dialog[open] .btn-primary', 'Crear');
+  await page.waitFor(`document.querySelector('dialog[open] .sheet-title')?.textContent === 'Web con reservas'`);
+  await set('#op-stage', 'contacted');
+  await page.waitFor(`[...document.querySelectorAll('dialog[open] .btn-primary')].some((b) => b.textContent.includes('Guardar') && !b.disabled)`);
+  await page.click('dialog[open] .btn-primary', 'Guardar');
+  await page.waitFor(bodyHas('consentimiento registrado y sin baja'));
+  await settle();
+  await page.screenshot(path.join(SHOTS, '19-crm-bloqueo.png'));
+  await page.click('dialog[open] .btn', 'Cerrar');
+  await page.waitFor(bodyHas('Web con reservas'));
+  await settle();
+  await page.screenshot(path.join(SHOTS, '20-crm-lista.png'));
+});
+
 test('memoria: guardar un recuerdo validado y rechazar secretos', { skip }, async () => {
   await page.click('.nav-link', 'Memoria');
   await page.waitFor(`document.querySelector('h1')?.textContent === 'Memoria'`);
@@ -408,8 +450,8 @@ test('memoria: guardar un recuerdo validado y rechazar secretos', { skip }, asyn
 });
 
 test('sin errores de consola ni violaciones de seguridad (CSP)', { skip }, () => {
-  // Esperados: 401 (prueba sin sesión) y 400 (secreto rechazado a propósito en la prueba de memoria).
-  const relevant = page.errors.filter((e) => !/status of 40[01]|Unauthorized|Bad Request/.test(e));
+  // Esperados: 401 (sin sesión), 400 (secreto rechazado a propósito) y 409 (contacto sin consentimiento, bloqueado a propósito).
+  const relevant = page.errors.filter((e) => !/status of 40[019]|Unauthorized|Bad Request|Conflict/.test(e));
   assert.deepEqual(relevant, []);
 });
 

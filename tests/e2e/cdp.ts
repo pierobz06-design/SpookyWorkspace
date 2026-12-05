@@ -152,7 +152,10 @@ export class Page {
       el.click();
       return true;
     })()`);
-    if (!ok) throw new Error(`No se encontró ${selector}${text ? ` con el texto "${text}"` : ''}`);
+    if (!ok) {
+      const seen = await this.eval<string[]>(`[...document.querySelectorAll(${JSON.stringify(selector)})].map((e) => e.textContent.trim()).slice(0, 10)`);
+      throw new Error(`No se encontró ${selector}${text ? ` con el texto "${text}"` : ''}. Coincidencias del selector: ${JSON.stringify(seen)}`);
+    }
   }
 
   async type(selector: string, text: string): Promise<void> {

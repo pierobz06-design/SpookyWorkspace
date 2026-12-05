@@ -19,7 +19,10 @@ export interface Settings {
 
 export interface AttentionItem {
   id: string;
-  type: 'emergency_stop' | 'task_review' | 'task_failed' | 'budget_exceeded';
+  type: 'emergency_stop' | 'task_review' | 'task_failed' | 'budget_exceeded' | 'follow_up';
+  activityId?: number;
+  opportunityId?: string | null;
+  companyId?: string;
   title: string;
   detail: string | null;
   taskId?: string;
@@ -238,6 +241,80 @@ export interface AgentStats {
   notUseful: number;
 }
 
+export type Stage = 'identified' | 'research' | 'qualified' | 'contact_authorized' | 'contacted' | 'interested' | 'proposal' | 'negotiation' | 'meeting_pending' | 'accepted' | 'rejected' | 'active_client';
+
+export interface Business {
+  id: string;
+  name: string;
+  description: string;
+  objectives: string;
+  strategy: string;
+  budgetCents: number;
+  currency: string;
+  status: 'active' | 'paused' | 'archived' | 'closed';
+  companies: number;
+  openOpportunities: number;
+  projects: number;
+  updatedAt: string;
+}
+
+export interface Contact {
+  id: string;
+  companyId: string;
+  name: string;
+  role: string;
+  email: string;
+  phone: string;
+  consentStatus: 'unknown' | 'granted' | 'denied' | 'withdrawn';
+  consentBasis: string;
+  consentAt: string | null;
+  optOut: boolean;
+  notes: string;
+  contactable: boolean;
+}
+
+export interface Company {
+  id: string;
+  businessId: string | null;
+  businessName: string | null;
+  name: string;
+  ruc: string | null;
+  industry: string;
+  city: string;
+  website: string;
+  source: string;
+  notes: string;
+  updatedAt: string;
+  contacts: Contact[];
+}
+
+export interface Opportunity {
+  id: string;
+  businessId: string | null;
+  businessName: string | null;
+  companyId: string;
+  companyName: string;
+  title: string;
+  need: string;
+  stage: Stage;
+  valueCents: number | null;
+  currency: string;
+  nextAction: string;
+  nextActionAt: string | null;
+  projectId: string | null;
+  lostReason: string;
+  updatedAt: string;
+}
+
+export interface Activity {
+  id: number;
+  type: string;
+  summary: string;
+  dueAt: string | null;
+  doneAt: string | null;
+  createdAt: string;
+}
+
 export interface ProjectEvent {
   id: number;
   at: string;
@@ -374,6 +451,20 @@ export const api = {
   saveSkill: (body: { id?: string; name: string; goal: string; triggerWords: string; procedure: string; constraints?: string; evidence?: string }) => request<Skill>('POST', '/api/skills', body),
   skillStatus: (id: string, status: Skill['status']) => request<Skill>('POST', `/api/skills/${id}/status`, { status }),
   deleteSkill: (id: string) => request<{ removed: boolean }>('DELETE', `/api/skills/${id}`),
+  businesses: () => request<{ businesses: Business[] }>('GET', '/api/businesses'),
+  saveBusiness: (b: Partial<Business> & { name?: string }, id?: string) => request<Business>(id ? 'PATCH' : 'POST', id ? `/api/businesses/${id}` : '/api/businesses', b),
+  companies: (q?: string) => request<{ companies: Company[] }>('GET', `/api/companies${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+  company: (id: string) => request<{ company: Company; opportunities: Opportunity[]; activities: Activity[] }>('GET', `/api/companies/${id}`),
+  saveCompany: (c: Record<string, unknown>, id?: string) => request<Company>(id ? 'PATCH' : 'POST', id ? `/api/companies/${id}` : '/api/companies', c),
+  deleteCompany: (id: string) => request<{ removed: boolean }>('DELETE', `/api/companies/${id}`),
+  saveContact: (c: Record<string, unknown>, id?: string) => request<Contact>(id ? 'PATCH' : 'POST', id ? `/api/contacts/${id}` : '/api/contacts', c),
+  deleteContact: (id: string) => request<{ removed: boolean }>('DELETE', `/api/contacts/${id}`),
+  opportunities: (params: { q?: string; stage?: string }) => request<{ opportunities: Opportunity[] }>('GET', `/api/opportunities?${new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][])}`),
+  opportunity: (id: string) => request<{ opportunity: Opportunity; activities: Activity[]; company: Company }>('GET', `/api/opportunities/${id}`),
+  saveOpportunity: (o: Record<string, unknown>, id?: string) => request<Opportunity>(id ? 'PATCH' : 'POST', id ? `/api/opportunities/${id}` : '/api/opportunities', o),
+  deleteOpportunity: (id: string) => request<{ removed: boolean }>('DELETE', `/api/opportunities/${id}`),
+  addActivity: (a: { companyId?: string; opportunityId?: string; type: string; summary: string; dueAt?: string | null }) => request<Activity>('POST', '/api/activities', a),
+  completeActivity: (id: number) => request<{ done: boolean }>('POST', `/api/activities/${id}/done`, {}),
   resumeAgent: (id: AgentId) => request<{ resumed: boolean }>('POST', `/api/agents/${id}/resume`, {}),
   extendBudget: (runs: number) => request<BudgetState>('POST', '/api/budget/extend', { runs }),
   geminiSignIn: () => request<{ opened: boolean }>('POST', '/api/agents/gemini/sign-in', {}),

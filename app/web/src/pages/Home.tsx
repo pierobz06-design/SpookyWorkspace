@@ -148,6 +148,16 @@ function AttentionRow({ item, busy, act }: { item: AttentionItem; busy: string |
         {item.detail && <div className="row-subtitle">{item.detail}</div>}
       </div>
       <div className="row-actions">
+        {item.type === 'follow_up' && item.activityId !== undefined && (
+          <>
+            <button type="button" className="btn btn-sm" onClick={() => navigate(item.opportunityId ? `/clientes?oportunidad=${item.opportunityId}` : `/clientes?empresa=${item.companyId}`)}>
+              Abrir
+            </button>
+            <button type="button" className="btn btn-sm" disabled={disabled} onClick={() => act(`done-${item.activityId}`, () => api.completeActivity(item.activityId!))}>
+              Hecho
+            </button>
+          </>
+        )}
         {item.type === 'budget_exceeded' && (
           <button type="button" className="btn btn-sm" disabled={disabled} onClick={() => act('budget', () => api.extendBudget(20))}>
             Ampliar hoy (+20)

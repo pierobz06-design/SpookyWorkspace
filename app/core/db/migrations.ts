@@ -314,6 +314,91 @@ CREATE TABLE message_feedback (
 ) STRICT;
 `,
   },
+  {
+    version: 7,
+    name: 'negocios_y_crm',
+    sql: `
+CREATE TABLE businesses (
+  id             TEXT PRIMARY KEY,
+  name           TEXT NOT NULL UNIQUE CHECK (length(name) BETWEEN 2 AND 120),
+  description    TEXT NOT NULL DEFAULT '' CHECK (length(description) <= 2000),
+  objectives     TEXT NOT NULL DEFAULT '' CHECK (length(objectives) <= 4000),
+  strategy       TEXT NOT NULL DEFAULT '' CHECK (length(strategy) <= 8000),
+  budget_cents   INTEGER NOT NULL DEFAULT 0 CHECK (budget_cents >= 0),
+  currency       TEXT NOT NULL DEFAULT 'PEN' CHECK (length(currency) = 3),
+  status         TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'archived', 'closed')),
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+) STRICT;
+
+ALTER TABLE projects ADD COLUMN business_id TEXT REFERENCES businesses(id) ON DELETE SET NULL;
+
+CREATE TABLE companies (
+  id          TEXT PRIMARY KEY,
+  business_id TEXT REFERENCES businesses(id) ON DELETE SET NULL,
+  name        TEXT NOT NULL CHECK (length(name) BETWEEN 2 AND 200),
+  ruc         TEXT CHECK (ruc IS NULL OR (length(ruc) = 11 AND ruc GLOB '[12][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]')),
+  industry    TEXT NOT NULL DEFAULT '' CHECK (length(industry) <= 120),
+  city        TEXT NOT NULL DEFAULT '' CHECK (length(city) <= 120),
+  website     TEXT NOT NULL DEFAULT '' CHECK (length(website) <= 300),
+  source      TEXT NOT NULL DEFAULT '' CHECK (length(source) <= 500),
+  notes       TEXT NOT NULL DEFAULT '' CHECK (length(notes) <= 4000),
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+) STRICT;
+CREATE UNIQUE INDEX idx_companies_ruc ON companies(ruc) WHERE ruc IS NOT NULL;
+
+CREATE TABLE contacts (
+  id             TEXT PRIMARY KEY,
+  company_id     TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  name           TEXT NOT NULL CHECK (length(name) BETWEEN 2 AND 160),
+  role           TEXT NOT NULL DEFAULT '' CHECK (length(role) <= 120),
+  email          TEXT NOT NULL DEFAULT '' CHECK (length(email) <= 200),
+  phone          TEXT NOT NULL DEFAULT '' CHECK (length(phone) <= 40),
+  consent_status TEXT NOT NULL DEFAULT 'unknown' CHECK (consent_status IN ('unknown', 'granted', 'denied', 'withdrawn')),
+  consent_basis  TEXT NOT NULL DEFAULT '' CHECK (length(consent_basis) <= 500),
+  consent_at     TEXT,
+  opt_out        INTEGER NOT NULL DEFAULT 0 CHECK (opt_out IN (0, 1)),
+  notes          TEXT NOT NULL DEFAULT '' CHECK (length(notes) <= 2000),
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+) STRICT;
+CREATE INDEX idx_contacts_company ON contacts(company_id);
+
+CREATE TABLE opportunities (
+  id             TEXT PRIMARY KEY,
+  business_id    TEXT REFERENCES businesses(id) ON DELETE SET NULL,
+  company_id     TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  title          TEXT NOT NULL CHECK (length(title) BETWEEN 2 AND 200),
+  need           TEXT NOT NULL DEFAULT '' CHECK (length(need) <= 4000),
+  stage          TEXT NOT NULL CHECK (stage IN ('identified', 'research', 'qualified', 'contact_authorized', 'contacted', 'interested',
+                   'proposal', 'negotiation', 'meeting_pending', 'accepted', 'rejected', 'active_client')),
+  value_cents    INTEGER CHECK (value_cents IS NULL OR value_cents >= 0),
+  currency       TEXT NOT NULL DEFAULT 'PEN' CHECK (length(currency) = 3),
+  next_action    TEXT NOT NULL DEFAULT '' CHECK (length(next_action) <= 300),
+  next_action_at TEXT,
+  project_id     TEXT REFERENCES projects(id) ON DELETE SET NULL,
+  lost_reason    TEXT NOT NULL DEFAULT '' CHECK (length(lost_reason) <= 1000),
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+) STRICT;
+CREATE INDEX idx_opportunities_stage ON opportunities(stage, updated_at);
+
+CREATE TABLE crm_activities (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  company_id     TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  opportunity_id TEXT REFERENCES opportunities(id) ON DELETE CASCADE,
+  contact_id     TEXT REFERENCES contacts(id) ON DELETE SET NULL,
+  type           TEXT NOT NULL CHECK (type IN ('note', 'call', 'meeting', 'email', 'proposal', 'quote', 'stage_change', 'follow_up', 'consent')),
+  summary        TEXT NOT NULL CHECK (length(summary) BETWEEN 1 AND 2000),
+  due_at         TEXT,
+  done_at        TEXT,
+  created_at     TEXT NOT NULL
+) STRICT;
+CREATE INDEX idx_activities_company ON crm_activities(company_id, id);
+CREATE INDEX idx_activities_due ON crm_activities(type, done_at, due_at);
+`,
+  },
 ];
 
 export class MigrationError extends Error {

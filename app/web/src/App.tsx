@@ -15,6 +15,8 @@ const ProjectsPage = lazy(() => import('./pages/Projects'));
 const ProjectWorkspace = lazy(() => import('./pages/project/ProjectWorkspace'));
 const AgentsPage = lazy(() => import('./pages/Agents'));
 const MemoryPage = lazy(() => import('./pages/Memory'));
+const BusinessesPage = lazy(() => import('./pages/Businesses'));
+const ClientsPage = lazy(() => import('./pages/Clients'));
 
 const HOME_REFRESH_MS = 15_000;
 const HIDDEN_HEARTBEAT_MS = 5 * 60_000;
@@ -104,6 +106,8 @@ export function App() {
   else if (projectId) page = <ProjectWorkspace projectId={projectId} integrations={integrations} />;
   else if (path === '/agentes') page = <AgentsPage settings={settings} onUpdate={updateSettings} />;
   else if (path === '/memoria') page = <MemoryPage />;
+  else if (path === '/negocios') page = <BusinessesPage />;
+  else if (path === '/clientes') page = <ClientsPage />;
   else if (nav && nav.availableInPhase !== null) page = <Pending item={nav} />;
   else page = <NotFound />;
 

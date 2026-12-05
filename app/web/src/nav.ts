@@ -31,14 +31,14 @@ export const NAV_MAIN: NavItem[] = [
     path: '/negocios',
     label: 'Negocios',
     icon: IconBriefcase,
-    availableInPhase: 9,
+    availableInPhase: null,
     description: 'Negocios independientes con objetivos, presupuesto, estrategia, proyectos y finanzas propias, y un laboratorio de investigación de oportunidades.',
   },
   {
     path: '/clientes',
     label: 'Clientes',
     icon: IconUsers,
-    availableInPhase: 9,
+    availableInPhase: null,
     description: 'CRM propio: empresas, contactos autorizados, oportunidades, propuestas, cotizaciones, seguimientos y consentimientos.',
   },
   {
