@@ -399,6 +399,30 @@ CREATE INDEX idx_activities_company ON crm_activities(company_id, id);
 CREATE INDEX idx_activities_due ON crm_activities(type, done_at, due_at);
 `,
   },
+  {
+    version: 8,
+    name: 'flujo_comercial',
+    sql: `
+
+
+CREATE TABLE quotes (
+  id                TEXT PRIMARY KEY,
+  opportunity_id    TEXT NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+  code              TEXT NOT NULL UNIQUE,
+  data              TEXT NOT NULL CHECK (json_valid(data)),
+  status            TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'approved', 'sent', 'accepted', 'rejected')),
+  cost_cents        INTEGER NOT NULL,
+  minimum_cents     INTEGER NOT NULL,
+  recommended_cents INTEGER NOT NULL,
+  offered_cents     INTEGER NOT NULL,
+  needs_approval    INTEGER NOT NULL DEFAULT 0 CHECK (needs_approval IN (0, 1)),
+  approved_at       TEXT,
+  created_at        TEXT NOT NULL,
+  updated_at        TEXT NOT NULL
+) STRICT;
+CREATE INDEX idx_quotes_opportunity ON quotes(opportunity_id, created_at);
+`,
+  },
 ];
 
 export class MigrationError extends Error {

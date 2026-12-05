@@ -306,6 +306,51 @@ export interface Opportunity {
   updatedAt: string;
 }
 
+export interface QuoteInput {
+  items: { description: string; hours: number }[];
+  hourlyCostCents: number;
+  directCosts: { description: string; cents: number }[];
+  contingencyPct: number;
+  marginPct: number;
+  minimumCents: number | null;
+  offeredCents: number | null;
+  applyIgv: boolean;
+  maintenanceMonthlyCents: number;
+  paymentTerms: string;
+  scope: string;
+  exclusions: string;
+  validDays: number;
+  currency: string;
+}
+
+export interface QuoteTotals {
+  hours: number;
+  laborCents: number;
+  directCents: number;
+  costCents: number;
+  contingencyCents: number;
+  minimumCents: number;
+  recommendedCents: number;
+  offeredCents: number;
+  discountVsRecommendedPct: number;
+  profitCents: number;
+  igvCents: number;
+  totalCents: number;
+  needsApproval: boolean;
+}
+
+export interface Quote {
+  id: string;
+  code: string;
+  opportunityId: string;
+  status: 'draft' | 'approved' | 'sent' | 'accepted' | 'rejected';
+  input: QuoteInput;
+  totals: QuoteTotals;
+  approvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Activity {
   id: number;
   type: string;
@@ -464,6 +509,12 @@ export const api = {
   saveOpportunity: (o: Record<string, unknown>, id?: string) => request<Opportunity>(id ? 'PATCH' : 'POST', id ? `/api/opportunities/${id}` : '/api/opportunities', o),
   deleteOpportunity: (id: string) => request<{ removed: boolean }>('DELETE', `/api/opportunities/${id}`),
   addActivity: (a: { companyId?: string; opportunityId?: string; type: string; summary: string; dueAt?: string | null }) => request<Activity>('POST', '/api/activities', a),
+  createDemo: (opportunityId: string) => request<Project>('POST', `/api/opportunities/${opportunityId}/demo`, {}),
+  quotes: (opportunityId: string) => request<{ quotes: Quote[]; defaults: QuoteInput }>('GET', `/api/opportunities/${opportunityId}/quotes`),
+  saveQuote: (opportunityId: string, input: QuoteInput, id?: string) => request<Quote>(id ? 'PATCH' : 'POST', id ? `/api/quotes/${id}` : `/api/opportunities/${opportunityId}/quotes`, input),
+  quoteStatus: (id: string, status: 'approved' | 'sent' | 'accepted' | 'rejected') => request<Quote>('POST', `/api/quotes/${id}/status`, { status }),
+  deleteQuote: (id: string) => request<{ removed: boolean }>('DELETE', `/api/quotes/${id}`),
+  saveProposal: (id: string) => request<{ path: string }>('POST', `/api/quotes/${id}/proposal`, {}),
   completeActivity: (id: number) => request<{ done: boolean }>('POST', `/api/activities/${id}/done`, {}),
   resumeAgent: (id: AgentId) => request<{ resumed: boolean }>('POST', `/api/agents/${id}/resume`, {}),
   extendBudget: (runs: number) => request<BudgetState>('POST', '/api/budget/extend', { runs }),

@@ -5,6 +5,7 @@ import { api, type Activity, type Business, type Company, type Contact, type Opp
 import { timeAgo } from '../lib/format';
 import { CONSENT_LABELS, money, STAGE_LABELS } from '../lib/labels';
 import { useSearch } from '../lib/router';
+import { CommercialFlow } from './clients/CommercialFlow';
 
 const STAGES = Object.keys(STAGE_LABELS) as Stage[];
 const toLocalInput = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '');
@@ -601,6 +602,7 @@ function OpportunitySheet({ id, creating, companies, businesses, onClose }: { id
       <p className="field-help" style={{ marginTop: 10 }}>
         Para pasar a «Contactado» o a un estado posterior, la empresa debe tener un contacto con consentimiento registrado.
       </p>
+      {data && <CommercialFlow opportunity={data.opportunity} onChanged={() => void load(data.opportunity.id)} />}
       {data && (
         <>
           <h3 className="section-title" style={{ marginTop: 18 }}>

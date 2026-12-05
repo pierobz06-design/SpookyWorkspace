@@ -19,6 +19,8 @@ import {
   saveOpportunity,
   STAGES,
 } from '../../business/crm.ts';
+import { createDemoProject, proposalHtml, saveProposalToProject } from '../../business/flow.ts';
+import { defaultQuoteInput, deleteQuote, getQuote, listQuotes, saveQuote, setQuoteStatus } from '../../business/quotes.ts';
 import type { Db } from '../../core/db/database.ts';
 
 const id = z.object({ id: z.uuid() });
@@ -81,6 +83,26 @@ const oppBody = z
   .partial()
   .strict();
 
+const cents = z.number().int().min(0).max(100_000_000_00);
+const quoteBody = z
+  .object({
+    items: z.array(z.object({ description: z.string().min(1).max(300), hours: z.number().min(0).max(5000) }).strict()).min(1).max(60),
+    hourlyCostCents: cents,
+    directCosts: z.array(z.object({ description: z.string().min(1).max(300), cents }).strict()).max(40),
+    contingencyPct: z.number().min(0).max(100),
+    marginPct: z.number().min(0).max(500),
+    minimumCents: cents.nullable(),
+    offeredCents: cents.nullable(),
+    applyIgv: z.boolean(),
+    maintenanceMonthlyCents: cents,
+    paymentTerms: z.string().max(2000),
+    scope: z.string().max(8000),
+    exclusions: z.string().max(4000),
+    validDays: z.number().int().min(1).max(180),
+    currency: z.string().length(3),
+  })
+  .strict();
+
 export function registerBusinessRoutes(app: FastifyInstance, db: Db): void {
   app.get('/api/businesses', async () => ({ businesses: listBusinesses(db) }));
   app.post('/api/businesses', async (req, reply) => reply.code(201).send(saveBusiness(db, strip(businessBody.extend({ name: z.string().min(2).max(120) }).parse(req.body ?? {})))));
@@ -124,6 +146,31 @@ export function registerBusinessRoutes(app: FastifyInstance, db: Db): void {
     deleteOpportunity(db, id.parse(req.params).id);
     return { removed: true };
   });
+
+  app.post('/api/opportunities/:id/demo', async (req, reply) => reply.code(201).send(createDemoProject(db, id.parse(req.params).id)));
+  app.get('/api/opportunities/:id/quotes', async (req) => {
+    const o = getOpportunity(db, id.parse(req.params).id);
+    return { quotes: listQuotes(db, o.id), defaults: defaultQuoteInput() };
+  });
+  app.post('/api/opportunities/:id/quotes', async (req, reply) => reply.code(201).send(saveQuote(db, id.parse(req.params).id, quoteBody.parse(req.body ?? {}))));
+  app.patch('/api/quotes/:id', async (req) => {
+    const q = getQuote(db, id.parse(req.params).id);
+    return saveQuote(db, q.opportunityId, quoteBody.parse(req.body ?? {}), q.id);
+  });
+  app.post('/api/quotes/:id/status', async (req) => {
+    const { status } = z.object({ status: z.enum(['approved', 'sent', 'accepted', 'rejected']) }).strict().parse(req.body ?? {});
+    return setQuoteStatus(db, id.parse(req.params).id, status);
+  });
+  app.delete('/api/quotes/:id', async (req) => {
+    deleteQuote(db, id.parse(req.params).id);
+    return { removed: true };
+  });
+  app.get('/api/quotes/:id/proposal', async (req, reply) => {
+    const { html, fileName } = proposalHtml(db, id.parse(req.params).id);
+    reply.header('content-disposition', `attachment; filename="${fileName}"`);
+    return reply.type('text/html; charset=utf-8').send(html);
+  });
+  app.post('/api/quotes/:id/proposal', async (req) => ({ path: saveProposalToProject(db, id.parse(req.params).id) }));
 
   app.post('/api/activities', async (req, reply) => {
     const body = z

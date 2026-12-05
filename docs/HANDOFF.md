@@ -1,9 +1,12 @@
 # HANDOFF — estado actual (se reemplaza en cada sesión, no se acumula)
 
 **Actualizado:** 2026-12-04 · **Agente:** Claude Code (Opus 5.5)
-**Fase actual:** 9 — Negocios y CRM mínimo · **Estado:** completada (2026-12-05), pendiente de aprobación. Las Fases 5 a 9 se hicieron seguidas por pedido del usuario. Siguiente: Fase 10 — Primer flujo comercial (investigar empresa → oportunidad → demo privada → cotización → propuesta).
+**Fase actual:** 10 — Primer flujo comercial · **Estado:** completada (2026-12-05), pendiente de aprobación. Las Fases 5 a 10 se hicieron seguidas por pedido del usuario. Siguiente: Fase 11 — Comunicación (antes, verificar la Ley 29733 y su reglamento vigentes).
 **Medidor de límite:** `node tools/claude-usage.ts` (consulta mínima con haiku). Pausar cerca del 98 % de la ventana de 5 h y dejar este archivo al día.
 **Repositorio:** https://github.com/pierobz06-design/SpookyWorkspace (público, `main`). Identidad de commits solo de este repositorio: `pierobz06-design <249880928+pierobz06-design@users.noreply.github.com>`.
+
+## Fase 10 (2026-12-05)
+- `app/business/quotes.ts` (motor de precios), `app/business/flow.ts` (demo privada y propuesta), migración 8 (`quotes`), rutas en `routes/business.ts`, `pages/clients/CommercialFlow.tsx` dentro de la oportunidad. Plan: `docs/fase-10/PLAN.md`. Pruebas: 126/126 y 23/23 E2E.
 
 ## Fase 9 (2026-12-05)
 - `app/business/crm.ts`, `app/server/routes/business.ts`, migración 7, páginas **Negocios** y **Clientes**, seguimientos en Inicio. Pruebas: 120/120 y 22/22 E2E.

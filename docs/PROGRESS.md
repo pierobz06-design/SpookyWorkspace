@@ -12,7 +12,7 @@
 | 7 | Memoria y aprendizaje | Completada, pendiente de aprobación | 2026-12-05 | Memoria validada y aislada, propuestas de las IA, habilidades, evaluación; 109 + 21 E2E |
 | 8 | Validación Workspace | Completada, pendiente de aprobación | 2026-12-05 | docs/fase-8/VALIDACION.md · 113 + 21 E2E · rendimiento y comparación medidos |
 | 9 | Negocios y CRM mínimo | Completada, pendiente de aprobación | 2026-12-05 | Negocios, empresas, contactos con consentimiento, oportunidades, seguimientos en Inicio, CSV; 120 + 22 E2E |
-| 10 | Primer flujo comercial | No iniciada | — | |
+| 10 | Primer flujo comercial | Completada, pendiente de aprobación | 2026-12-05 | Demo privada desde la oportunidad, motor de precios en céntimos con mínimo y aprobación, propuesta sin costos internos; 126 + 23 E2E |
 | 11 | Comunicación | No iniciada | — | |
 | 12 | Reuniones | No iniciada | — | |
 | 13 | Finanzas y clientes | No iniciada | — | |

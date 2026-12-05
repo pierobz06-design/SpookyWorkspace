@@ -45,13 +45,13 @@ Una fila por sección del documento maestro. Estados: Pendiente · En curso · P
 | 38 | Archivos, terminal y vista previa | 3 | Pendiente | — | — | |
 | 39 | Investigación de negocios | 9–10 | Pendiente | — | — | |
 | 40 | Múltiples negocios | 9 | Pendiente | — | — | |
-| 41 | Agencia digital | 10 | Pendiente | — | — | |
-| 42 | Prospección de empresas | 10 | Pendiente | — | — | |
+| 41 | Agencia digital | 10 | Parcial | 2026-12-05 | tests/quotes.test.ts, E2E | Flujo empresa → demo → cotización → propuesta; envío en F11 |
+| 42 | Prospección de empresas | 10 | Parcial | 2026-12-05 | tests/crm.test.ts | Registro con fuente; investigación con IA en proyectos; sin raspado |
 | 43 | CRM propio | 9 | Pendiente | — | — | |
 | 44 | Agente comercial | 11 | Pendiente | — | — | |
 | 45 | Cumplimiento y privacidad | 11 | Pendiente | — | — | Verificar Ley 29733 y reglamento vigentes |
-| 46 | Fábrica de proyectos | 10 | Pendiente | — | — | |
-| 47 | Precios y rentabilidad | 10, 13 | Pendiente | — | — | |
+| 46 | Fábrica de proyectos | 10 | Parcial | 2026-12-05 | tests/quotes.test.ts | Demo privada vinculada a la oportunidad |
+| 47 | Precios y rentabilidad | 10, 13 | Parcial | 2026-12-05 | tests/quotes.test.ts | Motor de precios y mínimo autorizado; rentabilidad real en F13 |
 | 48 | Reuniones y presentaciones | 12 | Pendiente | — | — | |
 | 49 | Finanzas | 13 | Pendiente | — | — | |
 | 50 | Autonomía nocturna | 14 | Pendiente | — | — | |

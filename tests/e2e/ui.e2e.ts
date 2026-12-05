@@ -434,6 +434,40 @@ test('CRM: negocio, empresa, oportunidad y bloqueo de contacto sin consentimient
   await page.screenshot(path.join(SHOTS, '20-crm-lista.png'));
 });
 
+test('flujo comercial: cotización con motor de precios, aprobación y demo privada', { skip }, async () => {
+  const set = (sel: string, value: string) =>
+    page.eval(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await page.click('.crm-row', 'Web con reservas');
+  await page.waitFor(bodyHas('Demo y cotización'));
+  await page.waitFor(`[...document.querySelectorAll('dialog[open] .btn')].some((b) => b.textContent.includes('Nueva cotización'))`);
+  await page.click('dialog[open] .btn', 'Nueva cotización');
+  await page.waitFor(`document.querySelector('#qt-hour')`);
+  await set('#qt-hour', '20');
+  // 36 h × S/ 20 = S/ 720; +15 % = S/ 828 (mínimo); ×1,30 = S/ 1 076,40 (recomendado)
+  await page.waitFor(`document.querySelector('.quote-summary').innerText.replace(/[^0-9]/g, '').includes('107640')`);
+  await set('#qt-offer', '500');
+  await page.waitFor(bodyHas('por debajo del mínimo'));
+  await settle();
+  await page.screenshot(path.join(SHOTS, '21-cotizacion.png'));
+  await page.click('dialog[open] .btn-primary', 'Guardar cotización');
+  await page.waitFor(bodyHas('Bajo el mínimo'));
+  await page.click('dialog[open] .btn', 'Marcar enviada');
+  await page.waitFor(bodyHas('apruébala antes de enviarla'));
+  await page.click('dialog[open] .btn', 'Aprobar');
+  await page.waitFor(bodyHas('Cotización aprobada'));
+  await page.click('dialog[open] .btn', 'Crear demo privada');
+  await page.waitFor(bodyHas('Demo privada creada'));
+  await page.waitFor(`[...document.querySelectorAll('dialog[open] .btn')].some((b) => b.textContent.includes('Abrir demo'))`);
+  const proposal = await page.eval<{ status: number; type: string; body: string }>(
+    `(async () => { const a = [...document.querySelectorAll('dialog[open] a')].find((x) => x.textContent.includes('Descargar propuesta')); const r = await fetch(a.href); return { status: r.status, type: r.headers.get('content-type'), body: await r.text() }; })()`,
+  );
+  assert.equal(proposal.status, 200);
+  assert.match(proposal.type, /text\/html/);
+  assert.ok(proposal.body.includes('Clínica Sonrisa') && !proposal.body.includes('Margen'));
+  await page.click('dialog[open] .btn', 'Cerrar');
+  await page.waitFor(`!document.querySelector('dialog[open]')`);
+});
+
 test('memoria: guardar un recuerdo validado y rechazar secretos', { skip }, async () => {
   await page.click('.nav-link', 'Memoria');
   await page.waitFor(`document.querySelector('h1')?.textContent === 'Memoria'`);

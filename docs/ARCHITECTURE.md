@@ -58,6 +58,11 @@ Módulo futuro: `app/business` (Fase 9+).
 - Reglas: estados de "contactado" en adelante y actividades de llamada, reunión o correo exigen un contacto autorizado; un rechazo exige motivo; la próxima acción con fecha genera un seguimiento que aparece en Inicio cuando vence.
 - API: `/api/businesses*`, `/api/companies*`, `/api/contacts*`, `/api/opportunities*`, `/api/activities*`, `/api/crm-export/:kind`. Interfaz: **Negocios** y **Clientes**.
 
+## Flujo comercial (Fase 10, `app/business/quotes.ts` y `flow.ts`)
+- Tabla `quotes` (migración 8): entrada completa en JSON + importes clave en columnas; estados borrador → aprobada → enviada → aceptada/rechazada. Los totales se recalculan siempre en el servidor (`computeQuote`).
+- `createDemoProject` crea un proyecto con carpeta y lo vincula (`opportunities.project_id`, `projects.business_id`). `proposalHtml` genera la propuesta escapada y sin costos internos; `saveProposalToProject` la guarda en `propuestas/` con `PathGuard`.
+- API: `/api/opportunities/:id/demo`, `/api/opportunities/:id/quotes`, `/api/quotes/:id` (PATCH, DELETE), `/api/quotes/:id/status`, `/api/quotes/:id/proposal` (GET descarga, POST guarda en el proyecto).
+
 ## Memoria y aprendizaje (Fase 7, `app/workspace/memory.ts`)
 - `memories` + `memory_fts`: global o por proyecto; solo `validated` y vigente llega a las instrucciones (≤ 2000 caracteres, por relevancia con el mensaje y preferencias), y solo al iniciar sesión.
 - Las IA proponen con `[[RECUERDO: …]]` → recuerdo `proposal` (confianza baja) que el usuario valida o rechaza en **Memoria**; al validar se avisa de posibles duplicados o contradicciones.

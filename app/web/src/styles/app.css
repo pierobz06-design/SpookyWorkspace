@@ -1407,3 +1407,22 @@ code,
   background: var(--surface);
   border-top: 0.5px solid var(--separator);
 }
+
+/* Cotizaciones (Fase 10) */
+.tag[data-tone='warning'] {
+  background: color-mix(in srgb, var(--warning) 18%, transparent);
+  margin-left: 4px;
+}
+.quote-editor {
+  margin-top: var(--space-3);
+}
+.quote-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: var(--space-4) 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-md, 12px);
+  background: var(--fill);
+  font-size: var(--text-sm);
+}
