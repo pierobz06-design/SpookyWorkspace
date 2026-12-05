@@ -87,13 +87,20 @@
 - Gemini tarda más (20–120 s al retomar sesiones). Codex no informa la cuota en modo automático ("desconocida").
 - El costo que informa Claude es un equivalente estimado en API (≈ US$ 0,25 por respuesta medido): no es un cobro con suscripción.
 
-## Pendientes del usuario
-1. Reiniciar la app una vez (si la ventana no responde, el servidor ya se cerró por inactividad: basta con abrir el acceso directo) y probar las tandas 1 a 3 de la Fase 17.
-2. Para usar la nube con un proyecto real: repositorio **privado** en GitHub con la rama subida; conectar GitHub en claude.ai/code; para Codex, crear un entorno en chatgpt.com/codex.
-3. Recomendado: revisión legal de la política comercial antes de comunicar a escala (docs/fase-11/PLAN.md).
+## Pendientes del usuario (2026-12-05: el usuario los hará más adelante; aún NO ha hecho ninguno)
+1. **Ollama**: en la ventana de bienvenida pulsar «No thanks, I'll use Ollama locally» (no hace falta cuenta; la cuenta es solo para modelos en la nube de Ollama, que no se usan). La pantalla «Run Ollama» se puede cerrar.
+2. **Reiniciar SpookyWorkspace** una vez (si la ventana no responde, el servidor ya se cerró por inactividad: basta con abrir el acceso directo). Al abrir se aplican solas las migraciones 14–16 con copia previa. Luego probar las tandas 1 a 3 de la Fase 17 y la IA «Local» en el chat.
+3. **Entorno de Codex en la nube** (unos 3 minutos):
+   1. Entrar en https://chatgpt.com/codex con su cuenta de ChatGPT.
+   2. Si lo pide, conectar GitHub y autorizar el repositorio pierobz06-design/SpookyWorkspace.
+   3. Configuración → Entornos («Environments») → Crear entorno → elegir ese repositorio → dejar el resto por defecto (acceso a Internet del agente desactivado) → Crear.
+   4. Avisar «listo» al agente.
+4. Recomendado: revisión legal de la política comercial antes de comunicar a escala (docs/fase-11/PLAN.md).
 
-## Siguiente paso exacto
-- Pendiente del usuario: crear el entorno de Codex en chatgpt.com/codex (repositorio pierobz06-design/SpookyWorkspace) y avisar; entonces probar «Enviar a la nube» con Codex de punta a punta (`codex cloud exec`; hoy responde «no cloud environments are available»). Después: revisar §61 y cerrar la Fase 17.
+## Siguiente paso exacto (cuando el usuario avise «listo» con Codex)
+- Averiguar el identificador del entorno (`codex cloud` / `codex cloud list --json`; si no aparece, pedir al usuario que lo copie de Configuración → Entornos). Hoy `codex cloud exec` responde «no cloud environments are available for this workspace».
+- Prueba real de «Enviar a la nube» con Codex de punta a punta sobre una copia de SpookyWorkspace en `tmp/` (objetivo de solo lectura), comprobar estado con `codex cloud list --json` y documentar en `docs/fase-15/PLAN.md` y TRACEABILITY §51.
+- Después: revisar §61 (criterios finales de aceptación) y cerrar la Fase 17.
 
 ## Rutas útiles (se detectan solas: `app/core/ai/agents.ts`)
 - Claude: `%USERPROFILE%\.vscode\extensions\anthropic.claude-code-*\resources\native-binary\claude.exe`
