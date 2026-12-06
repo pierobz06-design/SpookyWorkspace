@@ -327,6 +327,7 @@ function friendlyLaunchError(agent: CloudAgent, out: string): string {
   const text = out.replace(/\s+/g, ' ').trim();
   if (/not logged in|log ?in|sign in|unauthori[sz]ed|401/i.test(text)) return `${agent === 'claude' ? 'Claude' : 'Codex'} no tiene sesión iniciada: inicia sesión desde su extensión y vuelve a intentarlo.`;
   if (/github/i.test(text) && /(connect|install|app|access)/i.test(text)) return 'El proveedor no tiene acceso a tu repositorio de GitHub: conecta GitHub en su web (Claude: claude.ai/code; Codex: chatgpt.com/codex) y vuelve a intentarlo.';
+  if (agent === 'codex' && /unrecognized subcommand ['"`]cloud['"`]/i.test(text)) return 'Esta versión del CLI de Codex ya no incluye el comando de envío que usa SpookyWorkspace. Inicia la tarea desde la app de Codex o en chatgpt.com/codex.';
   if (agent === 'codex' && /no cloud environments are available for this workspace/i.test(text)) return 'El CLI de Codex no ve entornos en este espacio de trabajo. Si tu entorno ya está publicado, inicia la tarea desde la app de Codex o en chatgpt.com/codex.';
   if (/environment/i.test(text) && agent === 'codex') return 'Codex no reconoce ese entorno: revisa su identificador en Codex → Configuración → Entornos.';
   return `No se pudo crear la sesión en la nube.${text ? ` Detalle: ${text.slice(0, 300)}` : ''}`;

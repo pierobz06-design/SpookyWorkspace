@@ -42,8 +42,9 @@ Misma tarea ("¿Qué hacen los archivos de este proyecto y hay algún error? Má
 |---|---|---|---|
 | Claude | 10,5 s · 149 137 tokens de entrada · 578 de salida | 6,8 s · 57 733 de entrada · 387 de salida | Ambas encontraron el error `a - b` |
 | Codex | 19,7 s · 76 129 de entrada · 294 de salida | 13,3 s · 54 303 de entrada · 152 de salida | Ambas encontraron el error |
+| Gemini (2026-12-06) | 44,7 s · 16 857 de entrada · 1 823 de salida | 28,5 s · 17 431 de entrada · 1 904 de salida | Ambas describieron los dos archivos y detectaron que `a - b` devuelve `-1` en vez de `5` |
 
-Interpretación: con calidad equivalente, SpookyWorkspace usó menos tokens y menos tiempo. Las razones son tres: Claude se ejecuta en modo restringido, sin cargar conectores ni herramientas innecesarias; las IA reciben el mapa del proyecto en lugar de explorarlo; y las instrucciones son compactas. **Una sola muestra por IA:** es un indicio, no una conclusión estadística. Gemini no se comparó en esta ronda para ahorrar cuota.
+Claude y Codex usaron menos tiempo y tokens en SpookyWorkspace. Gemini tardó menos y usó más tokens. El primer intento directo de Gemini, con los permisos predeterminados del CLI, terminó sin respuesta visible. La comparación de la tabla usa un segundo intento directo con la misma regla de lectura que la app. Hay una sola muestra comparable por IA y quedan pendientes las comparaciones sistemáticas de los modos colaborativo y económico.
 
 ## VS Code y continuidad
 Verificado de forma real: apertura de una carpeta y de un archivo en VS Code desde la app, reutilización de la ventana al repetir, cambios guardados fuera de la app que aparecen en Archivos, Historial e índice, e historial y sesiones que se conservan entre reinicios.

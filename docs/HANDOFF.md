@@ -2,27 +2,23 @@
 
 **Actualizado:** 2026-12-06 · **Agente:** Codex
 
-**Fase actual:** 17 — Expansión. Tandas 1–3 revisadas. Cierre pendiente de aprobación explícita del usuario. Fases 5–16 aprobadas.
+**Fase 17 cerrada con aprobación explícita del usuario.** §61: 25 de 27 criterios cumplen, 6 con límites. Los dos parciales son la adaptación a Free y el aprendizaje con uso real. El alcance de cada criterio está en `docs/fase-17/CRITERIOS-61.md`.
 
 ## Trabajo de esta sesión
 
-- La revisión de §61 se guardó en el commit `9a91f2e`, subido a `origin/main`. Resultado de la revisión: 24 de 27 criterios cumplen, 5 con límites. Los 3 parciales son la adaptación a Free, la comparación con Gemini y el aprendizaje con uso real. El relevo anterior completo se conserva en ese commit.
-- El entorno privado `SpookyWorkspace` está publicado. Probé el CLI oficial de la extensión de VS Code (`0.174.0-alpha.17`) con `cloud list --env SpookyWorkspace` y con un objetivo de solo lectura en `cloud exec --env SpookyWorkspace --branch main`. Ambos devolvieron `no cloud environments are available for this workspace`. La lista de tareas sin filtro quedó vacía. El CLI compara el nombre o identificador después de cargar el catálogo, por lo que cambiar el identificador no resuelve este error. No se creó una tarea.
-- La versión estable publicada era `0.174.0`. Sus notas anuncian `codex --cloud` interactivo y no documentan una corrección para el flujo de `codex cloud exec`. No se instaló una versión adicional. El diagnóstico y la alternativa manual están en `docs/fase-15/PLAN.md`.
-- `app/workspace/cloud.ts` muestra un aviso específico con la alternativa de iniciar la tarea desde la app o la web de Codex. `tests/cloud.test.ts` cubre la respuesta de catálogo vacío. `docs/TRACEABILITY.md` (§51) y `docs/fase-17/CRITERIOS-61.md` reflejan el límite. La prueba real de punta a punta desde SpookyWorkspace sigue pendiente.
+- Codex Cloud: confirmación visual en la web de que el entorno privado `SpookyWorkspace` está publicado para el repositorio correcto. El panel no mostró un identificador utilizable por el CLI. La versión instalada `0.174.0-alpha.17` devuelve un catálogo vacío. Probé `0.176.0-alpha.21` en una carpeta temporal: retiró `codex cloud` y con `codex exec --cloud --env SpookyWorkspace --json` falló el inicio del hilo con gRPC 3. La instalación del usuario conservó su versión.
+- `app/workspace/cloud.ts` explica también la retirada del comando antiguo y ofrece la alternativa manual. `tests/cloud.test.ts` cubre ambos fallos. La prueba por «Enviar a la nube» sigue bloqueada. Detalles en `docs/fase-15/PLAN.md` y §51.
+- Gemini: comparación real de lectura con dos archivos en una base aislada. Ambos caminos encontraron la resta errónea. Directo 44,7 s, 16 857 tokens de entrada y 1 823 de salida. SpookyWorkspace 28,5 s, 17 431 de entrada y 1 904 de salida. La primera consulta directa terminó sin respuesta visible con los permisos predeterminados. Se repitió con la regla de lectura de la app. Resultados en `docs/fase-8/VALIDACION.md`.
+- Ollama: el modelo local respondió por el trabajador real de SpookyWorkspace con una base aislada. Acertó la ciudad explícita en el texto y falló la suma de 14 + 23. Ambas respuestas llegaron y se guardaron.
+- Actualicé `docs/PROGRESS.md`, `docs/DECISIONS.md` (D-084), `docs/TRACEABILITY.md` y `docs/fase-17/CRITERIOS-61.md`. Se retiraron los ocho artefactos temporales creados para las comprobaciones.
 
 ## Pruebas
 
-- `npm run check`: tipos correctos y 191/191 fuera del sandbox. En el sandbox fallaron las pruebas que necesitan Edge para generar archivos y la ejecución de comandos en proyectos.
-- `npm run test:e2e`: 30/30 con Edge fuera del sandbox. Detuve el primer intento tras el bloqueo con permisos restringidos.
+- `npm run check`: tipos y 191/191 fuera del sandbox.
+- `npm run test:e2e`: 30/30 con Edge fuera del sandbox.
 
 ## Siguiente paso exacto
 
-1. Si el usuario aprueba el cierre de la Fase 17 con el límite de Codex Cloud documentado, registrar el cierre en `docs/PROGRESS.md`, `docs/TRACEABILITY.md` y este relevo.
-2. Cuando haya una versión que anuncie que `codex cloud exec` reconoce los entornos publicados, pedir permiso antes de instalar o actualizar. Verificar primero el catálogo con el CLI oficial. Si aparece `SpookyWorkspace`, ejecutar «Enviar a la nube» con un objetivo de solo lectura, comprobar su estado con `codex cloud list --json` y actualizar el plan de la Fase 15, §51 y «Integraciones comprobadas» en §61. El entorno usa Linux, donde las pruebas específicas de Windows requieren Edge o el sistema correspondiente.
-
-## Pendientes de uso
-
-- Ollama: seleccionar «No thanks, I'll use Ollama locally» si sigue abierta la bienvenida. Reiniciar SpookyWorkspace una vez para cargar el código actualizado y aplicar las migraciones 14–16 si aún están pendientes. La app hace una copia previa. Después, probar las tandas 1–3 y la IA «Local» en el chat.
-- Comparación directa con Gemini (§17): requiere permiso para consumir cuota.
-- Política comercial: revisión legal pendiente antes de comunicar a escala (`docs/fase-11/PLAN.md`).
+- Cuando un CLI oficial pueda iniciar un hilo no interactivo con un entorno publicado, validarlo primero en una carpeta aislada. Solo si el comando funciona con `SpookyWorkspace`, integrar el mecanismo y comprobar el ciclo completo de «Enviar a la nube» con un objetivo de solo lectura. Registrar el estado remoto en `docs/fase-15/PLAN.md`, §51 y «Integraciones comprobadas» de §61.
+- Adaptación a Free y aprendizaje: actualizar §61 con evidencia cuando el plan cambie o haya suficiente uso real, respectivamente. La comparación de §17 sigue parcial por los modos colaborativo y económico.
+- Si SpookyWorkspace sigue abierto desde antes del cambio, reiniciarlo una vez para cargar el aviso actualizado. El flujo académico de §62 queda pendiente de un trabajo real del usuario.

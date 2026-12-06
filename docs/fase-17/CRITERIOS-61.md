@@ -16,11 +16,11 @@ Leyenda: **Cumple** = probado de verdad · **Cumple con límites** = funciona, c
 | Detección de cambios | Cumple | Vigilante + índice incremental (§34) | Cambios sin guardar en el editor no se ven desde el disco |
 | Ejecución y errores | Cumple | Ejecución no bloqueante, salida, código de error, detención, vista previa (§38) | — |
 | Continuidad entre herramientas y transferencias | Cumple | Relevo real Claude (en pausa) → Gemini en 12,5 s; revisión Codex → Claude (§11–12) | — |
-| Integraciones comprobadas | Cumple con límites | Claude, Codex, Gemini y Ollama con pruebas reales. Claude en la nube real. El entorno publicado de Codex compiló el repositorio en Linux | El CLI de Codex devuelve un catálogo vacío, así que la prueba real de «Enviar a la nube» con Codex sigue pendiente. El usuario puede iniciar tareas desde la app o la web de Codex |
+| Integraciones comprobadas | Cumple con límites | Claude, Codex, Gemini y Ollama con pruebas reales. Claude en la nube real. El entorno publicado de Codex compiló el repositorio en Linux | El envío a Codex Cloud desde SpookyWorkspace sigue bloqueado por el CLI. Ollama recuperó un dato de un texto y falló una suma simple en la prueba de cierre |
 | Adaptación a Free | Parcial | Relevo automático y desactivar/reactivar Codex (§13) | **Solo simulado**: probar cuando el plan cambie de verdad |
 | Memoria | Cumple | Global y por proyecto, con evidencia y vigencia (§20) | — |
 | Ahorro sin pérdida de calidad | Cumple con límites | F8: menos tokens y tiempo con calidad equivalente (Claude y Codex) | Muestra pequeña |
-| Comparación con herramientas originales | Parcial | `docs/fase-8/VALIDACION.md` (Claude y Codex) | **Falta Gemini** |
+| Comparación con herramientas originales | Cumple con límites | `docs/fase-8/VALIDACION.md` (Claude, Codex y Gemini) | Una muestra comparable por IA |
 | Aprendizaje validado | Parcial | Recuerdos con estados y validación; valoraciones; habilidades solo con evidencia (§21–22) | Sin propuesta automática de habilidades; poco uso real aún |
 | Negocios y CRM real | Cumple | §40 y §43; prueba de punta a punta en producción (16/16) y borrado verificado | — |
 | Cotizaciones y propuestas | Cumple | Motor en céntimos con IGV y mínimo (§47); propuesta descargable (§41) | — |
@@ -35,12 +35,11 @@ Leyenda: **Cumple** = probado de verdad · **Cumple con límites** = funciona, c
 | Capacidades no autorizadas o no disponibles: deshabilitadas e identificadas | Cumple | Ej.: «Enviar a la nube» con Codex deshabilitado sin identificador de entorno y con mensaje claro; IA desactivables en Agentes IA; IA local solo responde | — |
 
 ## Resumen
-- **24 de 27** criterios cumplen (5 de ellos con límites documentados).
-- **3 parciales**, todos por falta de una prueba real, no de funcionalidad:
+- **25 de 27** criterios cumplen (6 de ellos con límites documentados).
+- **2 parciales**.
   1. Adaptación a Free: solo se puede probar cuando el plan cambie.
-  2. Comparación con Gemini: se puede hacer cuando el usuario autorice consumir su cuota.
-  3. Aprendizaje validado: depende de uso real acumulado.
+  2. Aprendizaje validado: depende de uso real acumulado.
 - La prueba de «Enviar a la nube» con Codex depende de que el CLI pueda ver el entorno ya publicado. El diagnóstico y la alternativa manual están en `docs/fase-15/PLAN.md`.
 
-## Recomendación
-La Fase 17 puede cerrarse cuando el usuario lo apruebe; los tres parciales quedan como limitaciones documentadas, sin bloquear el uso diario. El flujo de §62 (proyecto académico de punta a punta) conviene probarlo con un trabajo real del usuario, no con un proyecto de ejemplo (§57).
+## Cierre de la fase
+El usuario aprobó el cierre el 2026-12-06. Los dos criterios parciales y el bloqueo de Codex Cloud quedan documentados. El flujo académico de §62 queda pendiente de validación con un trabajo real del usuario.

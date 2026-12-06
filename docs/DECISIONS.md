@@ -88,3 +88,4 @@ Solo las **aprobadas** por el usuario son vinculantes.
 | D-081 | 2026-12-05 | Las plantillas de soluciones escriben documentos de trabajo, no código, y nunca sobrescriben | §46 | Aplicada |
 | D-082 | 2026-12-05 | Autooptimización: solo el mantenimiento de la base es automático (semanal, con copia previa); todo lo demás es sugerencia con evidencia | §23 | Aplicada |
 | D-083 | 2026-12-05 | IA local con Ollama y Llama 3.2 3B (licencia con uso comercial), autorizado por el usuario: solo responde, último recurso del modo Auto y fuera del trabajo nocturno | §14, §52 | Aplicada |
+| D-084 | 2026-12-06 | Cierre de la Fase 17 aprobado por el usuario. Los límites de Codex Cloud, Free y aprendizaje quedan en la revisión de aceptación | §51, §60–61 | Aplicada |

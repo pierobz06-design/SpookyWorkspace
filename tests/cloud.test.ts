@@ -161,5 +161,16 @@ test('envío a Codex: exige el entorno, sigue el estado de su tarea y registra l
   assert.equal(unavailable.status, 'failed');
   assert.equal(unavailable.sessionId, null);
   assert.match(unavailable.error!, /CLI de Codex no ve entornos.*chatgpt\.com\/codex/);
+
+  const removedCommand = fakeDeps({
+    remote: state.remote,
+    heads: state.heads,
+    launchCode: 1,
+    launchOut: "error: unrecognized subcommand 'cloud'",
+  });
+  const unsupported = await launchCloudRun(db, { jobId: job.id, agent: 'codex', env: 'env_123' }, removedCommand.deps);
+  assert.equal(unsupported.status, 'failed');
+  assert.equal(unsupported.sessionId, null);
+  assert.match(unsupported.error!, /no incluye el comando de envío.*chatgpt\.com\/codex/);
   db.close();
 });
