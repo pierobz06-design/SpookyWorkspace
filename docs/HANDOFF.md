@@ -1,7 +1,8 @@
 # HANDOFF — estado actual (se reemplaza en cada sesión, no se acumula)
 
-**Actualizado:** 2026-12-05 · **Agente:** Claude Code (Opus 5.5)
-**Fase actual:** 17 — Expansión · **Estado:** tandas 1, 2 y 3 hechas (2026-12-05). Fases 5–16 aprobadas. **No activar facturación ni crear cuentas sin permiso**.
+**Actualizado:** 2026-12-06 · **Agente:** Claude Code (Opus 5.5)
+**Fase actual:** 17 — Expansión · **Estado:** tandas 1, 2 y 3 hechas (2026-12-05); revisión de §61 hecha (2026-12-06), **cierre de la Fase 17 pendiente de aprobación del usuario**. Fases 5–16 aprobadas. **No activar facturación ni crear cuentas sin permiso**.
+**Continúa:** Codex (pedido por el usuario el 2026-12-06). Ver «Siguiente paso exacto».
 **Medidor de límite:** `node tools/claude-usage.ts` (consulta mínima con haiku). Pausar cerca del 98 % de la ventana de 5 h y dejar este archivo al día.
 **Repositorio:** https://github.com/pierobz06-design/SpookyWorkspace (público, `main`). Identidad de commits solo de este repositorio: `pierobz06-design <249880928+pierobz06-design@users.noreply.github.com>`.
 
@@ -87,20 +88,29 @@
 - Gemini tarda más (20–120 s al retomar sesiones). Codex no informa la cuota en modo automático ("desconocida").
 - El costo que informa Claude es un equivalente estimado en API (≈ US$ 0,25 por respuesta medido): no es un cobro con suscripción.
 
-## Pendientes del usuario (2026-12-05: el usuario los hará más adelante; aún NO ha hecho ninguno)
+## Sesión 2026-12-06 (Claude Code)
+- Revisión de §61: `docs/fase-17/CRITERIOS-61.md` → 24 de 27 cumplen (5 con límites), 3 parciales por falta de prueba real (Free, comparación con Gemini, aprendizaje con uso real). Ningún módulo del menú queda «en desarrollo».
+- TRACEABILITY: filas §61 (Pendiente → Parcial) y §7 (estaba desactualizada) corregidas.
+- Pruebas: `npm run check` 191/191. Sin cambios de código.
+- **Sin commit**: el commit/push de `docs/fase-17/CRITERIOS-61.md`, `docs/TRACEABILITY.md` y este archivo fue bloqueado por el clasificador de permisos de Claude Code. Quedan sin confirmar en el árbol de trabajo.
+- **Entorno de Codex en la nube: creado y publicado por el usuario** desde la app de escritorio de Codex (Configuración → Codex Cloud → Entornos → «SpookyWorkspace», repositorio pierobz06-design/SpookyWorkspace, uso «Privado»). Al crearlo, Codex validó en Linux: `npm ci`, compilación, tipos y `npm run dev` correctos; 180/191 pruebas (10 fallos + 1 omitida por ser propias de Windows: rutas de Windows, `cmd`, OEM 850) y E2E omitidas (sin Edge). Es esperable: la app es para Windows.
+- **Problema abierto:** el CLI de la extensión de VS Code (`openai.chatgpt-26.1201.41126`, `codex-cli 0.174.0-alpha.17`, sesión «Logged in using ChatGPT») sigue respondiendo `no cloud environments are available for this workspace` a `codex cloud exec --env …`, y `codex cloud list --json` da `{"tasks":[]}`. El usuario confirma que la cuenta y el espacio de trabajo de la extensión y de la app de escritorio coinciden. Hipótesis: este CLI alpha no ve los entornos nuevos (con borrador/publicación). La app de escritorio (`OpenAI.Codex 26.1201.5006.0`, en WindowsApps) trae su propio `codex.exe`, pero no se pudo ejecutar desde fuera del paquete.
+
+## Pendientes del usuario
 1. **Ollama**: en la ventana de bienvenida pulsar «No thanks, I'll use Ollama locally» (no hace falta cuenta; la cuenta es solo para modelos en la nube de Ollama, que no se usan). La pantalla «Run Ollama» se puede cerrar.
 2. **Reiniciar SpookyWorkspace** una vez (si la ventana no responde, el servidor ya se cerró por inactividad: basta con abrir el acceso directo). Al abrir se aplican solas las migraciones 14–16 con copia previa. Luego probar las tandas 1 a 3 de la Fase 17 y la IA «Local» en el chat.
-3. **Entorno de Codex en la nube** (unos 3 minutos):
-   1. Entrar en https://chatgpt.com/codex con su cuenta de ChatGPT.
-   2. Si lo pide, conectar GitHub y autorizar el repositorio pierobz06-design/SpookyWorkspace.
-   3. Configuración → Entornos («Environments») → Crear entorno → elegir ese repositorio → dejar el resto por defecto (acceso a Internet del agente desactivado) → Crear.
-   4. Avisar «listo» al agente.
+3. ~~Entorno de Codex en la nube~~: **hecho** el 2026-12-06 (creado y publicado).
 4. Recomendado: revisión legal de la política comercial antes de comunicar a escala (docs/fase-11/PLAN.md).
 
-## Siguiente paso exacto (cuando el usuario avise «listo» con Codex)
-- Averiguar el identificador del entorno (`codex cloud` / `codex cloud list --json`; si no aparece, pedir al usuario que lo copie de Configuración → Entornos). Hoy `codex cloud exec` responde «no cloud environments are available for this workspace».
-- Prueba real de «Enviar a la nube» con Codex de punta a punta sobre una copia de SpookyWorkspace en `tmp/` (objetivo de solo lectura), comprobar estado con `codex cloud list --json` y documentar en `docs/fase-15/PLAN.md` y TRACEABILITY §51.
-- Después: revisar §61 (criterios finales de aceptación) y cerrar la Fase 17.
+## Siguiente paso exacto (para Codex)
+1. **Guardar lo de hoy en Git** (el usuario tiene autorizados los commits y el push en este repositorio): `git add docs/fase-17/CRITERIOS-61.md docs/TRACEABILITY.md docs/HANDOFF.md` y un commit en español, p. ej. «Fase 17: revisión de los criterios finales de aceptación (§61)», con la identidad local del repositorio; luego `git push`.
+2. **Hacer que `codex cloud exec` vea el entorno publicado.** Probar, en este orden y sin instalar nada sin permiso del usuario:
+   - Repetir `codex cloud exec --env <id> "…"` con el binario de la extensión (ruta en «Rutas útiles»). Obtener el identificador real del entorno (interfaz `codex cloud`, o pedírselo al usuario: Configuración → Codex Cloud → Entornos → SpookyWorkspace).
+   - Si sigue sin verlo: comprobar si hay una versión más nueva de la extensión o del CLI que reconozca estos entornos. **Actualizar requiere permiso del usuario.**
+   - Si ningún CLI lo ve: documentarlo como limitación en `docs/fase-15/PLAN.md` y en TRACEABILITY §51 («Codex en la nube solo desde su app/web hasta que el CLI lo soporte») y que `app/workspace/cloud.ts` muestre ese aviso en vez de un error genérico (ya traduce los errores de «environment» en la línea ~330; añadir el caso «no cloud environments are available»).
+3. **Prueba real de «Enviar a la nube» con Codex** de punta a punta (objetivo de solo lectura, p. ej. «resume la estructura del repositorio sin cambiar archivos»), comprobar el estado con `codex cloud list --json`, y documentar en `docs/fase-15/PLAN.md`, TRACEABILITY §51 y `docs/fase-17/CRITERIOS-61.md` (fila «Integraciones comprobadas»). Anotar que las pruebas propias de Windows fallan en la nube de Codex (Linux) y es esperable.
+4. Después: pedir al usuario la aprobación para **cerrar la Fase 17** (§61 ya revisado). Opcional, con su permiso para gastar cuota: la comparación directa con Gemini (§17).
+5. Al terminar: `npm run check` (y `npm run test:e2e` si cambió la interfaz), y reemplazar este HANDOFF.
 
 ## Rutas útiles (se detectan solas: `app/core/ai/agents.ts`)
 - Claude: `%USERPROFILE%\.vscode\extensions\anthropic.claude-code-*\resources\native-binary\claude.exe`

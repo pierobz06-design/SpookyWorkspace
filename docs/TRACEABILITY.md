@@ -11,7 +11,7 @@ Una fila por sección del documento maestro. Estados: Pendiente · En curso · P
 | 4 | Forma de trabajo por fases | Todas | En curso | AGENTS.md | — | |
 | 5 | Principios | Todas | En curso | — | — | |
 | 6 | Referencias tecnológicas | 0 | Parcial | Solo conceptuales, nada instalado | — | Estudio detallado al implementar cada concepto |
-| 7 | Conceptos a aprovechar | 5–7 | Pendiente | — | — | |
+| 7 | Conceptos a aprovechar | 5–7 | Parcial | Aplicados en orquestación, memoria, habilidades, índice del repositorio y autooptimización (§10–§24) | Ver filas §10–§24 | Fila desactualizada corregida el 2026-12-06 |
 | 8 | Diagnóstico Claude/Codex/Gemini | 0, 4 | Hecho | Detección dinámica de binarios, versión, sesión y cuota sin consumir tokens; política de los tres proveedores revisada (D-027) | agents.test + pruebas reales | |
 | 9 | Arquitectura general | 0–1 | Parcial | Monolito modular: app/core + app/server (docs/ARCHITECTURE.md) | config, server | Workspace y Business en fases posteriores |
 | 10 | Orquestador independiente | 4–5 | Hecho | Adaptadores intercambiables, cola persistente con aplazamiento, prioridad por antigüedad, reintentos limitados, cancelación, disyuntor, presupuestos y elección determinista | agents.test (20 casos de orquestación) | Dependencias entre tareas: cuando haya flujos de varios pasos (F10, F14) |
@@ -65,7 +65,7 @@ Una fila por sección del documento maestro. Estados: Pendiente · En curso · P
 | 58 | Pruebas obligatorias | 1+ | Parcial | Unitarias, integración, E2E con Edge real, seguridad transversal de rutas, inyección, recuperación tras corte, rendimiento, contraste, accesibilidad, negocios, comunicación, finanzas, autonomía, nube y conflictos con ediciones del usuario | 161 + 28 E2E + banco (F16) | Plus→Free y reinicio real de Windows: solo simulados |
 | 59 | Instalación y facilidad de uso | 2, 16 | Parcial | Acceso directo sin terminal; reutiliza la ventana abierta; cierre desde la interfaz o por inactividad; actualizador asistido (npm run update); README con inicio, cierre, actualización, copias, proveedores, suscripciones, recuperación y continuidad | Lanzador y actualizador probados en real | PWA descartada: la ventana de Edge en modo aplicación ya ofrece lo mismo sin service worker (D-071) |
 | 60 | Orden de desarrollo | Todas | En curso | PROGRESS.md | — | |
-| 61 | Criterios finales | 16 | Pendiente | — | — | |
+| 61 | Criterios finales | 16–17 | Parcial | Revisión criterio por criterio: 24 de 27 cumplen (5 con límites) | docs/fase-17/CRITERIOS-61.md (2026-12-06) | Parciales: Free solo simulado, comparación con Gemini, aprendizaje con poco uso real; Codex en la nube sin prueba real |
 | 62 | Flujo esperado | 8 | Pendiente | — | — | No crear como ejemplo |
 | 63 | Conservación de requisitos | 0+ | Hecho | Documento intacto + esta tabla | — | |
 | 64 | Instrucción inicial | 0 | Hecho | Esta fase | — | |
