@@ -150,5 +150,16 @@ test('envío a Codex: exige el entorno, sigue el estado de su tarea y registra l
   const f = await launchCloudRun(db, { jobId: job.id, agent: 'claude' }, bad.deps);
   assert.equal(f.status, 'failed');
   assert.match(f.error!, /no tiene sesión iniciada/);
+
+  const emptyCatalog = fakeDeps({
+    remote: state.remote,
+    heads: state.heads,
+    launchCode: 1,
+    launchOut: 'Error: no cloud environments are available for this workspace',
+  });
+  const unavailable = await launchCloudRun(db, { jobId: job.id, agent: 'codex', env: 'env_123' }, emptyCatalog.deps);
+  assert.equal(unavailable.status, 'failed');
+  assert.equal(unavailable.sessionId, null);
+  assert.match(unavailable.error!, /CLI de Codex no ve entornos.*chatgpt\.com\/codex/);
   db.close();
 });
