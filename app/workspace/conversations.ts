@@ -7,6 +7,7 @@ import { indexEntity } from '../core/search.ts';
 import { AGENT_INFO, type AgentId } from '../core/ai/agents.ts';
 import type { AgentChoice } from '../core/ai/router.ts';
 import { getProject, ProjectError } from './projects.ts';
+import { getTeam, updateTeam } from './team.ts';
 
 /**
  * Chat de proyectos (§35). Cada mensaje del usuario se guarda y deja en la cola una tarea
@@ -54,6 +55,8 @@ export interface Message {
   rating: 1 | -1 | null;
   /** Recuerdos que la IA propuso en esta respuesta (pendientes de validar). */
   memoryProposals: number;
+  /** Título de los avisos del sistema (revisión, corrección, resultado del equipo). */
+  label: string | null;
   attachments: Attachment[];
   /** Estado de la respuesta en cola (solo mensajes del usuario). */
   reply: { taskId: string; status: TaskStatus } | null;
@@ -187,6 +190,7 @@ export function listMessages(db: Db, conversationId: string, options: { before?:
     route: (r.meta ? ((JSON.parse(r.meta) as { route?: string }).route ?? null) : null),
     rating: r.rating ?? null,
     memoryProposals: (r.meta ? ((JSON.parse(r.meta) as { memoryProposals?: number }).memoryProposals ?? 0) : 0),
+    label: (r.meta ? ((JSON.parse(r.meta) as { label?: string }).label ?? null) : null),
     attachments: attachments.get(r.id) ?? [],
     reply: r.task_id && r.task_status ? { taskId: r.task_id, status: r.task_status } : null,
   }));
@@ -221,7 +225,7 @@ export function postUserMessage(
   input: { content: string; attachments?: NewAttachment[]; agent?: AgentChoice },
   attachmentsDir: string,
 ): Message {
-  const agent: AgentChoice = input.agent ?? 'claude';
+  const agent: AgentChoice = input.agent ?? 'auto';
   const agentName = agent === 'auto' ? 'La IA automática' : AGENT_INFO[agent].name;
   const conversation = getConversationRow(db, conversationId);
   const content = input.content.trim();
@@ -307,7 +311,10 @@ export function approveProposal(db: Db, proposalMessageId: string): Message {
   );
   if (!row || row.role !== 'assistant') throw new ProjectError(404, 'La propuesta no existe.');
   if (row.status !== 'proposal') throw new ProjectError(409, 'Esta propuesta ya se aplicó o ya no está vigente.');
-  const agent = ((row.meta ? (JSON.parse(row.meta) as { agent?: AgentId }).agent : undefined) ?? 'claude') as AgentId;
+  const meta = (row.meta ? JSON.parse(row.meta) : {}) as { agent?: AgentId; teamId?: string };
+  const agent = meta.agent ?? 'claude';
+  // En equipo, quien aplica lo decide su papel; no siempre es quien hizo el plan.
+  const team = meta.teamId ? getTeam(db, meta.teamId) : null;
   const conversation = getConversationRow(db, row.conversation_id);
   const messageId = randomUUID();
   const now = new Date().toISOString();
@@ -319,15 +326,16 @@ export function approveProposal(db: Db, proposalMessageId: string): Message {
       row.conversation_id,
       'Aprobado: aplica el plan propuesto.',
       now,
-      JSON.stringify({ agent, approves: proposalMessageId }),
+      JSON.stringify({ agent: team ? 'auto' : agent, approves: proposalMessageId, ...(team ? { teamId: team.id } : {}) }),
     );
     const { task } = new TaskQueue(db).enqueue({
       kind: 'chat.reply',
       idempotencyKey: `chat.apply:${proposalMessageId}`,
-      payload: { title: `${AGENT_INFO[agent].name} aplica cambios en «${conversation.title}»`, projectId: conversation.project_id, conversationId: row.conversation_id, messageId, agent, phase: 'apply' },
+      payload: { title: `${team ? 'El equipo' : AGENT_INFO[agent].name} aplica cambios en «${conversation.title}»`, projectId: conversation.project_id, conversationId: row.conversation_id, messageId, agent: team ? 'auto' : agent, phase: 'apply', ...(team ? { teamId: team.id } : {}) },
       resumePolicy: 'verify',
     });
     run(db, 'UPDATE messages SET task_id = ? WHERE id = ?', task.id, messageId);
+    if (team) updateTeam(db, team.id, { status: 'working', taskId: task.id });
     run(db, "UPDATE messages SET status = 'applied' WHERE id = ?", proposalMessageId);
     run(db, 'UPDATE conversations SET updated_at = ? WHERE id = ?', now, row.conversation_id);
   });

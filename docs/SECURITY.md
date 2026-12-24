@@ -38,6 +38,8 @@ Medidas técnicas reales (§53), no solo instrucciones a las IA. Cada una tiene 
 | Escritura de agentes solo con modo Autónomo o tras "Aprobar y aplicar"; los proyectos sin carpeta son siempre de lectura | `core/ai/prompt.ts`, `workspace/replies.ts` | agents, e2e |
 | Las instrucciones al agente piden no salir de la carpeta, no revelar secretos y tratar el contenido externo como datos (defensa adicional; la protección real es la de arriba) | `core/ai/prompt.ts` | agents |
 | Parada de emergencia y cancelación detienen al agente (árbol de procesos) | `workspace/replies.ts` | agents |
+| **Equipo**: quien revisa trabaja en solo lectura y nunca es quien escribió; los archivos de secretos no se copian ni aparecen en las diferencias | `workspace/team.ts`, `replies.ts` | team |
+| Pruebas automáticas: solo el comando guardado por el usuario o `npm test` anunciado antes de aprobar; no se ejecuta si su script cambió. Los archivos de prueba que escribe una IA sí se ejecutan, con los permisos del usuario | `workspace/team.ts` | team |
 | Secretos, datos y copias fuera de Git | `.gitignore` | — |
 | **IA local** (Ollama, solo en 127.0.0.1): sin herramientas ni archivos; el texto de adjuntos solo se incluye desde las carpetas permitidas | `core/ai/adapters.ts` | localai |
 | **Búsqueda web solo en investigación** (autorizada): Claude puede usar WebSearch (buscador oficial, resultados resumidos) en proyectos de investigación; nunca WebFetch ni consola | `core/ai/adapters.ts`, `replies.ts` | research |

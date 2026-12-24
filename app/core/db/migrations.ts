@@ -672,6 +672,43 @@ DROP TABLE agent_health;
 ALTER TABLE agent_health_new RENAME TO agent_health;
 `,
   },
+  {
+    version: 17,
+    name: 'trabajo_en_equipo',
+    sql: `
+CREATE TABLE team_runs (
+  id              TEXT PRIMARY KEY,
+  project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  message_id      TEXT NOT NULL,
+  task_id         TEXT,
+  kind            TEXT NOT NULL CHECK (kind IN ('code', 'text')),
+  size            TEXT NOT NULL CHECK (size IN ('small', 'medium', 'large')),
+  sensitive       INTEGER NOT NULL DEFAULT 0 CHECK (sensitive IN (0, 1)),
+  status          TEXT NOT NULL CHECK (status IN ('planning', 'awaiting', 'working', 'reviewing', 'fixing', 'done', 'stopped')),
+  request         TEXT NOT NULL,
+  plan            TEXT NOT NULL DEFAULT '',
+  planner         TEXT,
+  writers         TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(writers)),
+  steps           TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(steps)),
+  step            INTEGER NOT NULL DEFAULT 0,
+  round           INTEGER NOT NULL DEFAULT 0,
+  feedback        TEXT NOT NULL DEFAULT '',
+  test_command    TEXT,
+  test_script     TEXT,
+  test_status     TEXT CHECK (test_status IN ('passed', 'failed', 'skipped')),
+  test_output     TEXT NOT NULL DEFAULT '',
+  review_result   TEXT CHECK (review_result IN ('approved', 'changes', 'unclear', 'skipped')),
+  note            TEXT NOT NULL DEFAULT '',
+  created_at      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL
+) STRICT;
+CREATE INDEX idx_team_runs_conversation ON team_runs(conversation_id, created_at);
+ALTER TABLE agent_runs ADD COLUMN team_id TEXT;
+ALTER TABLE agent_runs ADD COLUMN role TEXT;
+CREATE INDEX idx_agent_runs_team ON agent_runs(team_id);
+`,
+  },
 ];
 
 export class MigrationError extends Error {

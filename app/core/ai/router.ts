@@ -2,6 +2,7 @@ import { getRow, getRows, run, type Db } from '../db/database.ts';
 import { getSetting, setSetting } from '../settings.ts';
 import type { ErrorKind } from './adapters.ts';
 import { AGENT_IDS, AGENT_INFO, cachedAgentStatuses, loadQuota, type AgentId } from './agents.ts';
+import { classifyRequest, needsWeb, type RequestKind } from './triage.ts';
 
 /**
  * Orquestación determinista (§10–12, §52). No se llama a ninguna IA para decidir:
@@ -12,26 +13,17 @@ import { AGENT_IDS, AGENT_INFO, cachedAgentStatuses, loadQuota, type AgentId } f
  */
 
 export type AgentChoice = AgentId | 'auto';
-export type RequestKind = 'code' | 'research' | 'question';
+export { classifyRequest };
 
 const PREFERENCES: Record<RequestKind, AgentId[]> = {
-  // La IA local va siempre al final: solo cuando las de suscripción no están disponibles.
-  code: ['claude', 'codex', 'gemini', 'local'],
+  // La IA local no ve archivos: queda fuera del código y va al final en lo demás.
+  code: ['codex', 'claude', 'gemini'],
   research: ['gemini', 'claude', 'codex', 'local'],
   question: ['claude', 'gemini', 'codex', 'local'],
 };
 
-const CODE_WORDS =
-  /\b(crea|cre[aá]r|implementa|programa|corrige|arregla|refactoriza|depura|c[oó]digo|funci[oó]n|componente|endpoint|api|html|css|javascript|typescript|python|java|bug|error|test|pruebas?|compila|instala|script|base de datos|sql|archivo)\b/i;
-const RESEARCH_WORDS =
-  /\b(investiga|compara|analiza|resume|resumen|informe|documento|ensayo|bibliograf[ií]a|fuentes|mercado|competencia|explica|r[uú]brica|presentaci[oó]n|propuesta|estrategia)\b/i;
-
-export function classifyRequest(content: string, projectKind: string, hasFolder: boolean): RequestKind {
-  if (CODE_WORDS.test(content) && hasFolder) return 'code';
-  if (RESEARCH_WORDS.test(content) || projectKind === 'research' || projectKind === 'document' || projectKind === 'academic') return 'research';
-  if (projectKind === 'software' && hasFolder && content.length > 280) return 'code';
-  return 'question';
-}
+/** Información reciente: Gemini busca en vivo y fue la más exacta; Codex usa una copia guardada; Claude solo busca en proyectos de investigación. */
+const RECENT_PREFERENCES: AgentId[] = ['gemini', 'codex', 'claude'];
 
 // ---------- Disyuntor (estado de salud por IA) ----------
 
@@ -150,6 +142,24 @@ function medianDurations(db: Db): Partial<Record<AgentId, number>> {
   return out;
 }
 
+/** Papel de cada IA en el equipo. Ninguno admite la IA local. */
+export type TeamRole = 'plan' | 'execute' | 'review' | 'review_strict';
+
+const ROLE_PREFERENCES: Record<TeamRole, AgentId[]> = {
+  plan: ['claude', 'codex', 'gemini'],
+  execute: ['codex', 'claude', 'gemini'],
+  review: ['gemini', 'claude', 'codex'],
+  /** Cambios delicados y trabajos escritos importantes. */
+  review_strict: ['claude', 'gemini', 'codex'],
+};
+
+/** Mejor IA disponible para un papel. `prefer` conserva a quien ya tiene el contexto. */
+export function chooseForRole(db: Db, role: TeamRole, options: { exclude?: AgentId[]; prefer?: AgentId | null } = {}, now = new Date()): AgentId | null {
+  const avail = availability(db, now);
+  const order = ROLE_PREFERENCES[role].filter((a) => avail[a].ok && !(options.exclude ?? []).includes(a));
+  return options.prefer && order.includes(options.prefer) ? options.prefer : (order[0] ?? null);
+}
+
 export interface RouteDecision {
   agent: AgentId;
   kind: RequestKind;
@@ -165,10 +175,12 @@ export function chooseAgent(
 ): RouteDecision | null {
   const kind = classifyRequest(input.content, input.projectKind, input.hasFolder);
   const avail = availability(db, now);
-  let order = PREFERENCES[kind].filter((a) => avail[a].ok && !(input.exclude ?? []).includes(a));
+  const recent = kind !== 'code' && needsWeb(input.content);
+  const preferences = recent ? RECENT_PREFERENCES : PREFERENCES[kind];
+  let order = preferences.filter((a) => avail[a].ok && !(input.exclude ?? []).includes(a));
   if (!order.length) return null;
-  let reason = `Elegida automáticamente para ${KIND_LABEL[kind]}`;
-  if (kind === 'question') {
+  let reason = `Elegida automáticamente para ${recent ? 'buscar información reciente' : KIND_LABEL[kind]}`;
+  if (kind === 'question' && !recent) {
     const med = medianDurations(db);
     const measured = order.filter((a) => a !== 'local' && med[a] !== undefined);
     if (measured.length >= 2) {
@@ -176,7 +188,7 @@ export function chooseAgent(
       reason = 'Elegida automáticamente por ser la más rápida en tus respuestas recientes';
     }
   }
-  const first = PREFERENCES[kind][0]!;
+  const first = preferences[0]!;
   if (!avail[first].ok && !(input.exclude ?? []).includes(first)) reason += ` (${AGENT_INFO[first].name}: ${avail[first].reason})`;
   return { agent: order[0]!, kind, reason };
 }

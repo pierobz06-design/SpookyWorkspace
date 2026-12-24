@@ -50,7 +50,7 @@ test('ajustes: lectura con valores por defecto y cambios validados', async () =>
     maxConcurrency: 1,
     projectsDefaultRoot: 'C:\\SpookyProjects',
     vscodeAutoOpen: false,
-    agentsDefault: 'claude',
+    agentsDefault: 'auto',
     agentsDisabled: [],
     agentsFailover: true,
     budgetDailyRuns: 60,

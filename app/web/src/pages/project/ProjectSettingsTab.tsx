@@ -121,10 +121,29 @@ export default function ProjectSettingsTab({ project, onChanged }: { project: Pr
         <div className="group">
           <div className="row">
             <div className="row-main">
+              <label className="row-title" htmlFor="ps-team">
+                Trabajo en equipo
+              </label>
+              <div className="row-subtitle">
+                En modo Auto, los cambios grandes o delicados los planifica una IA, los hace otra y los revisa una distinta, con hasta dos correcciones. Lo demás lo hace una sola y otra lo revisa si faltan pruebas.
+              </div>
+            </div>
+            <input
+              id="ps-team"
+              type="checkbox"
+              role="switch"
+              className="switch"
+              checked={project.options.team}
+              disabled={busy}
+              onChange={(e) => void update({ options: { team: e.target.checked } }, e.target.checked ? 'Trabajo en equipo activado.' : 'Trabajo en equipo desactivado.')}
+            />
+          </div>
+          <div className="row">
+            <div className="row-main">
               <label className="row-title" htmlFor="ps-review">
                 Revisión independiente
               </label>
-              <div className="row-subtitle">Cuando una IA aplica cambios, otra IA distinta los revisa en solo lectura y publica su revisión en el chat. Ninguna IA aprueba su propio trabajo.</div>
+              <div className="row-subtitle">Otra IA revisa siempre los cambios, también los pequeños o los que pides a una IA concreta. Ninguna IA aprueba su propio trabajo.</div>
             </div>
             <input
               id="ps-review"

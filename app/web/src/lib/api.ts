@@ -10,7 +10,7 @@ export interface Settings {
   maxConcurrency: number;
   projectsDefaultRoot: string;
   vscodeAutoOpen: boolean;
-  agentsDefault: AgentId;
+  agentsDefault: AgentChoice;
   agentsDisabled: AgentId[];
   agentsFailover: boolean;
   budgetDailyRuns: number;
@@ -88,7 +88,7 @@ export interface Project {
   lastOpenedAt: string | null;
   folderExists: boolean | null;
   watching: boolean;
-  options: { collabReview: boolean; economy: boolean };
+  options: { collabReview: boolean; economy: boolean; team: boolean };
 }
 
 export interface Conversation {
@@ -152,6 +152,35 @@ export interface AgentRun {
   project_id: string | null;
 }
 
+export type WorkSize = 'small' | 'medium' | 'large';
+
+/** Trabajo en equipo de una conversación (Fase 18). */
+export interface TeamSummary {
+  id: string;
+  kind: 'code' | 'text';
+  size: WorkSize;
+  sensitive: boolean;
+  status: 'planning' | 'awaiting' | 'working' | 'reviewing' | 'fixing' | 'done' | 'stopped';
+  steps: number;
+  step: number;
+  round: number;
+  testCommand: string | null;
+  testStatus: 'passed' | 'failed' | 'skipped' | null;
+  reviewResult: 'approved' | 'changes' | 'unclear' | 'skipped' | null;
+  note: string;
+  members: { role: string; agent: AgentId; status: string; inputTokens: number | null; outputTokens: number | null; durationMs: number | null }[];
+}
+
+export interface TeamStats {
+  group: WorkSize | 'direct';
+  jobs: number;
+  finished: number;
+  approvedFirst: number;
+  reviewed: number;
+  medianTokens: number | null;
+  medianSeconds: number | null;
+}
+
 export interface Message {
   id: string;
   role: 'user' | 'assistant' | 'system';
@@ -163,6 +192,7 @@ export interface Message {
   route: string | null;
   rating: 1 | -1 | null;
   memoryProposals: number;
+  label: string | null;
   attachments: { id: string; name: string; mime: string; size: number }[];
   reply: { taskId: string; status: string } | null;
 }
@@ -709,12 +739,12 @@ export const api = {
   conversations: (projectId: string) => request<{ conversations: Conversation[] }>('GET', `/api/projects/${projectId}/conversations`),
   createConversation: (projectId: string) => request<Conversation>('POST', `/api/projects/${projectId}/conversations`, {}),
   updateConversation: (id: string, patch: { title?: string; archived?: boolean }) => request<{ updated: boolean }>('PATCH', `/api/conversations/${id}`, patch),
-  messages: (conversationId: string) => request<{ messages: Message[] }>('GET', `/api/conversations/${conversationId}/messages`),
+  messages: (conversationId: string) => request<{ messages: Message[]; team: TeamSummary | null }>('GET', `/api/conversations/${conversationId}/messages`),
   sendMessage: (conversationId: string, content: string, attachments: { name: string; mime: string; data: string }[], agent: AgentChoice) =>
     request<Message>('POST', `/api/conversations/${conversationId}/messages`, attachments.length ? { content, attachments, agent } : { content, agent }),
   approveProposal: (messageId: string) => request<Message>('POST', `/api/messages/${messageId}/approve`, {}),
   agents: (refresh = false) =>
-    request<{ agents: AgentStatus[]; default: AgentId; maxConcurrency: number; runs: AgentRun[]; failover: boolean; budget: BudgetState; stats: AgentStats[] }>('GET', `/api/agents${refresh ? '?refresh=1' : ''}`),
+    request<{ agents: AgentStatus[]; default: AgentChoice; maxConcurrency: number; runs: AgentRun[]; failover: boolean; budget: BudgetState; stats: AgentStats[]; teamStats: TeamStats[] }>('GET', `/api/agents${refresh ? '?refresh=1' : ''}`),
   memories: (status?: string, q?: string) => request<{ memories: Memory[] }>('GET', `/api/memories?${new URLSearchParams({ ...(status ? { status } : {}), ...(q ? { q } : {}) })}`),
   createMemory: (body: { scope: 'global' | 'project'; projectId?: string; kind: MemoryKind; content: string; evidence?: string; confidence?: Memory['confidence'] }) => request<Memory>('POST', '/api/memories', body),
   updateMemory: (id: string, patch: Partial<Pick<Memory, 'content' | 'kind' | 'status' | 'evidence' | 'confidence' | 'validUntil' | 'scope'>>) => request<Memory>('PATCH', `/api/memories/${id}`, patch),

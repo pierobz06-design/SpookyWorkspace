@@ -29,9 +29,9 @@ Cada IA se usa **solo con su herramienta oficial y tu propia sesión**. SpookyWo
 | Claude | Extensión **Claude Code** de VS Code | Tu plan de Claude (Pro, Max…) |
 | Codex | Extensión **ChatGPT/Codex** de VS Code | Tu plan de ChatGPT |
 | Gemini | Agentes IA → **Iniciar sesión** (abre Antigravity CLI) | Tu cuenta de Google |
-| IA local | Nada: Ollama ya está instalado con el modelo Llama 3.2 3B (no hace falta cuenta) | Gratis, sin Internet; solo responde y usa ~2,6 GB de RAM mientras trabaja |
+| IA local | Nada: Ollama ya está instalado con el modelo Llama 3.2 3B (no hace falta cuenta) | Gratis, sin Internet; solo responde preguntas y textos sencillos (nunca código ni revisiones) y usa ~2,6 GB de RAM mientras trabaja |
 
-- **Desactivar una IA:** Agentes IA → interruptor de esa IA. El modo **Auto** del chat elige entre las activas y salta a otra si una se queda sin cuota (relevo).
+- **Desactivar una IA:** Agentes IA → interruptor de esa IA. El modo **Auto** del chat (el predeterminado) reparte el trabajo entre las activas y salta a otra si una se queda sin cuota (relevo).
 - **Si cambias de plan** (por ejemplo, de Plus a Free): no hay que configurar nada. Cuando una IA agota su cuota, se pausa sola, Agentes IA muestra el motivo y el relevo usa otra. **Quitar pausa** la reactiva (por ejemplo, tras renovar el plan).
 - **Presupuesto diario** de ejecuciones: Agentes IA → Presupuesto. Al agotarse, se detiene y te avisa en Inicio. Costos y límites: [docs/COST_CONTROL.md](docs/COST_CONTROL.md).
 
@@ -65,7 +65,8 @@ Registro del servidor: `data\production\logs\server.log`.
 | Usar una carpeta que ya tengo | Proyectos → **Importar carpeta** → Examinar… Esa carpeta queda autorizada; tus archivos no se mueven ni se copian. |
 | Trabajar en VS Code | Botón **Abrir en VS Code** del proyecto o de cada archivo (reutiliza la ventana si ya está abierta). Lo que guardes allí se ve en Archivos y queda en el Historial. |
 | Ejecutar o previsualizar | Pestaña **Ejecución**: escribe `npm run dev` (o elige una sugerencia). Si inicia un servidor local, aparece **Vista previa**. |
-| Pedir algo a una IA | Pestaña **Chat**: elige Auto, Claude, Codex o Gemini y escribe. La respuesta aparece en vivo; puedes **Detener**. Adjuntos de hasta 15 MB. |
+| Pedir algo a las IA | Pestaña **Chat**: escribe lo que necesitas y deja **Auto**. Lo pequeño lo hace una sola IA; lo grande o delicado lo planifica Claude, lo hace Codex y lo revisa otra IA, con hasta dos correcciones. Lo que depende de información reciente lo busca Gemini. El panel **Equipo** muestra quién hizo qué y cuántos tokens usó. También puedes elegir una sola IA. La respuesta aparece en vivo; puedes **Detener**. Adjuntos de hasta 15 MB. |
+| Que el equipo pase pruebas | Guarda un comando llamado «Pruebas» en **Ejecución**. Sin él, en modo Supervisado se usa `npm test` si el proyecto lo tiene, y se te avisa antes de aprobar. |
 | Aprobar cambios | En modo **Supervisado** (por defecto), la IA propone y nada cambia hasta que pulsas **Aprobar y aplicar**. Se cambia en Ajustes del proyecto → Modo de supervisión. |
 | Adjuntar PDF, Word o PowerPoint | Arrástralos al chat: la app extrae su texto para que cualquier IA lo lea (un PDF escaneado no tiene texto: se avisa). |
 | Descargar o recuperar un archivo | En Archivos: **Descargar**, y **Versiones** para ver y restaurar una versión anterior (con Git; se puede deshacer). |

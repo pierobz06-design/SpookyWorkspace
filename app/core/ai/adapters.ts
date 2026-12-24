@@ -1,5 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { AGENT_INFO, findBinary, OLLAMA_URL, parseClaudeRateLimit, type AgentId, type QuotaWindow } from './agents.ts';
 
@@ -362,7 +363,28 @@ export const runAgentCli: AgentRunner = (req, callbacks, signal) => {
   return runCli(req, callbacks, signal);
 };
 
-const runCli: AgentRunner = (req, callbacks, signal) =>
+/** Windows limita la línea de comandos a unos 32 000 caracteres (las comillas se escapan y cuentan doble). */
+const MAX_ARG_CHARS = 24_000;
+
+/** Antigravity recibe el texto como argumento: si es largo, viaja en un archivo temporal de solo lectura. */
+export function promptAsFile(req: AgentRequest): { req: AgentRequest; dir: string | null } {
+  if (req.agent !== 'gemini' || req.prompt.length + (req.prompt.match(/["\\]/g)?.length ?? 0) <= MAX_ARG_CHARS) return { req, dir: null };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spooky-'));
+  const file = path.join(dir, 'peticion.md');
+  fs.writeFileSync(file, req.prompt, 'utf8');
+  return { req: { ...req, addDirs: [...(req.addDirs ?? []), dir], prompt: `Lee completo el archivo ${file}: contiene tus reglas y la petición. Síguelo y responde en español.` }, dir };
+}
+
+const runCli: AgentRunner = async (original, callbacks, signal) => {
+  const { req, dir } = promptAsFile(original);
+  try {
+    return await spawnCli(req, callbacks, signal);
+  } finally {
+    if (dir) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+  }
+};
+
+const spawnCli: AgentRunner = (req, callbacks, signal) =>
   new Promise((resolve) => {
     const bin = findBinary(req.agent);
     const base: AgentResult = { ok: false, text: '', sessionId: req.sessionId ?? null, inputTokens: null, outputTokens: null, costUsdEstimated: null, error: null };

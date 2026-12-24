@@ -369,7 +369,7 @@ test('selección automática según el tipo de petición y el rendimiento medido
   assert.equal(classifyRequest('Crea el componente de login en React', 'software', true), 'code');
   assert.equal(classifyRequest('Investiga la competencia en Lima', 'general', false), 'research');
   assert.equal(classifyRequest('¿Qué hora es en Tokio?', 'general', false), 'question');
-  assert.equal(chooseAgent(db, { content: 'Corrige el error del formulario', projectKind: 'software', hasFolder: true })?.agent, 'claude');
+  assert.equal(chooseAgent(db, { content: 'Corrige el error del formulario', projectKind: 'software', hasFolder: true })?.agent, 'codex');
   assert.equal(chooseAgent(db, { content: 'Compara tres proveedores de hosting', projectKind: 'general', hasFolder: false })?.agent, 'gemini');
   // Con mediciones reales, en preguntas gana la más rápida.
   const runs = (agent: string, ms: number) =>

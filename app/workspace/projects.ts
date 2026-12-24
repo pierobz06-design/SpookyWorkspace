@@ -45,9 +45,11 @@ export interface ProjectOptions {
   collabReview: boolean;
   /** Menos razonamiento e historial más corto para ahorrar cuota (§16). */
   economy: boolean;
+  /** En modo Auto, las IA se reparten el trabajo: planificar, hacer, probar y revisar. */
+  team: boolean;
 }
 
-const DEFAULT_OPTIONS: ProjectOptions = { collabReview: false, economy: false };
+const DEFAULT_OPTIONS: ProjectOptions = { collabReview: false, economy: false, team: true };
 
 export class ProjectError extends Error {
   override name = 'ProjectError';
@@ -77,7 +79,7 @@ interface ProjectRow {
 function parseOptions(raw: string | null): ProjectOptions {
   try {
     const o = JSON.parse(raw ?? '{}') as Partial<ProjectOptions>;
-    return { collabReview: o.collabReview === true, economy: o.economy === true };
+    return { collabReview: o.collabReview === true, economy: o.economy === true, team: o.team !== false };
   } catch {
     return { ...DEFAULT_OPTIONS };
   }
@@ -327,6 +329,7 @@ export function updateProject(db: Db, id: string, patch: ProjectPatch, actor = '
         addEvent(db, id, 'project.options', options.collabReview ? 'Revisión independiente activada' : 'Revisión independiente desactivada');
       }
       if (options.economy !== before.options.economy) addEvent(db, id, 'project.options', options.economy ? 'Modo económico activado' : 'Modo económico desactivado');
+      if (options.team !== before.options.team) addEvent(db, id, 'project.options', options.team ? 'Trabajo en equipo activado' : 'Trabajo en equipo desactivado');
     }
     index(db, { id, ...next });
   });

@@ -21,6 +21,7 @@ import { addDelivery, deleteDelivery, getAcademic, saveAcademic, setDeliveryDone
 import { fileHistory, readVersion, restoreVersion, undoRestore } from '../../workspace/versions.ts';
 import { detectGit, gitDiff, gitStatus } from '../../workspace/git.ts';
 import { indexProjectAsync, indexStatus, searchCode } from '../../workspace/repoIndex.ts';
+import { latestTeam } from '../../workspace/team.ts';
 import {
   createProject,
   exportProject,
@@ -62,7 +63,7 @@ const patchBody = z
     instructions: z.string().max(20000),
     supervisionMode: z.enum(SUPERVISION_MODES),
     status: z.enum(['active', 'archived']),
-    options: z.object({ collabReview: z.boolean(), economy: z.boolean() }).partial().strict(),
+    options: z.object({ collabReview: z.boolean(), economy: z.boolean(), team: z.boolean() }).partial().strict(),
   })
   .partial()
   .strict();
@@ -286,7 +287,7 @@ export function registerWorkspaceRoutes(app: FastifyInstance, db: Db, workspace:
   app.get('/api/conversations/:id/messages', async (req) => {
     const { id: conversationId } = id.parse(req.params);
     const q = z.object({ before: z.string().max(40).optional(), limit: z.coerce.number().int().min(1).max(300).default(100) }).parse(req.query ?? {});
-    return { messages: listMessages(db, conversationId, { limit: q.limit, ...(q.before ? { before: q.before } : {}) }) };
+    return { messages: listMessages(db, conversationId, { limit: q.limit, ...(q.before ? { before: q.before } : {}) }), team: latestTeam(db, conversationId) };
   });
   app.post('/api/conversations/:id/messages', { bodyLimit: 40 * 1024 * 1024 }, async (req, reply) => {
     const { id: conversationId } = id.parse(req.params);

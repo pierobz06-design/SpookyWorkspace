@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { IconArrowUp, IconChat, IconCheck, IconPaperclip, IconPlus, IconStop } from '../../components/icons';
 import { EmptyState } from '../../components/ui';
-import { api, type AgentChoice, type AgentId, type AgentStatus, type Conversation, type Message, type Project } from '../../lib/api';
+import { api, type AgentChoice, type AgentId, type AgentStatus, type Conversation, type Message, type Project, type TeamSummary } from '../../lib/api';
 import { ACADEMIC_SHORTCUTS } from './AcademicSection';
+import { TeamPanel } from './TeamPanel';
 import { formatBytes, timeAgo } from '../../lib/format';
 import { MODE_INFO } from '../../lib/labels';
 import { onLinkClick } from '../../lib/router';
@@ -47,6 +48,7 @@ export default function ChatTab({ project, initialConversation }: { project: Pro
   const [conversations, setConversations] = useState<Conversation[] | null>(null);
   const [current, setCurrent] = useState<string | null>(initialConversation);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [team, setTeam] = useState<TeamSummary | null>(null);
   const [agents, setAgents] = useState<AgentStatus[] | null>(null);
   const [agent, setAgent] = useState<AgentChoice | null>(null);
   const [text, setText] = useState('');
@@ -66,6 +68,7 @@ export default function ChatTab({ project, initialConversation }: { project: Pro
   const loadMessages = useCallback(async (id: string) => {
     const r = await api.messages(id);
     setMessages(r.messages);
+    setTeam(r.team);
   }, []);
 
   useEffect(() => {
@@ -74,8 +77,8 @@ export default function ChatTab({ project, initialConversation }: { project: Pro
       .agents()
       .then((r) => {
         setAgents(r.agents);
-        const preferred = r.agents.find((a) => a.id === r.default && a.available) ?? r.agents.find((a) => a.available);
-        setAgent((cur) => cur ?? preferred?.id ?? r.default);
+        const usable = r.default === 'auto' || r.agents.some((a) => a.id === r.default && a.available);
+        setAgent((cur) => cur ?? (usable ? r.default : 'auto'));
       })
       .catch(() => undefined);
   }, [loadConversations]);
@@ -85,6 +88,7 @@ export default function ChatTab({ project, initialConversation }: { project: Pro
   useEffect(() => {
     if (!current) {
       setMessages([]);
+      setTeam(null);
       return;
     }
     loadMessages(current).catch((e: Error) => setError(e.message));
@@ -136,7 +140,7 @@ export default function ChatTab({ project, initialConversation }: { project: Pro
   };
 
   const send = async () => {
-    const chosen = agent ?? 'claude';
+    const chosen = agent ?? 'auto';
     if (busy || (!text.trim() && files.length === 0)) return;
     setBusy(true);
     setError(null);
@@ -231,7 +235,7 @@ export default function ChatTab({ project, initialConversation }: { project: Pro
                 title="Empieza la conversación"
                 text={
                   <>
-                    Elige la IA abajo, escribe tu petición o pega un prompt largo y adjunta rúbricas, PDF, documentos o imágenes. Modo actual: <strong>{MODE_INFO[project.supervisionMode].label}</strong>{' '}
+                    Escribe tu petición: en Auto, las IA se reparten el trabajo. También puedes elegir una sola abajo o pega un prompt largo y adjunta rúbricas, PDF, documentos o imágenes. Modo actual: <strong>{MODE_INFO[project.supervisionMode].label}</strong>{' '}
                     — {MODE_INFO[project.supervisionMode].text}
                   </>
                 }
@@ -245,7 +249,7 @@ export default function ChatTab({ project, initialConversation }: { project: Pro
                       {m.route && <span className="msg-route"> · {m.route}</span>}
                     </div>
                   )}
-                  {m.role === 'system' && <div className="msg-author">Revisión independiente solicitada</div>}
+                  {m.role === 'system' && <div className="msg-author">{m.label ?? 'Aviso'}</div>}
                   <div className={`msg msg-${m.role}`} data-status={m.status}>
                     {m.status === 'streaming' && !m.content ? <span className="typing" aria-label="Escribiendo">•••</span> : m.content}
                     {m.attachments.length > 0 && (
@@ -310,6 +314,8 @@ export default function ChatTab({ project, initialConversation }: { project: Pro
             )}
           </div>
 
+          {team && team.members.length > 0 && <TeamPanel team={team} />}
+
           {files.length > 0 && (
             <div className="pending-files" aria-label="Archivos para adjuntar">
               {files.map((f, i) => (
@@ -346,10 +352,10 @@ export default function ChatTab({ project, initialConversation }: { project: Pro
               {(['auto', 'claude', 'codex', 'gemini', 'local'] as const).map((id) => {
                 const a = id === 'auto' ? undefined : agents?.find((x) => x.id === id);
                 const available = id === 'auto' ? !noneAvailable : a ? a.available : true;
-                const title = id === 'auto' ? 'SpookyWorkspace elige la IA según la petición y su disponibilidad' : a ? (a.available ? `${a.name} (${a.tool})` : `${a.name}: ${a.unavailableReason ?? 'no disponible'}`) : AGENT_NAMES[id];
+                const title = id === 'auto' ? 'Reparte el trabajo entre las IA según la petición y su disponibilidad' : a ? (a.available ? `${a.name} (${a.tool})` : `${a.name}: ${a.unavailableReason ?? 'no disponible'}`) : AGENT_NAMES[id];
                 return (
                   <label key={id} title={title}>
-                    <input type="radio" name="agent" value={id} checked={(agent ?? 'claude') === id} disabled={!available} onChange={() => setAgent(id)} />
+                    <input type="radio" name="agent" value={id} checked={(agent ?? 'auto') === id} disabled={!available} onChange={() => setAgent(id)} />
                     {AGENT_NAMES[id]}
                   </label>
                 );
@@ -370,7 +376,7 @@ export default function ChatTab({ project, initialConversation }: { project: Pro
               ref={input}
               className="composer-input"
               rows={1}
-              placeholder={`Escribe a ${AGENT_NAMES[agent ?? 'claude']}`}
+              placeholder={(agent ?? 'auto') === 'auto' ? 'Escribe lo que necesitas' : `Escribe a ${AGENT_NAMES[agent!]}`}
               value={text}
               maxLength={100_000}
               onChange={(e) => {

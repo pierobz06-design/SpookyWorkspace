@@ -1,12 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
 import { IconAgent } from '../components/icons';
 import { EmptyState, PageHeader, SectionHeader, StatusDot } from '../components/ui';
-import { api, type AgentId, type AgentRun, type AgentStats, type AgentStatus, type BudgetState, type Settings } from '../lib/api';
+import { api, type AgentChoice, type AgentId, type AgentRun, type AgentStats, type AgentStatus, type BudgetState, type Settings, type TeamStats } from '../lib/api';
 import { formatDateTime, timeAgo } from '../lib/format';
 import { onLinkClick } from '../lib/router';
 import { NightWork } from './agents/NightWork';
 
 const NAMES: Record<AgentId, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', local: 'IA local' };
+const GROUPS: Record<TeamStats['group'], string> = { small: 'Tareas pequeñas', medium: 'Tareas medianas', large: 'Tareas grandes', direct: 'Una sola IA, sin equipo' };
+
+function teamText(s: TeamStats): string {
+  if (!s.jobs) return 'Sin datos todavía.';
+  const cost = s.medianTokens !== null ? `, mediana de ${s.medianTokens.toLocaleString('es-PE')} tokens y ${s.medianSeconds ?? 0} s` : '';
+  if (s.group === 'direct') return `${s.jobs} respuestas con cambios, ${s.finished} correctas${cost}`;
+  const review = s.reviewed ? `, ${s.approvedFirst} de ${s.reviewed} aprobadas sin correcciones` : '';
+  return `${s.jobs} trabajos, ${s.finished} terminados${review}${cost}`;
+}
 const ERROR_LABEL: Record<string, string> = {
   quota: 'cuota agotada',
   auth: 'sin sesión',
@@ -38,6 +47,7 @@ export default function Agents({ settings, onUpdate }: { settings: Settings | nu
   const [runs, setRuns] = useState<AgentRun[]>([]);
   const [budget, setBudget] = useState<BudgetState | null>(null);
   const [stats, setStats] = useState<AgentStats[]>([]);
+  const [teamStats, setTeamStats] = useState<TeamStats[]>([]);
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -49,6 +59,7 @@ export default function Agents({ settings, onUpdate }: { settings: Settings | nu
       setRuns(r.runs);
       setBudget(r.budget);
       setStats(r.stats);
+      setTeamStats(r.teamStats);
     } catch (e) {
       setMessage((e as Error).message);
     } finally {
@@ -148,9 +159,10 @@ export default function Agents({ settings, onUpdate }: { settings: Settings | nu
               <label className="row-title" htmlFor="ag-default">
                 IA predeterminada en el chat
               </label>
-              <div className="row-subtitle">Puedes cambiarla en cada mensaje.</div>
+              <div className="row-subtitle">En Auto, las IA se reparten el trabajo. Puedes cambiarla en cada mensaje.</div>
             </div>
-            <select id="ag-default" className="select" value={settings?.agentsDefault ?? 'claude'} onChange={(e) => void onUpdate({ agentsDefault: e.target.value as AgentId })}>
+            <select id="ag-default" className="select" value={settings?.agentsDefault ?? 'auto'} onChange={(e) => void onUpdate({ agentsDefault: e.target.value as AgentChoice })}>
+              <option value="auto">Auto (equipo)</option>
               {(['claude', 'codex', 'gemini'] as const).map((id) => (
                 <option key={id} value={id}>
                   {NAMES[id]}
@@ -222,6 +234,20 @@ export default function Agents({ settings, onUpdate }: { settings: Settings | nu
                     ? 'Sin respuestas todavía.'
                     : `${s.runs} respuestas · ${s.succeeded} correctas · ${s.failed} con error · ${s.writes} con cambios${s.medianSeconds !== null ? ` · mediana ${s.medianSeconds} s` : ''} · valoradas: ${s.useful} útiles, ${s.notUseful} no útiles`}
                 </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="section" aria-labelledby="ag-team">
+        <SectionHeader title="Trabajo en equipo" id="ag-team" note="Compara resultados y consumo reales antes de decidir si te conviene" />
+        <div className="group">
+          {teamStats.map((s) => (
+            <div key={s.group} className="row">
+              <div className="row-main">
+                <div className="row-title">{GROUPS[s.group]}</div>
+                <div className="row-subtitle">{teamText(s)}</div>
               </div>
             </div>
           ))}

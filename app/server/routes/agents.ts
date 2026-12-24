@@ -13,6 +13,7 @@ import { approveProposal } from '../../workspace/conversations.ts';
 import { ProjectError } from '../../workspace/projects.ts';
 import { agentStats } from '../../workspace/memory.ts';
 import { recentAgentRuns } from '../../workspace/replies.ts';
+import { teamStats } from '../../workspace/team.ts';
 
 export function registerAgentRoutes(app: FastifyInstance, db: Db, cloudDeps: CloudDeps): void {
   // ---------- Trabajo en la nube con la PC apagada (Fase 15, §51) ----------
@@ -81,6 +82,7 @@ export function registerAgentRoutes(app: FastifyInstance, db: Db, cloudDeps: Clo
       maxConcurrency: getSetting(db, 'agents.maxConcurrency'),
       runs: recentAgentRuns(db),
       stats: agentStats(db),
+      teamStats: teamStats(db),
     };
   });
 

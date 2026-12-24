@@ -89,3 +89,10 @@ Solo las **aprobadas** por el usuario son vinculantes.
 | D-082 | 2026-12-05 | Autooptimización: solo el mantenimiento de la base es automático (semanal, con copia previa); todo lo demás es sugerencia con evidencia | §23 | Aplicada |
 | D-083 | 2026-12-05 | IA local con Ollama y Llama 3.2 3B (licencia con uso comercial), autorizado por el usuario: solo responde, último recurso del modo Auto y fuera del trabajo nocturno | §14, §52 | Aplicada |
 | D-084 | 2026-12-06 | Cierre de la Fase 17 aprobado por el usuario. Los límites de Codex Cloud, Free y aprendizaje quedan en la revisión de aceptación | §51, §60–61 | Aplicada |
+| D-085 | 2026-12-24 | Fase 18: en modo Auto las IA trabajan en equipo. Claude planifica lo grande o delicado, Codex ejecuta, Gemini revisa (Claude revisa lo delicado); máximo 2 correcciones; una sola aprobación del usuario en Supervisado | §10, §11, §16 | Aprobada (2026-12-24) |
+| D-086 | 2026-12-24 | Auto es la opción predeterminada del chat. La IA local queda fuera de código, planes y revisiones | §14, D-083 | Aprobada (2026-12-24) |
+| D-087 | 2026-12-24 | No se cambia Ollama por DeepSeek: por Internet es un pago aparte y saca datos; en este equipo un modelo mayor no reemplaza a las IA de suscripción | §14, §52 | Aprobada (2026-12-24) |
+| D-088 | 2026-12-24 | La app ejecuta las pruebas del proyecto sin IA: el comando guardado por el usuario o, solo en Supervisado y anunciado antes de aprobar, `npm test`. Si el script cambia durante el trabajo, no se ejecuta | §53, §58 | Aplicada; revisable |
+| D-089 | 2026-12-24 | El trabajo nocturno sigue con una sola IA, para respetar horario y límite de ejecuciones | §50 | Aplicada; revisable |
+| D-090 | 2026-12-24 | Lo mediano con pruebas nuevas y correctas no pasa por otra revisión: en la comparación real costaba más tiempo y tokens sin mejorar el resultado | §11, §18, D-085 | Aplicada (paso 5 aprobado: si no mejora, reducir) |
+| D-091 | 2026-12-24 | La información reciente la busca Gemini. El límite de D-076 (Claude con búsqueda solo en investigación) se mantiene | §39, §53, D-076 | Aplicada |

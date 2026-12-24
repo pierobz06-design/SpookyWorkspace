@@ -76,12 +76,22 @@ Módulo futuro: `app/business` (Fase 9+).
 - API: `GET/POST /api/projects/:id/index`, `GET /api/projects/:id/code-search?q=`. Interfaz: búsqueda en el código y estado del índice en Archivos.
 
 ## Orquestación (Fase 5, `app/core/ai/router.ts`)
-- **Auto**: tipo de petición (desarrollo, investigación o pregunta, por palabras clave y tipo de proyecto) → orden de preferencia → se descartan las IA no disponibles (desactivadas, sin sesión, en pausa o sin cuota) → en preguntas, la más rápida según la mediana medida. El motivo se guarda en el mensaje y se ve en el chat.
+- **Auto**: tipo de petición (`triage.ts`: desarrollo, investigación o pregunta) → orden de preferencia → se descartan las IA no disponibles (desactivadas, sin sesión, en pausa o sin cuota) → en preguntas, la más rápida según la mediana medida. El motivo se guarda en el mensaje y se ve en el chat.
 - **Relevo**: ante `quota`, `auth`, `not_installed`, `network` o `timeout`, la tarea se cierra y se reencola con otra IA (`failoverFrom`), como máximo 2 veces. La nueva IA recibe el historial e instrucciones de revisar el estado real.
 - **Disyuntor** (`agent_health`): cuota → pausa hasta la renovación conocida (o 30 min); sesión o instalación → 30 min; 3 fallos de red en 10 min → 10 min. Se puede quitar desde Agentes IA.
 - **Presupuesto**: `budget.dailyRuns` (60) y `budget.projectDailyRuns`; al superarlo no se toman tareas (o se aplazan hasta medianoche) y aparece un aviso en Inicio con "Ampliar hoy".
 - **Revisión independiente** (`projects.options.collabReview`): tras escribir cambios se encola una tarea `review` para otra IA, en solo lectura.
 - **Económico** (`projects.options.economy`): menos razonamiento y 6 mensajes de historial.
+
+## Trabajo en equipo (Fase 18, `app/core/ai/triage.ts` y `app/workspace/team.ts`)
+- `assessWork` decide con reglas fijas, sin gastar IA, el tipo (código, investigación o pregunta), el tamaño y si la petición es delicada (acceso, pagos, base de datos, seguridad).
+- Pregunta o tarea pequeña: una sola IA. Información reciente (`needsWeb`): Gemini, y si falta, Codex. Mediana: Codex la hace y Gemini la revisa solo si no hay pruebas nuevas y correctas. Grande: antes planifica Claude y Codex aplica hasta 3 pasos. Delicada: como la grande, pero revisa Claude. Si falta una IA, otra ocupa su puesto; quien escribió no revisa.
+- Cada etapa es una tarea `chat.reply` con `teamId`. El estado está en `team_runs` (migración 17) y el consumo por papel en `agent_runs`.
+- Antes del primer cambio se copia el proyecto en `data/<entorno>/equipo/<id>` (sin secretos ni dependencias, 30 MB como máximo). Quien revisa recibe solo la petición, el plan, las diferencias y el resultado de las pruebas. La copia se borra al terminar.
+- Las pruebas las ejecuta la app. Si fallan, se corrige sin gastar una revisión. Tras 2 correcciones sin éxito, se detiene y avisa.
+- Una IA que retoma su sesión recibe las novedades que escribieron las otras.
+- Sin equipo: IA elegida a mano, opción apagada en Ajustes del proyecto y trabajo nocturno.
+- Comparación con IA reales: `node tools/compare-team.ts CARPETA_VACIA team|claude|codex|gemini [carrito|acceso]` (gasta cuota).
 
 ## IA (Fase 4)
 Flujo: el usuario envía un mensaje eligiendo la IA → se guarda y se encola `chat.reply { agent, phase }` → `ReplyWorker` (1 a la vez por defecto) la toma → arma las instrucciones según el modo de supervisión → ejecuta el CLI oficial en la carpeta del proyecto → va guardando el texto en el mensaje del asistente (la interfaz lo consulta cada 1,2 s mientras responde) → guarda la sesión del agente para la próxima vez → registra el consumo en `agent_runs`.

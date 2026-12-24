@@ -110,7 +110,7 @@ export async function startServer(config: AppConfig, options: StartOptions = {})
   // Respuestas de IA. En pruebas solo se activa con un ejecutor simulado: nunca se gasta cuota real.
   const replies =
     config.env !== 'test' || options.agentRunner
-      ? new ReplyWorker(db, { attachmentsDir: workspace.attachmentsDir, ...(options.agentRunner ? { runner: options.agentRunner } : {}) })
+      ? new ReplyWorker(db, { attachmentsDir: workspace.attachmentsDir, commands: workspace.runner, ...(options.agentRunner ? { runner: options.agentRunner } : {}) })
       : null;
   replies?.start();
   // Estado de las IA en segundo plano: cuando el usuario abra el chat ya estará listo.

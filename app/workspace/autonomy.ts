@@ -131,8 +131,18 @@ export function nightStart(now: Date, from: number): Date {
   return d;
 }
 
+const NIGHT_HEADER = '[Trabajo autónomo nocturno: el usuario no está presente.]';
+const NIGHT_GOAL = '\n\nObjetivo: ';
+
+/** Objetivo escrito por el usuario, sin las reglas fijas; null si no es un mensaje nocturno. */
+export function nightObjective(content: string): string | null {
+  if (!content.startsWith(NIGHT_HEADER)) return null;
+  const at = content.indexOf(NIGHT_GOAL);
+  return at >= 0 ? content.slice(at + NIGHT_GOAL.length) : content;
+}
+
 const NIGHT_RULES = [
-  '[Trabajo autónomo nocturno: el usuario no está presente.]',
+  NIGHT_HEADER,
   'Avanza solo en lo que este objetivo pide. Si necesitas una decisión del usuario, hay un riesgo, o algo implica publicar, enviar, pagar, borrar o salir de la carpeta del proyecto: detente y explica qué decisión queda pendiente.',
   'Al final, resume en 3–5 viñetas: qué hiciste, resultados verificados, problemas y decisiones pendientes.',
 ].join('\n');
@@ -187,7 +197,7 @@ export function autonomyTick(db: Db, attachmentsDir: string, now = new Date()): 
       conversationId = createConversation(db, job.projectId, `Nocturno: ${job.title}`).id;
       run(db, 'UPDATE night_jobs SET conversation_id = ? WHERE id = ?', conversationId, job.id);
     }
-    const msg = postUserMessage(db, conversationId, { content: `${NIGHT_RULES}\n\nObjetivo: ${job.instructions}`, agent: job.agent }, attachmentsDir);
+    const msg = postUserMessage(db, conversationId, { content: `${NIGHT_RULES}${NIGHT_GOAL}${job.instructions}`, agent: job.agent }, attachmentsDir);
     const taskId = getRow<{ task_id: string }>(db, 'SELECT task_id FROM messages WHERE id = ?', msg.id)!.task_id;
     run(db, 'INSERT INTO night_runs (id, job_id, task_id, message_id, started_at) VALUES (?, ?, ?, ?, ?)', randomUUID(), job.id, taskId, msg.id, now.toISOString());
     run(db, 'UPDATE night_jobs SET last_run_at = ? WHERE id = ?', now.toISOString(), job.id);

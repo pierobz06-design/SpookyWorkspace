@@ -38,6 +38,9 @@ const simulatedAgent: AgentRunner = async (req, cb) => {
     return { ok: false, text: '', sessionId: null, inputTokens: null, outputTokens: null, costUsdEstimated: null, error: { kind: 'quota', message: 'Claude alcanzó su límite de uso.' } };
   }
   if (req.prompt.includes('PRUEBA_RELEVO')) return { ok: true, text: `Respondo yo (${req.agent}) porque Claude no pudo.`, sessionId: 's2', inputTokens: 10, outputTokens: 5, costUsdEstimated: null, error: null };
+  if (req.prompt.includes('REVISIÓN INDEPENDIENTE')) {
+    return { ok: true, text: 'El catálogo cumple lo pedido.\n[[VEREDICTO: APROBADO]]', sessionId: null, inputTokens: 700, outputTokens: 20, costUsdEstimated: null, error: null };
+  }
   cb.onSession?.('sesion-simulada');
   if (req.access === 'read') {
     const full = 'Propongo crear catalogo.html con la lista de productos y el carrito.';
@@ -249,6 +252,7 @@ test('chat con IA: respuesta en vivo, propuesta y aplicación solo tras aprobar'
   await page.type('#composer', 'Necesito un catálogo con carrito y pagos.');
   await page.press('Enter');
   await page.waitFor(`document.querySelectorAll('.msg-user').length === 1`);
+  assert.ok((await page.eval<number>(bgLuma('.msg-user'))) < 0.6, 'el mensaje del usuario (texto blanco) tiene fondo de color');
   // Texto parcial: la respuesta se ve mientras se genera.
   await page.waitFor(`(() => { const t = document.querySelector('.msg-assistant')?.textContent ?? ''; return t.length > 5 && !t.includes('carrito.'); })()`, 8000);
   await page.waitFor(`document.querySelector('.msg-assistant[data-status=proposal]')`, 10_000);
@@ -262,6 +266,13 @@ test('chat con IA: respuesta en vivo, propuesta y aplicación solo tras aprobar'
   await page.waitFor(bodyHas('Creé catalogo.html'), 10_000);
   assert.ok(fs.existsSync(path.join(folder, 'catalogo.html')), 'el archivo se creó tras aprobar');
   assert.match(await page.eval<string>('document.querySelector(".messages").innerText'), /Aprobada y aplicada/);
+  // Tarea delicada (pagos): plan, ejecución y revisión, con el resumen del equipo a la vista.
+  await page.waitFor(bodyHas('Trabajo en equipo terminado'), 15_000);
+  await page.waitFor(`document.querySelector('.team-panel')?.textContent.includes('terminado')`, 10_000);
+  await page.click('.team-panel summary');
+  const panel = await page.eval<string>('document.querySelector(".team-panel").textContent');
+  for (const t of ['Planificó: Claude', 'Aplicó: Codex', 'Revisó: Claude', 'tokens']) assert.ok(panel.includes(t), `${t} en: ${panel}`);
+  assert.doesNotMatch(await page.eval<string>('document.querySelector(".messages").innerText'), /VEREDICTO/);
   await settle();
   await page.screenshot(path.join(SHOTS, '12-chat-aplicado.png'));
 });

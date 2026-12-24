@@ -18,7 +18,7 @@ const MAX_FILES = 5000;
 const MAX_FILE_BYTES = 512 * 1024;
 const MAX_INDEXED_TEXT = 200 * 1024;
 const SKIP_FILES = /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|.*\.min\.(js|css)|.*\.map|\.env(\..*)?|.*\.(pem|key|pfx|p12))$/i;
-const SECRET_NAMES = /(^|\/)(\.env(\..*)?|.*\.(pem|key|pfx|p12)|id_rsa.*|credentials.*\.json|secrets?\..*)$/i;
+export const SECRET_NAMES = /(^|\/)(\.env(\..*)?|.*\.(pem|key|pfx|p12)|id_rsa.*|credentials.*\.json|secrets?\..*)$/i;
 
 const LANGS: Record<string, string> = {
   '.ts': 'typescript', '.tsx': 'typescript', '.mts': 'typescript', '.cts': 'typescript',
@@ -123,7 +123,7 @@ export function extract(lang: string | null, text: string): { symbols: RepoSymbo
 }
 
 /** Recorre el proyecto saltando dependencias, compilados, binarios grandes y secretos. */
-function walk(root: string): { rel: string; full: string; size: number; mtimeMs: number }[] {
+export function walk(root: string): { rel: string; full: string; size: number; mtimeMs: number }[] {
   const out: { rel: string; full: string; size: number; mtimeMs: number }[] = [];
   const stack = [''];
   while (stack.length && out.length < MAX_FILES) {

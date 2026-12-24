@@ -1434,32 +1434,32 @@ code,
   gap: 10px;
   margin-bottom: var(--space-3);
 }
-.msg {
+.msg-list .msg {
   max-width: 88%;
   padding: 10px 14px;
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
-.msg[data-dir='out'] {
+.msg-list .msg[data-dir='out'] {
   align-self: flex-end;
   background: color-mix(in srgb, var(--accent-fill) 12%, var(--surface));
 }
-.msg[data-status='draft'] {
+.msg-list .msg[data-status='draft'] {
   background: var(--surface);
   box-shadow: none;
   outline: 1px dashed var(--separator-strong, var(--separator));
 }
-.msg-meta {
+.msg-list .msg-meta {
   font-size: var(--text-xs);
   color: var(--text-muted);
   margin-bottom: 4px;
 }
-.msg-body {
+.msg-list .msg-body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.msg-insights {
+.msg-list .msg-insights {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1467,7 +1467,7 @@ code,
   font-size: var(--text-xs);
   color: var(--text-muted);
 }
-.msg-actions {
+.msg-list .msg-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -1513,4 +1513,35 @@ code,
 }
 .fin-amount.is-expense {
   color: var(--text-muted);
+}
+
+.team-panel {
+  margin: 0 12px 8px;
+  padding: 8px 12px;
+  border: 0.5px solid var(--border-strong);
+  border-radius: 10px;
+  font-size: var(--text-sm);
+}
+.team-panel summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.team-panel ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.team-panel li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 0;
+}
+.team-total {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
 }
