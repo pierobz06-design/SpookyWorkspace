@@ -476,6 +476,7 @@ test('flujo comercial: cotización con motor de precios, aprobación y demo priv
   await page.waitFor(bodyHas('apruébala antes de enviarla'));
   await page.click('dialog[open] .btn', 'Aprobar');
   await page.waitFor(bodyHas('Cotización aprobada'));
+  await page.waitFor(`[...document.querySelectorAll('dialog[open] .btn')].some((b) => b.textContent.includes('Crear demo privada') && !b.disabled)`);
   await page.click('dialog[open] .btn', 'Crear demo privada');
   await page.waitFor(bodyHas('Demo privada creada'));
   await page.waitFor(`[...document.querySelectorAll('dialog[open] .btn')].some((b) => b.textContent.includes('Abrir demo'))`);

@@ -156,12 +156,14 @@ export function homeSummary(db: Db, now = new Date()): HomeSummary {
     attention.push({ id: `failed-${t.id}`, type: 'task_failed', title: taskTitle(t), detail: t.lastError, taskId: t.id, at: t.finishedAt ?? t.updatedAt });
   }
 
+  // Quién trabaja de verdad en cada tarea: con «automático», la tarea no lo dice.
+  const active = new Map(getRows<{ task: string; agent: string; project: string }>(db, "SELECT r.task_id AS task, r.agent, p.name AS project FROM agent_runs r JOIN projects p ON p.id = r.project_id WHERE r.status = 'running'").map((r) => [r.task, `${agentName(r.agent) ?? r.agent}, ${r.project}`]));
   const inProgress: WorkItem[] = queue.list({ status: 'running', limit: 20 }).map((t) => ({
     kind: 'task' as const,
     taskId: t.id,
     projectId: typeof (t.payload as { projectId?: unknown } | null)?.projectId === 'string' ? (t.payload as { projectId: string }).projectId : null,
     title: taskTitle(t),
-    worker: agentName((t.payload as { agent?: unknown } | null)?.agent) ?? t.leaseOwner,
+    worker: active.get(t.id) ?? agentName((t.payload as { agent?: unknown } | null)?.agent) ?? (t.leaseOwner?.startsWith('respuestas-') ? 'Preparando' : t.leaseOwner),
     state: t.cancelRequested ? 'stopping' : 'running',
     detail: null,
   }));

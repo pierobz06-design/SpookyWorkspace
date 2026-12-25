@@ -72,7 +72,7 @@ h2 { font-size: clamp(1.65rem, 3vw, 2.75rem); }
 .cinta i { display: flex; align-items: center; font-style: normal; white-space: nowrap; }
 .cinta i::after { content: ""; width: .55rem; height: .55rem; margin: 0 1.8rem; border-radius: 0 70% 0 70%; background: currentColor; }
 
-.ocasiones, .productos, .pasos, .historia { padding: clamp(3.5rem, 7vw, 6.5rem) var(--margen) 0; }
+.ocasiones, .productos, .pasos, .historia, .servicios { padding: clamp(3.5rem, 7vw, 6.5rem) var(--margen) 0; }
 .ocasiones h2 { margin-bottom: 1.6rem; }
 .mosaico { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
 .ocasion { position: relative; display: grid; align-items: end; min-height: 13rem; border-radius: 1.4rem; background: var(--petalo); text-decoration: none; overflow: hidden; }
@@ -129,6 +129,8 @@ h2 { font-size: clamp(1.65rem, 3vw, 2.75rem); }
 .mensaje div { max-width: 24rem; margin-left: auto; padding: 1rem 1.2rem; border-radius: 1.2rem 1.2rem .2rem; background: var(--fondo); }
 .oscuro .mensaje div { background: var(--suave); }
 
+.servicios ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1.4rem 2.5rem; margin: 1.6rem 0 0; padding: 0; list-style: none; }
+.servicios li { padding-top: 1rem; border-top: 1px solid var(--linea); }
 .historia { display: grid; gap: 1.6rem; align-items: center; }
 .historia .intro { margin: 0; }
 .historia .texto { display: grid; gap: 1rem; max-width: 54ch; font-size: 1.12rem; }

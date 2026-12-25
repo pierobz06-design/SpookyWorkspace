@@ -84,6 +84,9 @@ test('la vitrina arma portada, ocasiones y condolencias, y no enseña un horario
   assert.match(html, /data-entrega="dedicatoria"/);
   assert.doesNotMatch(html, /Horario/);
   assert.ok(fs.existsSync(path.join(dir, 'sitio/letras/aboreto-400.woff2')));
+  const listed = { tipo: 'servicios' as const, titulo: 'Condolencias', items: [{ nombre: 'Manto' }, { nombre: 'Corona' }] };
+  renderSite(dir, 'Prueba', { ...r.design, secciones: r.design.secciones.map((s) => (s.titulo === 'Para acompañar' ? listed : s)) });
+  assert.match(fs.readFileSync(path.join(dir, 'sitio/index.html'), 'utf8'), /class="productos sobria"[\s\S]*manto\.webp/, 'los productos nombrados como servicios salen con foto');
   renderSite(dir, 'Prueba', { ...r.design, plantilla: 'revista' });
   for (const f of ['sitio/tienda.js', 'sitio/letras']) assert.equal(fs.existsSync(path.join(dir, f)), false, f);
 });

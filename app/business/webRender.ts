@@ -293,8 +293,22 @@ function loadPage(folder: string, name: string, design: Design): Page {
   };
 }
 
+/** Una lista de servicios que en realidad nombra productos se pinta con sus fotos y precios. */
+function namedProducts(design: Design, business: BusinessData): Design {
+  const key = (s: string) => plain(s).normalize('NFD').replace(/[^\w ]/g, '').replace(/ +/g, ' ').toLowerCase();
+  const numbers = new Map(business.productos.map((x, i) => [key(x.nombre), i + 1]));
+  return {
+    ...design,
+    secciones: design.secciones.map((s) => {
+      const numeros = s.tipo === 'servicios' ? s.items.flatMap((i) => numbers.get(key(i.nombre)) ?? []) : [];
+      return s.tipo === 'servicios' && numeros.length === s.items.length && numeros.length <= 9 ? { tipo: 'productos' as const, titulo: s.titulo, numeros } : s;
+    }),
+  };
+}
+
 /** Escribe sitio/, functions/ y los documentos de la demo. */
-export function renderSite(folder: string, name: string, design: Design): void {
+export function renderSite(folder: string, name: string, sheet: Design): void {
+  const design = namedProducts(sheet, readBusiness(path.join(folder, SITE_DIR)) ?? emptyBusiness());
   const p = loadPage(folder, name, design);
   const site = path.join(folder, 'sitio');
   const write = (rel: string, content: string) => {

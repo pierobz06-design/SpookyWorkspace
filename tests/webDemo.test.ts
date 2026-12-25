@@ -8,6 +8,7 @@ import { downloadPhotos, NO_PHOTOS } from '../app/business/photos.ts';
 import { auditWeb } from '../app/business/webAudit.ts';
 import { importCatalog, materialPhoto, materialPhotos, openWebDemo, setHiddenPhotos, startWebDemo, webDemoStatus, webHooks } from '../app/business/webDemo.ts';
 import type { AgentRequest, AgentRunner } from '../app/core/ai/adapters.ts';
+import { homeSummary } from '../app/core/home.ts';
 import { getRow, run } from '../app/core/db/database.ts';
 import { setSetting } from '../app/core/settings.ts';
 import { listMessages } from '../app/workspace/conversations.ts';
@@ -113,8 +114,10 @@ function demo(behaviour: (req: AgentRequest, n: number) => string) {
   const opp = saveOpportunity(db, { companyId: company.id, title: 'Página web', need: 'No se encontró una web propia.' });
   const attachments = path.join(dir, 'attachments');
   const calls: AgentRequest[] = [];
+  const working: (string | null | undefined)[] = [];
   const runner: AgentRunner = async (req) => {
     calls.push(req);
+    working.push(homeSummary(db).inProgress[0]?.worker);
     return { ok: true, text: behaviour(req, calls.length), sessionId: `s-${req.agent}`, inputTokens: 100, outputTokens: 10, costUsdEstimated: null, error: null };
   };
   const hooks: WebHooks = { ...webHooks(dir), material: async () => undefined };
@@ -122,7 +125,7 @@ function demo(behaviour: (req: AgentRequest, n: number) => string) {
   const drain = async () => {
     for (let t = worker.tick(); t; t = worker.tick()) await t;
   };
-  return { db, opp, attachments, calls, drain, who: () => calls.map((c) => `${c.agent}:${c.access}`) };
+  return { db, opp, attachments, calls, working, drain, who: () => calls.map((c) => `${c.agent}:${c.access}`) };
 }
 
 test('web demo: Gemini investiga, Codex llena la ficha, la app arma y audita, Claude revisa', async () => {
@@ -168,6 +171,7 @@ test('web demo: la app aplica los cambios de texto de la revisión sin otra vuel
   const r = startWebDemo(t.db, t.opp.id, t.attachments);
   await t.drain();
   assert.deepEqual(t.who(), ['gemini:read', 'codex:read', 'claude:read']);
+  assert.deepEqual(t.working, ['Gemini', 'Codex', 'Claude'].map((a) => `${a}, Demo Cevichería Prueba - Página web`), 'Inicio dice quién trabaja y dónde');
   const team = latestTeam(t.db, r.conversationId)!;
   assert.deepEqual([team.status, team.reviewResult], ['done', 'approved']);
   const html = fs.readFileSync(path.join(getProject(t.db, r.projectId).path!, 'sitio/index.html'), 'utf8');

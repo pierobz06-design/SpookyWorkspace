@@ -194,7 +194,7 @@ export function researchPrompt(folder: string, info: { company: string; industry
 
 const SHAPE = `{"plantilla":"${Object.keys(TEMPLATES).join('|')}","colores":{"fondo":"#rrggbb","tinta":"#rrggbb","acento":"#rrggbb"},"titular":"máx 80","bajada":"máx 240","boton":"máx 32, para escribir o pedir por WhatsApp, no para ver el catálogo","descripcion":"para buscadores, máx 170","fotos":[números de producto para la portada, con foto: 4 en vitrina, 1 en las demás],"franja":[solo en vitrina, 3 a 5 datos ciertos del negocio, máx 36 cada uno],"secciones":[2 a 6, en el orden que convenga]}
 Secciones posibles:
-{"tipo":"productos","titulo":"","texto":"opcional","numeros":[3 a 9 números de producto]}
+{"tipo":"productos","titulo":"","texto":"opcional","numeros":[2 a 9 números de producto]}
 {"tipo":"historia","titulo":"","texto":"máx 900"}
 {"tipo":"servicios","titulo":"","items":[{"nombre":"","texto":"opcional"}]}
 {"tipo":"pasos","titulo":"","items":[{"nombre":"","texto":""}]}  (2 a 4, por ejemplo cómo pedir)
