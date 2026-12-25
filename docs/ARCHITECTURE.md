@@ -83,9 +83,14 @@ Módulo futuro: `app/business` (Fase 9+).
 - **Revisión independiente** (`projects.options.collabReview`): tras escribir cambios se encola una tarea `review` para otra IA, en solo lectura.
 - **Económico** (`projects.options.economy`): menos razonamiento y 6 mensajes de historial.
 
+## Buscador de clientes y web demo (`app/business/`)
+- `finder.ts` busca en segundo plano, una búsqueda a la vez. Une Google Places (`places.ts`, si hay clave) con la investigación de Gemini, visita cada web con `prospect.ts` y aplica reglas fijas. Tablas `prospect_searches` y `prospects` (migración 20). Lo de Google vive en memoria: al reiniciar hay que volver a buscar.
+- `webDemo.ts` crea el proyecto y un equipo con `profile` web. `ReplyWorker` recibe dos funciones de la app: descargar fotos (`photos.ts`) y auditar (`webAudit.ts`), que ocupa el lugar de las pruebas.
+- `app/workspace/lessons.ts` guarda `data/<entorno>/lecciones.md`. Quien corrige termina con una línea [[LECCION: ...]].
+
 ## Trabajo en equipo (Fase 18, `app/core/ai/triage.ts` y `app/workspace/team.ts`)
 - `assessWork` decide con reglas fijas, sin gastar IA, el tipo (código, investigación o pregunta), el tamaño y si la petición es delicada (acceso, pagos, base de datos, seguridad).
-- Pregunta o tarea pequeña: una sola IA. Información reciente (`needsWeb`): Gemini, y si falta, Codex. Mediana: Codex la hace y Gemini la revisa solo si no hay pruebas nuevas y correctas. Grande: antes planifica Claude y Codex aplica hasta 3 pasos. Delicada: como la grande, pero revisa Claude. Si falta una IA, otra ocupa su puesto; quien escribió no revisa.
+- Por defecto trabaja una sola IA, sea cual sea el tamaño. Información reciente (`needsWeb`): Gemini, y si falta, Codex. Código delicado: planifica Claude, Codex aplica hasta 3 pasos y revisa Claude. Web para un cliente: investiga Gemini, construye Codex y revisa Claude. Con la revisión independiente activada en el proyecto, otra IA revisa siempre. Si falta una IA, otra ocupa su puesto; quien escribió no revisa.
 - Cada etapa es una tarea `chat.reply` con `teamId`. El estado está en `team_runs` (migración 17) y el consumo por papel en `agent_runs`.
 - Antes del primer cambio se copia el proyecto en `data/<entorno>/equipo/<id>` (sin secretos ni dependencias, 30 MB como máximo). Quien revisa recibe solo la petición, el plan, las diferencias y el resultado de las pruebas. La copia se borra al terminar.
 - Las pruebas las ejecuta la app. Si fallan, se corrige sin gastar una revisión. Tras 2 correcciones sin éxito, se detiene y avisa.

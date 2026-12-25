@@ -2,7 +2,7 @@
 
 Aplicación local para gestionar proyectos académicos, personales y profesionales, investigación y negocios con ayuda de Claude, Codex y Gemini. Funciona en tu PC: los datos son tuyos y no dependen de ninguna suscripción.
 
-> **Estado:** Fases 1 a 16 hechas; Fase 17 (expansión) en curso. Avance detallado: [docs/PROGRESS.md](docs/PROGRESS.md) · requisito por requisito: [docs/TRACEABILITY.md](docs/TRACEABILITY.md).
+> **Estado:** Fases 1 a 17 cerradas; las fases 18 y 19 están por validar con uso real. Avance detallado: [docs/PROGRESS.md](docs/PROGRESS.md) · requisito por requisito: [docs/TRACEABILITY.md](docs/TRACEABILITY.md).
 
 ## Qué hace cada sección
 | Sección | Para qué sirve |
@@ -64,13 +64,24 @@ Registro del servidor: `data\production\logs\server.log`.
 | Usar una carpeta que ya tengo | Proyectos → **Importar carpeta** → Examinar… Esa carpeta queda autorizada; tus archivos no se mueven ni se copian. |
 | Trabajar en VS Code | Botón **Abrir en VS Code** del proyecto o de cada archivo (reutiliza la ventana si ya está abierta). Lo que guardes allí se ve en Archivos y queda en el Historial. |
 | Ejecutar o previsualizar | Pestaña **Ejecución**: escribe `npm run dev` (o elige una sugerencia). Si inicia un servidor local, aparece **Vista previa**. |
-| Pedir algo a las IA | Pestaña **Chat**: escribe lo que necesitas y deja **Auto**. Lo pequeño lo hace una sola IA; lo grande o delicado lo planifica Claude, lo hace Codex y lo revisa otra IA, con hasta dos correcciones. Lo que depende de información reciente lo busca Gemini. El panel **Equipo** muestra quién hizo qué y cuántos tokens usó. También puedes elegir una sola IA. La respuesta aparece en vivo; puedes **Detener**. Adjuntos de hasta 15 MB. |
+| Pedir algo a las IA | Pestaña **Chat**: escribe lo que necesitas y deja **Auto**. Trabaja una sola IA. Solo lo delicado (seguridad, pagos o datos) lo planifica Claude, lo hace Codex y lo revisa otra, con hasta dos correcciones. Para que otra IA revise siempre, activa **Revisión independiente** en Ajustes del proyecto. Lo que depende de información reciente lo busca Gemini. El panel **Equipo** muestra quién hizo qué y cuántos tokens usó. También puedes elegir una sola IA. La respuesta aparece en vivo; puedes **Detener**. Adjuntos de hasta 15 MB. |
 | Que el equipo pase pruebas | Guarda un comando llamado «Pruebas» en **Ejecución**. Sin él, en modo Supervisado se usa `npm test` si el proyecto lo tiene, y se te avisa antes de aprobar. |
 | Aprobar cambios | En modo **Supervisado** (por defecto), la IA propone y nada cambia hasta que pulsas **Aprobar y aplicar**. Se cambia en Ajustes del proyecto → Modo de supervisión. |
 | Adjuntar PDF, Word o PowerPoint | Arrástralos al chat: la app extrae su texto para que cualquier IA lo lea (un PDF escaneado no tiene texto: se avisa). |
 | Descargar o recuperar un archivo | En Archivos: **Descargar**, y **Versiones** para ver y restaurar una versión anterior (con Git; se puede deshacer). |
 | Trabajos de la universidad | Crea el proyecto como **Académico** y completa Ajustes → Datos académicos (curso, requisitos, rúbrica y entregas). |
 | Dejar de usar un proyecto | Ajustes → Archivar (reversible) o **Quitar** (borra el historial en la app, **nunca tus archivos**). |
+
+## Buscar clientes y preparar su web demo
+1. Clientes, **Buscar clientes**: escribe un rubro y una zona, por ejemplo restaurantes y Ate. Gemini busca negocios en Internet y la app revisa sus webs. Verás lo que se les ve pendiente y una sugerencia, que no es un diagnóstico.
+2. **Aprueba** o **descarta** cada negocio. Al aprobar se registran la empresa y la oportunidad.
+3. En la oportunidad, **Hacer web demo**: Gemini investiga, Codex construye, la app audita la seguridad y Claude revisa al final. Se guarda en una carpeta nueva y no se publica nada. **Auditar web** repite la comprobación cuando quieras.
+
+Claves opcionales, en Configuración, **Claves de servicios**:
+- **Google Places**, para ver también negocios y calificaciones de Google Maps. En Google Cloud, activa Places API (New), crea una clave limitada a esa API y ponle un tope de consultas. Google pide una cuenta de facturación. La app hace como máximo 300 consultas al mes.
+- **Pexels**, para usar fotos con licencia libre. Es gratis. Sin ella, las webs llevan ilustraciones propias.
+
+Lo que falla en un proyecto se anota en pocas líneas en Memoria, **Lecciones**, y las IA lo leen al empezar el siguiente. Puedes editarlo.
 
 ## Trabajo mientras no estás
 - **Con la PC encendida:** Agentes IA → **Trabajo nocturno**. Añade objetivos por proyecto y activa el horario (desactivado por defecto). Se detiene por horario, presupuesto, cuota, parada de emergencia o errores repetidos, y deja un informe en Inicio.

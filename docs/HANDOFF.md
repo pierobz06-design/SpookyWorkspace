@@ -2,26 +2,29 @@
 
 **Actualizado:** 2026-12-24
 
-**La IA local (Ollama) está retirada de la app y del equipo, y se hizo una revisión general de fallos.** La Fase 18 (trabajo en equipo) sigue a la espera de que el usuario la valide con uso real: `docs/fase-18/VALIDACION.md`. Decisiones nuevas: D-092 a D-094.
+**Pasos 2 a 4 del plan hechos: buscador de clientes, web demo por negocio aprobado y archivo de lecciones. También cambió el reparto: una sola IA por defecto.** Falta que el usuario los valide con uso real. Decisiones nuevas: D-095 a D-100.
 
 ## Qué cambió
-- Las preguntas sencillas las responde Gemini; si no está disponible, la más rápida de las otras (`app/core/ai/router.ts`).
-- Migración 18 (quita ajustes y registros de la IA local; lo pendiente pasa a Gemini) y migración 19 (cada cobro queda unido a su cotización).
-- Arranque: se recuperan las tareas y se cierran las respuestas que un corte dejó a medias; un pid reutilizado por otro programa ya no impide abrir (`app/server/start.ts`, `runtime.ts`, `app/workspace/replies.ts`).
-- Corregidos fallos en cotizaciones, finanzas, exportación CSV, mensajes, reuniones, análisis web, entregas académicas, chat y formulario de empresa.
+- Buscador (`app/business/finder.ts`, `places.ts`, rutas en `app/server/routes/finder.ts`, vista `clients/Finder.tsx`). Google Places queda listo para la clave del usuario; sin ella busca solo Gemini.
+- Web demo (`webDemo.ts`, `photos.ts`, `webAudit.ts`): Gemini investiga, Codex construye, la app audita y Claude revisa. Botones Hacer web demo y Auditar web en la oportunidad.
+- Lecciones (`app/workspace/lessons.ts`, pestaña en Memoria) y claves de servicios (`app/core/keys.ts`, sección en Configuración).
+- Reparto (`team.ts`, `replies.ts`): plan y revisión de otra IA solo en lo delicado, en las webs para clientes o con la revisión activada en el proyecto.
+- Migración 20. `prospect.ts` distingue un certificado no válido de una web que no abre.
 
 ## Pruebas
-- Tipos y 216 pruebas correctas; 30 de interfaz con Edge (IA simuladas). No se gastó cuota en IA reales.
-- Sin prueba propia: el cierre anticipado de un CLI mientras recibe la petición (`adapters.ts`) y el cambio rápido de conversación en el chat.
+- Tipos y 230 pruebas correctas; 32 de interfaz con Edge. IA, Google y Pexels simulados: no se gastó cuota.
+- La auditoría de dependencias se probó con npm real.
+- Sin probar con servicios reales: una búsqueda con Gemini, una con Google Places, la descarga de Pexels y una web demo completa.
 
 ## Fallos menores conocidos, sin tocar
+- Los avisos de error 502 y 503 de la app salen como «Error interno», por ejemplo cuando no se puede abrir la web de una empresa (`app/server/app.ts`, manejador de errores).
 - Al editar un contacto no se puede cambiar de empresa. Al quitar la próxima acción de una oportunidad, su seguimiento sigue pendiente.
 - En la propuesta, la suma de las partidas puede diferir del total en céntimos por el redondeo.
 
 ## Por decidir con el usuario
-- Plan del buscador de clientes y de las webs de demostración: no empezar sin su aprobación.
+- Clave de Google Places: pide una cuenta de facturación. Las condiciones de Google también limitan usar sus datos en servicios de listados o directorios; conviene que las lea antes de activarla.
 - Ampliar la búsqueda web de Claude fuera de los proyectos de investigación (D-076) y activar la búsqueda en vivo de Codex.
 
 ## Siguiente paso exacto
-- Reiniciar SpookyWorkspace: al abrir hace una copia de la base y aplica las migraciones 17, 18 y 19. Después, usar Auto en un proyecto real.
+- Reiniciar SpookyWorkspace: al abrir hace una copia de la base y aplica las migraciones que falten. Después, una búsqueda real en Clientes y una web demo de un negocio aprobado.
 - Siguen abiertos de la Fase 17: envío a Codex Cloud (bloqueado por su CLI), adaptación a Free y aprendizaje con uso real.
