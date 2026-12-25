@@ -2,18 +2,19 @@
 
 **Actualizado:** 2026-12-24
 
-**Pasos 2 a 4 del plan hechos: buscador de clientes, web demo por negocio aprobado y archivo de lecciones. También cambió el reparto: una sola IA por defecto.** Falta que el usuario los valide con uso real. Decisiones nuevas: D-095 a D-100.
+**Pasos 2 a 4 del plan hechos: buscador de clientes, web demo por negocio aprobado y archivo de lecciones. También cambió el reparto: una sola IA por defecto.** Falta que el usuario los valide con uso real. Decisiones nuevas: D-095 a D-102.
 
 ## Qué cambió
 - Buscador (`app/business/finder.ts`, `places.ts`, rutas en `app/server/routes/finder.ts`, vista `clients/Finder.tsx`). Google Places queda listo para la clave del usuario; sin ella busca solo Gemini.
 - Web demo (`webDemo.ts`, `photos.ts`, `webAudit.ts`): Gemini investiga, Codex construye, la app audita y Claude revisa. Botones Hacer web demo y Auditar web en la oportunidad.
+- Material del negocio (`siteInfo.ts`): antes de la demo se lee su web actual y se puede importar un catálogo JSON de WebCatalog Extractor. D-101 y D-102.
 - Lecciones (`app/workspace/lessons.ts`, pestaña en Memoria) y claves de servicios (`app/core/keys.ts`, sección en Configuración).
 - Reparto (`team.ts`, `replies.ts`): plan y revisión de otra IA solo en lo delicado, en las webs para clientes o con la revisión activada en el proyecto.
 - Migración 20. `prospect.ts` distingue un certificado no válido de una web que no abre.
 
 ## Pruebas
-- Tipos y 230 pruebas correctas; 32 de interfaz con Edge. IA, Google y Pexels simulados: no se gastó cuota.
-- La auditoría de dependencias se probó con npm real.
+- Tipos y 236 pruebas correctas; 32 de interfaz con Edge. IA, Google y Pexels simulados: no se gastó cuota.
+- La auditoría de dependencias se probó con npm real. La lectura de webs, con dos negocios reales, y la importación, con un catálogo real de 37 productos.
 - Sin probar con servicios reales: una búsqueda con Gemini, una con Google Places, la descarga de Pexels y una web demo completa.
 
 ## Fallos menores conocidos, sin tocar

@@ -75,7 +75,10 @@ Registro del servidor: `data\production\logs\server.log`.
 ## Buscar clientes y preparar su web demo
 1. Clientes, **Buscar clientes**: escribe un rubro y una zona, por ejemplo restaurantes y Ate. Gemini busca negocios en Internet y la app revisa sus webs. Verás lo que se les ve pendiente y una sugerencia, que no es un diagnóstico.
 2. **Aprueba** o **descarta** cada negocio. Al aprobar se registran la empresa y la oportunidad.
-3. En la oportunidad, **Hacer web demo**: Gemini investiga, Codex construye, la app audita la seguridad y Claude revisa al final. Se guarda en una carpeta nueva y no se publica nada. **Auditar web** repite la comprobación cuando quieras.
+3. En la oportunidad, **Hacer web demo**: Gemini investiga, Codex construye, la app audita la seguridad y Claude revisa al final. Se guarda en una carpeta nueva y no se publica nada. Si el negocio ya tiene web, la app lee antes sus textos, contacto, horarios, logo e imágenes para que la demo parta de su información real. **Auditar web** repite la comprobación cuando quieras.
+4. Si tiene tienda online, exporta sus productos en JSON desde WebCatalog Extractor y usa **Importar catálogo** en la oportunidad antes de hacer la demo.
+
+El material del negocio es solo para mostrarle la demo. Para publicarlo necesitas su permiso.
 
 Claves opcionales, en Configuración, **Claves de servicios**:
 - **Google Places**, para ver también negocios y calificaciones de Google Maps. En Google Cloud, activa Places API (New), crea una clave limitada a esa API y ponle un tope de consultas. Google pide una cuenta de facturación. La app hace como máximo 300 consultas al mes.

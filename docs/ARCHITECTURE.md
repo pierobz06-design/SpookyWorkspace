@@ -86,6 +86,7 @@ Módulo futuro: `app/business` (Fase 9+).
 ## Buscador de clientes y web demo (`app/business/`)
 - `finder.ts` busca en segundo plano, una búsqueda a la vez. Une Google Places (`places.ts`, si hay clave) con la investigación de Gemini, visita cada web con `prospect.ts` y aplica reglas fijas. Tablas `prospect_searches` y `prospects` (migración 20). Lo de Google vive en memoria: al reiniciar hay que volver a buscar.
 - `webDemo.ts` crea el proyecto y un equipo con `profile` web. `ReplyWorker` recibe dos funciones de la app: descargar fotos (`photos.ts`) y auditar (`webAudit.ts`), que ocupa el lugar de las pruebas.
+- `siteInfo.ts` lee la web actual del negocio antes de que investigue Gemini y deja `docs/negocio/WEB-ACTUAL.md`, `imagenes/` y, si se importó un JSON de WebCatalog Extractor, `CATALOGO.md`. Los catálogos importados se guardan en `data/<entorno>/catalogos`.
 - `app/workspace/lessons.ts` guarda `data/<entorno>/lecciones.md`. Quien corrige termina con una línea [[LECCION: ...]].
 
 ## Trabajo en equipo (Fase 18, `app/core/ai/triage.ts` y `app/workspace/team.ts`)
