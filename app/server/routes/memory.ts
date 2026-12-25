@@ -17,6 +17,7 @@ import {
   similarMemories,
   updateMemory,
 } from '../../workspace/memory.ts';
+import { MAX_LESSON_CHARS, MAX_LESSONS, readLessons, writeLessons } from '../../workspace/lessons.ts';
 import { ProjectError } from '../../workspace/projects.ts';
 
 const id = z.object({ id: z.uuid() });
@@ -24,7 +25,14 @@ const kind = z.enum(MEMORY_KINDS);
 const confidence = z.enum(['baja', 'media', 'alta']);
 const isoDate = z.string().max(40).nullable();
 
-export function registerMemoryRoutes(app: FastifyInstance, db: Db): void {
+export function registerMemoryRoutes(app: FastifyInstance, db: Db, lessons: string): void {
+  // ---------- Lecciones ----------
+  app.get('/api/lessons', async () => ({ lessons: readLessons(lessons), max: MAX_LESSONS, maxChars: MAX_LESSON_CHARS }));
+  app.put('/api/lessons', async (req) => {
+    const body = z.object({ lessons: z.array(z.string().max(1000)).max(100) }).strict().parse(req.body ?? {});
+    return { lessons: writeLessons(lessons, body.lessons), max: MAX_LESSONS, maxChars: MAX_LESSON_CHARS };
+  });
+
   app.get('/api/memories', async (req) => {
     const q = z
       .object({ status: z.string().max(200).optional(), projectId: z.uuid().optional(), q: z.string().max(200).optional() })

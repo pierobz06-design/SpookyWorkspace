@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, test } from 'node:test';
+import { getOpportunity, saveCompany, saveOpportunity } from '../app/business/crm.ts';
+import { downloadPhotos, NO_PHOTOS } from '../app/business/photos.ts';
+import { auditWeb } from '../app/business/webAudit.ts';
+import { startWebDemo, webHooks } from '../app/business/webDemo.ts';
+import type { AgentRequest, AgentRunner } from '../app/core/ai/adapters.ts';
+import { getRow } from '../app/core/db/database.ts';
+import { setSetting } from '../app/core/settings.ts';
+import { listMessages } from '../app/workspace/conversations.ts';
+import { getProject } from '../app/workspace/projects.ts';
+import { lessonsFile, readLessons } from '../app/workspace/lessons.ts';
+import { extractPhotos, ReplyWorker, type WebHooks } from '../app/workspace/replies.ts';
+import { latestTeam } from '../app/workspace/team.ts';
+import { cleanupTemp, makeTempDir, makeTestDb } from './helpers.ts';
+
+after(cleanupTemp);
+
+const HEADERS = `/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+`;
+const FORM = `<form method="post" action="/api/contacto"><input name="nombre" required maxlength="80"><textarea name="mensaje" maxlength="500"></textarea>
+<input name="trampa" type="text" maxlength="10" tabindex="-1" hidden><div class="cf-turnstile" data-sitekey="1x00000000000000000000AA"></div><a href="/privacidad.html">Privacidad</a><button>Enviar</button></form>`;
+const pageWith = (body: string) =>
+  `<!doctype html><html lang="es"><head><title>Prueba</title><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><link rel="stylesheet" href="estilos.css"></head><body>${body}</body></html>`;
+const FUNCTION = `export async function onRequestPost({ request, env }) {
+  const d = await request.formData();
+  if (d.get('trampa') || String(d.get('nombre')).length > 80) return new Response('no', { status: 400 });
+  await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: d.get('cf-turnstile-response') }) });
+}`;
+
+function write(root: string, files: Record<string, string>) {
+  for (const [rel, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), text);
+  }
+}
+const GOOD = { 'sitio/index.html': pageWith(`<h1>Prueba</h1><p>© 2026</p>${FORM}`), 'sitio/estilos.css': 'body{color:#111}', 'sitio/_headers': HEADERS, 'functions/api/contacto.js': FUNCTION };
+
+test('auditoría web: una web correcta pasa y cada falla se detecta', async () => {
+  const audit = async (files: Record<string, string>, npm: { high: number; other: number } | null = null) => {
+    const root = makeTempDir('web');
+    write(root, { ...GOOD, ...files });
+    return auditWeb(root, { npm: async () => npm });
+  };
+  assert.deepEqual((await audit({})).errors, []);
+  const bad: [string, Record<string, string>, RegExp][] = [
+    ['clave', { 'functions/x.js': "const api_key = 'abcdef1234567890';" }, /clave o contraseña/],
+    ['.env', { '.env': 'X=1' }, /\.env: las claves/],
+    ['script en línea', { 'sitio/index.html': pageWith('<script>alert(1)</script>') }, /script en línea/],
+    ['onclick', { 'sitio/index.html': pageWith('<a href="/x" onclick="x()">x</a>') }, /onclick/],
+    ['script externo', { 'sitio/index.html': pageWith('<script src="https://cdn.example/x.js"></script>') }, /script externo/],
+    ['minificado', { 'sitio/x.min.js': 'eval("1")' }, /usa eval/],
+    ['cabeceras', { 'sitio/_headers': HEADERS.replace(/ {2}Strict.*\n/, '') }, /Strict-Transport-Security/],
+    ['cabeceras solo en una ruta', { 'sitio/_headers': HEADERS.replace('/*', '/otra') }, /falta Content-Security-Policy/],
+    ['csp débil', { 'sitio/_headers': HEADERS.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'") }, /en línea/],
+    ['formulario', { 'sitio/index.html': pageWith('<form method="post"><input name="a" required></form>') }, /campo trampa/],
+    ['sin servidor', { 'functions/api/contacto.js': '' }, /falta la función del servidor/],
+    ['panel', { 'sitio/admin/index.html': pageWith('<h1>Panel</h1>') }, /zona de administración/],
+    ['contraseña', { 'sitio/index.html': pageWith('<input type="password" maxlength="9">') }, /zona de administración/],
+    ['imagen', { 'sitio/index.html': pageWith('<img src="imagenes/no.jpg">') }, /no tiene texto alternativo[\s\S]*no existe la imagen/],
+    ['http', { 'sitio/index.html': pageWith('<a href="http://x.example">x</a>') }, /sin HTTPS/],
+    ['noindex', { 'sitio/index.html': GOOD['sitio/index.html'].replace('noindex', 'index') }, /noindex/],
+    ['emoji', { 'sitio/index.html': pageWith('<p>🍕 Pizza</p>') }, /emojis/],
+    ['sin lock', { 'package.json': '{"dependencies":{"a":"1"}}' }, /sin package-lock/],
+  ];
+  for (const [name, files, re] of bad) assert.match((await audit(files)).errors.join('\n'), re, name);
+  const deps = { 'package.json': '{"dependencies":{"a":"1"}}', 'package-lock.json': '{}' };
+  assert.match((await audit(deps, { high: 2, other: 0 })).errors.join(), /2 dependencias/);
+  const offline = await audit(deps);
+  assert.deepEqual([offline.ok, offline.warnings.length], [true, 1], 'sin conexión se avisa');
+  const access = await audit({ 'sitio/admin/index.html': pageWith('<h1>Panel</h1>'), 'functions/admin/_middleware.js': "request.headers.get('Cf-Access-Jwt-Assertion'); fetch(`https://${env.TEAM}/cdn-cgi/access/certs`)" });
+  assert.deepEqual([access.ok, access.warnings.length], [true, 1]);
+});
+
+test('fotos: solo de Pexels, con créditos; sin clave se piden ilustraciones propias', async () => {
+  const dir = makeTempDir('fotos');
+  const signal = new AbortController().signal;
+  assert.equal(await downloadPhotos(dir, null, ['ceviche'], signal, async () => assert.fail('no debe llamar')), NO_PHOTOS);
+  const photo = (n: number, host = 'images.pexels.com') => ({ url: `https://www.pexels.com/photo/${n}`, photographer: `Autor ${n}`, photographer_url: 'https://www.pexels.com/@a', alt: 'Plato', src: { large: `https://${host}/${n}.jpg` } });
+  const seen: { url: string; auth: string | undefined }[] = [];
+  const note = await downloadPhotos(dir, 'CLAVE', ['ceviche'], signal, async (url, init) => {
+    seen.push({ url, auth: init.headers['Authorization'] });
+    return url.startsWith('https://api.pexels.com/') ? Response.json({ photos: [photo(1, 'malo.example'), photo(2)] }) : new Response('jpg', { headers: { 'content-type': 'image/jpeg' } });
+  });
+  assert.deepEqual(seen.map((s) => s.auth), ['CLAVE', undefined], 'la clave solo va a la API');
+  assert.match(note, /foto-1\.jpg: Plato\. Autor: Autor 2/);
+  assert.ok(fs.existsSync(path.join(dir, 'sitio', 'imagenes', 'foto-1.jpg')));
+  assert.match(fs.readFileSync(path.join(dir, 'docs', 'CREDITOS-FOTOS.md'), 'utf8'), /Autor 2/);
+  assert.deepEqual(extractPhotos('Plan\n[[FOTOS: ceviche peruano; mercado]]'), { text: 'Plan', queries: ['ceviche peruano', 'mercado'] });
+});
+
+function demo(behaviour: (req: AgentRequest, n: number, folder: string) => string) {
+  const dir = makeTempDir('demo');
+  const { db } = makeTestDb(dir);
+  setSetting(db, 'projects.defaultRoot', path.join(dir, 'Proyectos'));
+  const company = saveCompany(db, { name: 'Cevichería Prueba', industry: 'restaurantes', city: 'Ate' });
+  const opp = saveOpportunity(db, { companyId: company.id, title: 'Página web', need: 'No se encontró una web propia.' });
+  const attachments = path.join(dir, 'attachments');
+  const calls: AgentRequest[] = [];
+  const runner: AgentRunner = async (req) => {
+    calls.push(req);
+    return { ok: true, text: behaviour(req, calls.length, req.cwd), sessionId: `s-${req.agent}`, inputTokens: 1, outputTokens: 1, costUsdEstimated: null, error: null };
+  };
+  const asked: string[][] = [];
+  const hooks: WebHooks = { ...webHooks(dir), photos: async (_p, q) => (asked.push(q), 'NOTA_FOTOS') };
+  const worker = new ReplyWorker(db, { attachmentsDir: attachments, runner, web: hooks });
+  const drain = async () => {
+    for (let t = worker.tick(); t; t = worker.tick()) await t;
+  };
+  return { db, opp, attachments, calls, asked, drain, who: () => calls.map((c) => `${c.agent}:${c.access}`) };
+}
+
+test('web demo: Gemini investiga, Codex construye, la app audita y Claude revisa al final', async () => {
+  const t = demo((req, n, folder) => {
+    if (n === 1) return 'Datos confirmados y diseño.\n[[FOTOS: ceviche; puerto]]';
+    if (n === 2) {
+      write(folder, { ...GOOD, 'sitio/_headers': '/*\n  X-Test: 1\n' });
+      return 'Web lista';
+    }
+    if (n === 3) {
+      write(folder, GOOD);
+      return 'Corregido\n[[LECCION: En Cevichería Prueba faltaban las cabeceras de seguridad: escribe _headers desde el inicio]]';
+    }
+    return `Correcto\n[[VEREDICTO: APROBADO]]`;
+  });
+  const r = startWebDemo(t.db, t.opp.id, t.attachments);
+  await t.drain();
+  assert.deepEqual(t.who(), ['gemini:read', 'codex:write', 'codex:write', 'claude:read']);
+  assert.match(t.calls[0]!.prompt, /Hoy es[\s\S]*Reglas de la web demo/);
+  assert.deepEqual(t.asked, [['ceviche', 'puerto']]);
+  assert.match(t.calls[1]!.prompt, /NOTA_FOTOS/);
+  assert.match(t.calls[2]!.prompt, /falta Content-Security-Policy/);
+  assert.match(t.calls[3]!.prompt, /Auditoría web sin errores/);
+  const team = latestTeam(t.db, r.conversationId)!;
+  assert.deepEqual([team.status, team.testStatus, team.reviewResult], ['done', 'passed', 'approved']);
+  assert.doesNotMatch(listMessages(t.db, r.conversationId).map((m) => m.content).join('\n').replace(/^.*Añade una línea.*$/m, ''), /\[\[(FOTOS|LECCION)/);
+  assert.deepEqual(readLessons(lessonsFile(t.attachments)), ['En el cliente faltaban las cabeceras de seguridad: escribe _headers desde el inicio']);
+  const p = getProject(t.db, r.projectId);
+  assert.equal(p.supervisionMode, 'autonomous');
+  assert.equal(getOpportunity(t.db, t.opp.id).projectId, r.projectId);
+  assert.throws(() => startWebDemo(t.db, t.opp.id, t.attachments), /ya tiene un proyecto/);
+  t.db.close();
+});
+
+test('web demo: si la auditoría sigue fallando se detiene y no se da por buena', async () => {
+  const t = demo((req, n, folder) => {
+    if (req.access === 'write') write(folder, { 'sitio/index.html': `<p>${n}</p>` });
+    return 'Plan';
+  });
+  const r = startWebDemo(t.db, t.opp.id, t.attachments);
+  await t.drain();
+  assert.deepEqual(t.who(), ['gemini:read', 'codex:write', 'codex:write', 'codex:write']);
+  assert.equal(latestTeam(t.db, r.conversationId)!.status, 'stopped');
+  assert.equal(getRow<{ s: string }>(t.db, 'SELECT test_status AS s FROM team_runs')!.s, 'failed');
+  t.db.close();
+});

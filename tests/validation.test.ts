@@ -29,7 +29,7 @@ test('seguridad: TODAS las rutas de la API rechazan peticiones sin sesión', asy
   const id = '00000000-0000-4000-8000-000000000000';
   // La lista sale de la tabla de rutas del propio servidor: una ruta nueva sin protección
   // haría fallar esta prueba automáticamente.
-  const methods = ['GET', 'POST', 'PATCH', 'DELETE'];
+  const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
   for (const r of registeredRoutes(app)) if (methods.includes(r.method)) routes.push(r);
   const apiRoutes = routes.filter((r) => r.url.startsWith('/api/') || r.url.startsWith('/auth/'));
   assert.ok(apiRoutes.length >= 45, `se esperaban todas las rutas de la API, hay ${apiRoutes.length}`);

@@ -21,6 +21,9 @@ import { registerAgentRoutes } from './routes/agents.ts';
 import { defaultCloudDeps, testCloudDeps, type CloudDeps } from '../workspace/cloud.ts';
 import { registerMemoryRoutes } from './routes/memory.ts';
 import { registerBusinessRoutes } from './routes/business.ts';
+import { registerFinderRoutes } from './routes/finder.ts';
+import { ProspectFinder, type FinderOptions } from '../business/finder.ts';
+import { lessonsFile } from '../workspace/lessons.ts';
 import { registerWorkspaceRoutes } from './routes/workspace.ts';
 import { StaticFiles } from './static.ts';
 
@@ -45,6 +48,8 @@ export interface AppDeps {
   agentRunner?: AgentRunner;
   /** Ejecutor de los CLI en la nube (Fase 15). En pruebas, uno simulado; sin él, nunca se llama a los reales. */
   cloudDeps?: CloudDeps;
+  /** Solo pruebas: buscador de clientes sin conexión. */
+  finder?: Pick<FinderOptions, 'fetcher' | 'analyze'>;
 }
 
 const PUBLIC_EXACT = new Set(['/api/health', '/auth/session', '/theme-init.js', '/favicon.svg']);
@@ -328,8 +333,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   registerWorkspaceRoutes(app, db, workspace);
   registerAgentRoutes(app, db, deps.cloudDeps ?? (config.env === 'test' ? testCloudDeps : defaultCloudDeps));
-  registerMemoryRoutes(app, db);
-  registerBusinessRoutes(app, db, { runner: deps.agentRunner ?? (config.env === 'test' ? null : runAgentCli), workDir: path.join(config.dataDir, 'comercial'), attachmentsDir: workspace.attachmentsDir });
+  registerMemoryRoutes(app, db, lessonsFile(workspace.attachmentsDir));
+  const runner = deps.agentRunner ?? (config.env === 'test' ? null : runAgentCli);
+  const workDir = path.join(config.dataDir, 'comercial');
+  registerBusinessRoutes(app, db, { runner, workDir, attachmentsDir: workspace.attachmentsDir });
+  const finder = new ProspectFinder(db, { dataDir: config.dataDir, workDir, runner, ...deps.finder });
+  registerFinderRoutes(app, db, { finder, dataDir: config.dataDir, attachmentsDir: workspace.attachmentsDir });
+  app.addHook('onClose', async () => finder.stop());
   if (ownsWorkspace) app.addHook('onClose', async () => workspace.dispose());
 
   // --- Interfaz (archivos compilados + rutas de la aplicación de una sola página) ---

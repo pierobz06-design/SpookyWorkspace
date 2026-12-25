@@ -14,13 +14,14 @@ import { approveProposal, createConversation, listMessages, postUserMessage } fr
 import { createProject, updateProject, type SupervisionMode } from '../app/workspace/projects.ts';
 import { ReplyWorker } from '../app/workspace/replies.ts';
 import { addCommand, CommandRunner } from '../app/workspace/runner.ts';
-import { collectChanges, latestTeam, needsReview, type TeamRun, parsePlan, parseVerdict, takeSnapshot, teamStats } from '../app/workspace/team.ts';
+import { collectChanges, latestTeam, needsPlan, needsReview, type TeamRun, parsePlan, parseVerdict, takeSnapshot, teamStats } from '../app/workspace/team.ts';
 import { cleanupTemp, makeTempDir, makeTestDb } from './helpers.ts';
 
 after(cleanupTemp);
 
 const APPROVED = 'Todo correcto.\n[[VEREDICTO: APROBADO]]';
 const CHANGES = 'Falta validar el correo en a.js.\n[[VEREDICTO: CORREGIR]]';
+const SHOP = 'Crea una tienda online desde cero con pago con tarjeta';
 const PLAN = `Crear a.js y b.js.\n[[PASOS]]\n1. Crear a.js con la tienda\n2. Crear b.js con el catálogo\n${PROPOSAL_MARKER}`;
 
 function setup(mode: SupervisionMode, behaviour: (req: AgentRequest, n: number) => Partial<AgentResult>) {
@@ -38,7 +39,11 @@ function setup(mode: SupervisionMode, behaviour: (req: AgentRequest, n: number) 
   };
   const commands = new CommandRunner(db);
   const worker = new ReplyWorker(db, { attachmentsDir: attachments, runner, commands });
-  const send = (content: string) => postUserMessage(db, conv.id, { content, agent: 'auto' }, attachments);
+  /** `reviewed`: con la opción de revisión independiente activada en el proyecto. */
+  const send = (content: string, reviewed = false) => {
+    if (reviewed) updateProject(db, project.id, { options: { collabReview: true } });
+    return postUserMessage(db, conv.id, { content, agent: 'auto' }, attachments);
+  };
   const drain = async () => {
     for (let i = 0; i < 15; i++) {
       const t = worker.tick();
@@ -95,14 +100,12 @@ test('información reciente: la busca Gemini en Internet, y si falta, Codex', as
   t.db.close();
 });
 
-test('lo mediano con pruebas nuevas y correctas no gasta otra revisión; lo grande y lo delicado sí', () => {
-  const run = (x: Partial<TeamRun>) => ({ kind: 'code', size: 'medium', sensitive: false, testStatus: 'passed', ...x }) as TeamRun;
-  assert.equal(needsReview(run({}), false, ['a.js', 'a.test.js']), false);
-  assert.equal(needsReview(run({}), false, ['a.js']), true, 'las pruebas antiguas no cubren lo nuevo');
-  assert.equal(needsReview(run({ testStatus: 'skipped' }), false, ['a.test.js']), true);
-  assert.equal(needsReview(run({ size: 'large' }), false, ['a.test.js']), true);
-  assert.equal(needsReview(run({ sensitive: true }), false, ['a.test.js']), true);
-  assert.equal(needsReview(run({}), true, ['a.test.js']), true, 'el usuario puede exigirla siempre');
+test('una sola IA por defecto: solo lo delicado, las webs de clientes o lo que pida el usuario se revisa', () => {
+  const run = (x: Partial<TeamRun>) => ({ kind: 'code', size: 'medium', sensitive: false, profile: '', ...x }) as TeamRun;
+  for (const size of ['small', 'medium', 'large'] as const) assert.deepEqual([needsPlan(run({ size })), needsReview(run({ size }), false)], [false, false], size);
+  assert.deepEqual([needsPlan(run({ sensitive: true })), needsReview(run({ sensitive: true }), false)], [true, true]);
+  assert.deepEqual([needsPlan(run({ profile: 'web' })), needsReview(run({ profile: 'web' }), false)], [true, true]);
+  assert.equal(needsReview(run({}), true), true, 'el usuario puede exigirla siempre');
   assert.equal(assessWork('Crea acceso.js: la clave se guarda con scrypt', 'software', true).sensitive, true);
 });
 
@@ -154,7 +157,7 @@ test('Gemini recibe los textos largos en un archivo (límite de Windows)', () =>
 
 // ---------- Flujo ----------
 
-test('tarea grande: Claude planifica, apruebas una vez, Codex aplica por pasos y Gemini revisa los cambios', async () => {
+test('tarea delicada: Claude planifica, apruebas una vez, Codex aplica por pasos y Claude revisa los cambios', async () => {
   const t = setup('supervised', (req, n) => {
     if (n === 1) return { text: PLAN };
     if (req.access === 'write') {
@@ -163,13 +166,13 @@ test('tarea grande: Claude planifica, apruebas una vez, Codex aplica por pasos y
     }
     return { text: APPROVED };
   });
-  t.send('Crea una tienda online desde cero');
+  t.send(SHOP);
   await t.drain();
   assert.deepEqual(t.who(), ['claude:read'], 'nada se aplica sin aprobación');
   assert.equal(latestTeam(t.db, t.conv.id)?.status, 'awaiting');
   t.approve();
   await t.drain();
-  assert.deepEqual(t.who(), ['claude:read', 'codex:write', 'codex:write', 'gemini:read']);
+  assert.deepEqual(t.who(), ['claude:read', 'codex:write', 'codex:write', 'claude:read']);
   assert.match(t.calls[1]!.prompt, /SOLO el paso 1 de 2/);
   assert.match(t.calls[1]!.prompt, /Crea una tienda online desde cero/);
   assert.match(t.calls[2]!.prompt, /paso 2 de 2/);
@@ -181,11 +184,28 @@ test('tarea grande: Claude planifica, apruebas una vez, Codex aplica por pasos y
   const team = latestTeam(t.db, t.conv.id)!;
   assert.deepEqual([team.status, team.reviewResult, team.size], ['done', 'approved', 'large']);
   assert.deepEqual(team.members.map((m) => m.role), ['plan', 'apply', 'apply', 'review']);
-  assert.match(listMessages(t.db, t.conv.id).at(-1)!.content, /Gemini revisó el resultado y lo aprobó/);
+  assert.match(listMessages(t.db, t.conv.id).at(-1)!.content, /Claude revisó el resultado y lo aprobó/);
   assert.equal(fs.existsSync(path.join(t.dir, 'equipo', team.id)), false, 'la copia previa se borra al terminar');
   const stats = teamStats(t.db).find((s) => s.group === 'large')!;
   assert.deepEqual([stats.jobs, stats.finished, stats.approvedFirst, stats.medianTokens], [1, 1, 1, 440]);
   t.db.close();
+});
+
+test('encargo grande sin nada delicado: lo hace una sola IA, sin plan aparte ni revisión', async () => {
+  const t = setup('autonomous', () => {
+    t.write('a.js', 'x');
+    return { text: 'Hecho' };
+  });
+  t.send('Crea una tienda online desde cero');
+  await t.drain();
+  assert.deepEqual(t.who(), ['codex:write']);
+  assert.match(latestTeam(t.db, t.conv.id)!.note, /una sola IA, sin pruebas/);
+  const r = setup('conversation', () => ({ text: 'Informe' }));
+  r.send('Investiga la minería para mi tesis');
+  await r.drain();
+  assert.deepEqual(r.who(), ['gemini:read']);
+  t.db.close();
+  r.db.close();
 });
 
 test('delicado: revisa Claude. Pequeño: una sola IA', async () => {
@@ -210,7 +230,7 @@ test('correcciones: vuelve a quien lo hizo y se detiene a las dos rondas', async
     if (req.access === 'write') t.write('a.js', `v${n}`);
     return { text: req.access === 'write' ? 'Hecho' : CHANGES };
   });
-  t.send('Agrega un formulario de contacto');
+  t.send('Agrega un formulario de contacto', true);
   await t.drain();
   assert.deepEqual(t.who(), ['codex:write', 'gemini:read', 'codex:write', 'gemini:read', 'codex:write', 'gemini:read']);
   assert.match(t.calls[2]!.prompt, /Falta validar el correo/);
@@ -227,7 +247,7 @@ test('pruebas: si fallan se corrige sin gastar una revisión; al pasar, se revis
   });
   t.write('t.cjs', "if (require('fs').readFileSync('ok.txt', 'utf8') !== 'bien') { console.error('FALLO_DE_PRUEBA'); process.exit(1); }");
   addCommand(t.db, t.project.id, 'Pruebas', 'node t.cjs');
-  t.send('Agrega un formulario de contacto');
+  t.send('Agrega un formulario de contacto', true);
   await t.drain();
   assert.deepEqual(t.who(), ['codex:write', 'codex:write', 'gemini:read']);
   assert.match(t.calls[1]!.prompt, /FALLO_DE_PRUEBA/);
@@ -245,7 +265,7 @@ test('npm test: se anuncia antes de aprobar y no se ejecuta si el script cambió
     return { text: 'Hecho' };
   });
   t.write('package.json', JSON.stringify({ scripts: { test: 'node --version' } }));
-  t.send('Agrega un formulario de contacto');
+  t.send('Agrega un formulario de contacto', true);
   await t.drain();
   assert.match(listMessages(t.db, t.conv.id).at(-1)!.content, /la app ejecutará las pruebas: npm test/);
   t.approve();
@@ -265,7 +285,7 @@ test('nadie revisa lo suyo: con relevo a mitad, quedan fuera las dos IA que escr
     if (req.access === 'write') t.write('a.js', `completo ${t.calls.length}`);
     return { text: req.access === 'write' ? 'Hecho' : APPROVED };
   });
-  t.send('Agrega un formulario de contacto');
+  t.send('Agrega un formulario de contacto', true);
   await t.drain();
   assert.deepEqual(t.who(), ['codex:write', 'claude:write', 'gemini:read']);
 
@@ -284,7 +304,7 @@ test('si quien revisa falla, revisa otra IA que no haya escrito', async () => {
     if (req.access === 'write') t.write('a.js', 'x');
     return { text: req.access === 'write' ? 'Hecho' : APPROVED };
   });
-  t.send('Agrega un formulario de contacto');
+  t.send('Agrega un formulario de contacto', true);
   await t.drain();
   assert.deepEqual(t.who(), ['codex:write', 'gemini:read', 'claude:read']);
   assert.deepEqual([latestTeam(t.db, t.conv.id)?.status, latestTeam(t.db, t.conv.id)?.reviewResult], ['done', 'approved']);
@@ -293,7 +313,7 @@ test('si quien revisa falla, revisa otra IA que no haya escrito', async () => {
 
 test('responder al plan lo actualiza: solo se puede aprobar el último', async () => {
   const t = setup('supervised', (_req, n) => ({ text: n === 2 ? 'Usa JavaScript.' : PLAN }));
-  t.send('Crea una tienda online desde cero');
+  t.send(SHOP);
   await t.drain();
   t.send('¿Qué lenguaje usa?');
   await t.drain();
@@ -312,7 +332,7 @@ test('responder al plan lo actualiza: solo se puede aprobar el último', async (
 
 test('investigación importante: Gemini redacta y Claude revisa el texto, sin escribir archivos', async () => {
   const t = setup('conversation', (_req, n) => ({ text: n === 1 ? 'Borrador del informe' : n === 2 ? CHANGES : n === 3 ? 'Informe corregido' : APPROVED }));
-  t.send('Investiga la minería para mi tesis');
+  t.send('Investiga la minería para mi tesis', true);
   await t.drain();
   assert.deepEqual(t.who(), ['gemini:read', 'claude:read', 'gemini:read', 'claude:read']);
   assert.match(t.calls[1]!.prompt, /Borrador del informe/);

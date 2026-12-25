@@ -167,6 +167,9 @@ async function readCapped(body: ReadableStream<Uint8Array> | null): Promise<Buff
   return Buffer.concat(chunks);
 }
 
+/** Fallos que también vería un navegador (un intermedio que falta no cuenta: el navegador lo completa). */
+const BAD_CERTIFICATE = new Set(['CERT_HAS_EXPIRED', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_IN_CHAIN', 'ERR_TLS_CERT_ALTNAME_INVALID']);
+
 /** Una visita a la página (con hasta 3 redirecciones, cada una validada). */
 export async function analyzeWebsite(raw: string, deps: { resolve?: Resolver; fetcher?: Fetcher; now?: Date } = {}): Promise<WebAnalysis> {
   let url = await assertPublicUrl(raw, deps.resolve);
@@ -179,7 +182,8 @@ export async function analyzeWebsite(raw: string, deps: { resolve?: Resolver; fe
       let res;
       try {
         res = await fetcher(url.toString(), { headers: { 'user-agent': USER_AGENT, accept: 'text/html,application/xhtml+xml' }, signal: controller.signal });
-      } catch {
+      } catch (error) {
+        if (BAD_CERTIFICATE.has(String((error as { cause?: { code?: unknown } }).cause?.code))) throw new ProjectError(502, 'El certificado de seguridad de la página no es válido: el navegador avisa que no es segura.');
         throw new ProjectError(502, controller.signal.aborted ? 'La página tardó demasiado en responder.' : 'No se pudo abrir la página (sin conexión o el sitio no responde).');
       }
       const location = res.headers.get('location');

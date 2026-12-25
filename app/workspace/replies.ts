@@ -41,6 +41,7 @@ import {
 import { addEvent } from './events.ts';
 import { getProject, type Project } from './projects.ts';
 import { indexProjectAsync, repoMap } from './repoIndex.ts';
+import { addLesson, extractLessons, lessonsFile, lessonsForPrompt } from './lessons.ts';
 import { createMemory, extractMemoryProposals, memoriesForPrompt, skillsForPrompt } from './memory.ts';
 
 /**
@@ -90,6 +91,21 @@ function stageLabel(team: TeamRun, phase: Phase): string {
   return 'Se encarga de la tarea';
 }
 
+/** Lo que la app hace por su cuenta en una demo web. */
+export interface WebHooks {
+  /** Descarga fotos con licencia libre y devuelve la nota para quien construye. */
+  photos: (project: Project, queries: string[], signal: AbortSignal) => Promise<string>;
+  audit: (project: Project, signal: AbortSignal) => Promise<{ ok: boolean; output: string }>;
+}
+const WEB_AUDIT = 'auditoría web de la app';
+
+/** Fotos que pide el plan de una web: [[FOTOS: búsqueda 1; búsqueda 2]]. */
+const PHOTOS_MARKER = /\[\[FOTOS:\s*([^\]]{3,400})\]\]/gi;
+export function extractPhotos(text: string): { text: string; queries: string[] } {
+  const queries = [...text.matchAll(PHOTOS_MARKER)].flatMap((m) => m[1]!.split(';')).map((q) => q.trim()).filter((q) => q.length >= 3).slice(0, 5);
+  return { text: text.replace(PHOTOS_MARKER, '').trim(), queries };
+}
+
 interface Assignment {
   payload: ReplyPayload;
   project: Project;
@@ -102,6 +118,7 @@ export interface ReplyWorkerOptions {
   attachmentsDir: string;
   /** Ejecutor de comandos del proyecto, para las pruebas del equipo. */
   commands?: CommandRunner;
+  web?: WebHooks;
   /** Ejecutor de agentes; en pruebas se sustituye por uno simulado. */
   runner?: AgentRunner;
   owner?: string;
@@ -121,6 +138,7 @@ export class ReplyWorker {
   readonly #runner: AgentRunner;
   readonly #attachmentsDir: string;
   readonly #commands: CommandRunner | undefined;
+  readonly #web: WebHooks | undefined;
   readonly #owner: string;
   readonly #heartbeatMs: number;
   readonly #active = new Map<string, AbortController>();
@@ -133,6 +151,7 @@ export class ReplyWorker {
     this.#runner = options.runner ?? runAgentCli;
     this.#attachmentsDir = options.attachmentsDir;
     this.#commands = options.commands;
+    this.#web = options.web;
     this.#owner = options.owner ?? `respuestas-${process.pid}`;
     this.#heartbeatMs = options.heartbeatMs ?? HEARTBEAT_MS;
   }
@@ -230,7 +249,7 @@ export class ReplyWorker {
     if (team) team = updateTeam(this.#db, team.id, { status: 'planning', taskId: task.id });
     else {
       const work = assessWork(message.content, project.kind, hasFolder);
-      const teamwork = work.kind === 'code' ? canWrite : work.kind === 'research' && work.size === 'large';
+      const teamwork = work.kind === 'code' ? canWrite : work.kind === 'research' && work.size === 'large' && project.options.collabReview;
       if (!teamwork) return null;
       team = createTeam(this.#db, { projectId: project.id, conversationId: payload.conversationId, messageId: payload.messageId, taskId: task.id, request: message.content, work });
     }
@@ -318,7 +337,7 @@ export class ReplyWorker {
             })
           : null;
       const request = team?.request ?? nightObjective(message.content) ?? message.content;
-      const recent = project.kind === 'research' || needsWeb(request);
+      const recent = project.kind === 'research' || (team?.profile === 'web' && phase === 'plan') || needsWeb(request);
       const prompt = buildPrompt({
         agent,
         webToday: recent ? new Date().toLocaleDateString('es-PE', { day: 'numeric', month: 'long', year: 'numeric' }) : null,
@@ -338,6 +357,8 @@ export class ReplyWorker {
         repoMap: map,
         memories: session ? null : memoriesForPrompt(this.#db, project.id, message.content, project.options.economy ? 1000 : 2000),
         skills: skillsForPrompt(this.#db, message.content),
+        lessons: !session && project.kind === 'software' && hasFolder && ['answer', 'plan', 'apply'].includes(phase) ? lessonsForPrompt(lessonsFile(this.#attachmentsDir)) : null,
+        askLesson: project.kind === 'software' && access === 'write',
         academic: project.kind === 'academic' ? academicContext(this.#db, project.id) : null,
       });
 
@@ -458,9 +479,12 @@ export class ReplyWorker {
       recordSuccess(this.#db, agent);
       const proposalParts = extractProposal(result.text);
       const proposal = proposalParts.proposal;
-      const memoryParts = extractMemoryProposals(proposalParts.text);
+      const lessonParts = extractLessons(proposalParts.text);
+      if (project.kind === 'software' && access === 'write') for (const l of lessonParts.lessons) addLesson(this.#db, lessonsFile(this.#attachmentsDir), l);
+      const memoryParts = extractMemoryProposals(lessonParts.text);
       const verdict = phase === 'review' && team ? parseVerdict(memoryParts.text) : null;
-      const planned = parsePlan(memoryParts.text);
+      const photos = team?.profile === 'web' && phase === 'plan' ? extractPhotos(memoryParts.text) : null;
+      const planned = parsePlan(photos?.text ?? memoryParts.text);
       const text = verdict ? verdict.text : planned.plan;
       // Aprendizaje supervisado (§21): lo que la IA propone recordar queda pendiente de validación.
       let learned = 0;
@@ -504,7 +528,7 @@ export class ReplyWorker {
         { durationMs: duration, access, ...(route.route ? { route: route.route } : {}) },
       );
       if (team) {
-        const next = await this.#nextStage({ team, project, phase, agent, access, text, steps: planned.steps, proposal, verdict: verdict?.result ?? null, replyId, message: message.content, tests, cwd, signal: controller.signal });
+        const next = await this.#nextStage({ team, project, phase, agent, access, text, steps: planned.steps, proposal, photos: photos?.queries ?? [], verdict: verdict?.result ?? null, replyId, message: message.content, tests, cwd, signal: controller.signal });
         if (controller.signal.aborted) {
           this.#queue.acknowledgeCancel(task.id, this.#owner);
           return;
@@ -534,8 +558,8 @@ export class ReplyWorker {
 
   /** Texto mientras se escribe, sin las marcas internas. */
   #visible(text: string, phase: Phase): string {
-    const clean = extractMemoryProposals(extractProposal(text).text).text;
-    return phase === 'review' ? parseVerdict(clean).text : parsePlan(clean).plan;
+    const clean = extractMemoryProposals(extractLessons(extractProposal(text).text).text).text;
+    return phase === 'review' ? parseVerdict(clean).text : extractPhotos(parsePlan(clean).plan).text;
   }
 
   /** Lo que dijeron el usuario y otras IA después del último turno de esta (su sesión no lo conoce). */
@@ -565,6 +589,7 @@ export class ReplyWorker {
     text: string;
     steps: string[];
     proposal: boolean;
+    photos: string[];
     verdict: 'approved' | 'changes' | 'unclear' | 'skipped' | null;
     replyId: string;
     message: string;
@@ -597,6 +622,14 @@ export class ReplyWorker {
     }
 
     if ((phase === 'answer' || phase === 'plan') && d.access === 'read') {
+      if (team.profile === 'web' && project.path) {
+        if (!d.text.trim()) return () => stop('La investigación no dejó un plan: vuelve a pedir la web.');
+        const note = this.#web ? await this.#web.photos(project, d.photos, d.signal) : '';
+        return () => {
+          update({ plan: [d.text, note].filter(Boolean).join('\n\n'), planner: agent, steps: d.steps, step: 0, testCommand: WEB_AUDIT });
+          return this.#enqueueStage(team, 'apply', 'working', 'Investigación lista', 'Se construye la web con lo investigado.');
+        };
+      }
       if (d.proposal && project.path) {
         return () => {
           // Un plan nuevo sustituye al anterior: solo se puede aprobar el último.
@@ -625,16 +658,20 @@ export class ReplyWorker {
     }
     const { files } = await collectChanges(this.#teamDir(team.id), d.cwd);
     if (!files.length) return () => (update({ writers }), finish('No hubo cambios en los archivos.'));
-    if (phase === 'answer' && !team.testCommand) {
+    if (phase === 'answer' && team.profile !== 'web' && !team.testCommand) {
       const saved = detectTests(this.#db, project, false);
       if (saved) update({ testCommand: saved.command, testScript: saved.script });
     }
-    const tests = await runTests(team, project, this.#commands, d.signal);
+    let tests: Awaited<ReturnType<typeof runTests>>;
+    if (team.profile === 'web') {
+      const r = await this.#web?.audit(project, d.signal);
+      tests = r ? { status: r.ok ? 'passed' : 'failed', output: r.output } : { status: 'skipped', output: 'La auditoría no está disponible.' };
+    } else tests = await runTests(team, project, this.#commands, d.signal);
     return () => {
       update({ writers, testStatus: tests.status, testOutput: tests.output });
       if (tests.status === 'failed') return fix(`Las pruebas (${team.testCommand}) fallaron:\n${tests.output}`, 'Las pruebas del proyecto fallaron.');
-      if (needsReview({ ...team, testStatus: tests.status }, project.options.collabReview, files.map((f) => f.path))) return review();
-      return finish(tests.status === 'passed' ? 'Hecho y con las pruebas correctas; no hizo falta otra revisión.' : 'Tarea pequeña: hecha, sin pruebas automáticas ni revisión.');
+      if (needsReview(team, project.options.collabReview)) return review();
+      return finish(tests.status === 'passed' ? 'Hecho por una sola IA, con las pruebas correctas.' : 'Hecho por una sola IA, sin pruebas automáticas ni otra revisión. Compruébalo antes de darlo por bueno.');
     };
   }
 

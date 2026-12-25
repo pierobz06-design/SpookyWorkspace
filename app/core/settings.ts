@@ -27,6 +27,8 @@ export const SETTINGS = {
   'backups.retention': z.number().int().min(1).max(100).default(10),
   /** Último mantenimiento automático de la base (Fase 17, §23). */
   'maintenance.lastRun': z.string().max(40).default(''),
+  /** Consultas a Google Places de este mes: la app se detiene mucho antes del cupo gratuito. */
+  'places.usage': z.object({ month: z.string().max(7), count: z.number().int().min(0) }).default({ month: '', count: 0 }),
   'system.emergencyStop': z.boolean().default(false),
   /** Trabajo autónomo nocturno (§50): desactivado hasta que el usuario lo active. */
   'autonomy.enabled': z.boolean().default(false),

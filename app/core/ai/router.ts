@@ -142,10 +142,12 @@ function medianDurations(db: Db): Partial<Record<AgentId, number>> {
 }
 
 /** Papel de cada IA en el equipo. */
-export type TeamRole = 'plan' | 'execute' | 'review' | 'review_strict';
+export type TeamRole = 'plan' | 'plan_web' | 'execute' | 'review' | 'review_strict';
 
 const ROLE_PREFERENCES: Record<TeamRole, AgentId[]> = {
   plan: ['claude', 'codex', 'gemini'],
+  /** Demo web: el plan sale de investigar el negocio en Internet. */
+  plan_web: ['gemini', 'claude', 'codex'],
   execute: ['codex', 'claude', 'gemini'],
   review: ['gemini', 'claude', 'codex'],
   /** Cambios delicados y trabajos escritos importantes. */

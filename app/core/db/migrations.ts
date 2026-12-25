@@ -741,6 +741,44 @@ ALTER TABLE fin_entries ADD COLUMN quote_id TEXT;
 CREATE UNIQUE INDEX idx_fin_quote ON fin_entries(quote_id) WHERE quote_id IS NOT NULL;
 `,
   },
+  {
+    version: 20,
+    name: 'buscador_de_clientes',
+    // De Google solo se guarda el identificador del lugar: sus condiciones no permiten copiar el resto.
+    sql: `
+CREATE TABLE prospect_searches (
+  id         TEXT PRIMARY KEY,
+  industry   TEXT NOT NULL CHECK (length(industry) BETWEEN 2 AND 120),
+  zone       TEXT NOT NULL CHECK (length(zone) BETWEEN 2 AND 120),
+  status     TEXT NOT NULL CHECK (status IN ('running', 'done', 'failed')),
+  note       TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  ended_at   TEXT
+) STRICT;
+CREATE TABLE prospects (
+  id             TEXT PRIMARY KEY,
+  search_id      TEXT NOT NULL REFERENCES prospect_searches(id) ON DELETE CASCADE,
+  origin         TEXT NOT NULL CHECK (origin IN ('web', 'google')),
+  key            TEXT NOT NULL UNIQUE,
+  place_id       TEXT,
+  name           TEXT NOT NULL DEFAULT '',
+  district       TEXT NOT NULL DEFAULT '',
+  website        TEXT NOT NULL DEFAULT '',
+  social         TEXT NOT NULL DEFAULT '',
+  source_url     TEXT NOT NULL DEFAULT '',
+  complaints     TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(complaints)),
+  gaps           TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(gaps)),
+  status         TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'approved', 'discarded')),
+  company_id     TEXT REFERENCES companies(id) ON DELETE SET NULL,
+  opportunity_id TEXT REFERENCES opportunities(id) ON DELETE SET NULL,
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL,
+  CHECK (origin = 'web' OR (name = '' AND district = '' AND website = '' AND social = '' AND source_url = ''))
+) STRICT;
+CREATE INDEX idx_prospects_search ON prospects(search_id, status);
+ALTER TABLE team_runs ADD COLUMN profile TEXT NOT NULL DEFAULT '';
+`,
+  },
 ];
 
 export class MigrationError extends Error {

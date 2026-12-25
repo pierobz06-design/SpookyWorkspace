@@ -33,6 +33,8 @@ export interface TeamRun {
   kind: 'code' | 'text';
   size: WorkSize;
   sensitive: boolean;
+  /** «web»: demo web para un cliente, con investigación, fotos, auditoría de seguridad y revisión. */
+  profile: '' | 'web';
   status: TeamStatus;
   request: string;
   plan: string;
@@ -59,6 +61,7 @@ interface TeamRow {
   kind: TeamRun['kind'];
   size: WorkSize;
   sensitive: number;
+  profile: TeamRun['profile'];
   status: TeamStatus;
   request: string;
   plan: string;
@@ -84,6 +87,7 @@ const toTeam = (r: TeamRow): TeamRun => ({
   kind: r.kind,
   size: r.size,
   sensitive: r.sensitive === 1,
+  profile: r.profile,
   status: r.status,
   request: r.request,
   plan: r.plan,
@@ -106,13 +110,13 @@ export function getTeam(db: Db, id: string): TeamRun | null {
   return r ? toTeam(r) : null;
 }
 
-export function createTeam(db: Db, input: { projectId: string; conversationId: string; messageId: string; taskId: string; request: string; work: Work }): TeamRun {
+export function createTeam(db: Db, input: { projectId: string; conversationId: string; messageId: string; taskId: string; request: string; work: Work; profile?: TeamRun['profile'] }): TeamRun {
   const id = randomUUID();
   const now = new Date().toISOString();
   run(
     db,
-    `INSERT INTO team_runs (id, project_id, conversation_id, message_id, task_id, kind, size, sensitive, status, request, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'planning', ?, ?, ?)`,
+    `INSERT INTO team_runs (id, project_id, conversation_id, message_id, task_id, kind, size, sensitive, profile, status, request, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'planning', ?, ?, ?)`,
     id,
     input.projectId,
     input.conversationId,
@@ -121,6 +125,7 @@ export function createTeam(db: Db, input: { projectId: string; conversationId: s
     input.work.kind === 'code' ? 'code' : 'text',
     input.work.size,
     input.work.sensitive ? 1 : 0,
+    input.profile ?? '',
     input.request,
     now,
     now,
@@ -128,7 +133,7 @@ export function createTeam(db: Db, input: { projectId: string; conversationId: s
   return getTeam(db, id)!;
 }
 
-type Patch = Partial<Omit<TeamRun, 'id' | 'projectId' | 'conversationId' | 'messageId' | 'size' | 'sensitive'>> & { taskId?: string };
+type Patch = Partial<Omit<TeamRun, 'id' | 'projectId' | 'conversationId' | 'messageId' | 'size' | 'sensitive' | 'profile'>> & { taskId?: string };
 const COLUMNS: Record<keyof Patch, string> = {
   kind: 'kind',
   status: 'status',
@@ -167,17 +172,15 @@ export function awaitingTeam(db: Db, conversationId: string): TeamRun | null {
   return r?.status === 'awaiting' ? toTeam(r) : null;
 }
 
-export const needsPlan = (t: TeamRun): boolean => t.kind === 'code' && (t.size === 'large' || t.sensitive);
-/** En lo mediano, unas pruebas nuevas y correctas bastan: medido, la revisión solo sumaba tiempo y tokens. */
-export function needsReview(t: TeamRun, always: boolean, changed: string[] = []): boolean {
-  if (always || t.kind === 'text' || t.size === 'large' || t.sensitive) return true;
-  if (t.size === 'small') return false;
-  return !(t.testStatus === 'passed' && changed.some((f) => /(?:^|[./_-])(?:tests?|spec|pruebas?)(?:[./_-]|$)/i.test(f)));
-}
+/** Una sola IA por defecto: medido, el equipo completo gastaba el triple sin mejorar. Se reserva para lo crítico. */
+const critical = (t: TeamRun): boolean => t.sensitive || t.profile === 'web';
+export const needsPlan = (t: TeamRun): boolean => t.kind === 'code' && critical(t);
+/** `always`: el usuario pidió revisión independiente en ese proyecto. */
+export const needsReview = (t: TeamRun, always: boolean): boolean => always || critical(t);
 
 export function roleFor(team: TeamRun, phase: Phase): TeamRole | null {
-  if (phase === 'plan') return 'plan';
-  if (phase === 'review') return team.sensitive || team.kind === 'text' ? 'review_strict' : 'review';
+  if (phase === 'plan') return team.profile === 'web' ? 'plan_web' : 'plan';
+  if (phase === 'review') return critical(team) || team.kind === 'text' ? 'review_strict' : 'review';
   // Los textos los redacta quien mejor investiga: decide la selección normal.
   return team.kind === 'text' ? null : 'execute';
 }
@@ -394,7 +397,7 @@ export function teamContext(team: TeamRun, phase: Phase, options: { knowsPlan: b
     if (team.plan) parts.push(`Plan acordado:\n${clip(team.plan, 4000)}`);
     const c = options.changes ?? { files: [], diff: '' };
     parts.push(`Archivos cambiados:\n${c.files.slice(0, 60).map((f) => `- ${f.path} (${f.status})`).join('\n')}`, `Cambios exactos:\n${c.diff}`);
-    parts.push(`Pruebas automáticas: ${team.testStatus === 'passed' ? `correctas (${team.testCommand})` : 'no se ejecutaron'}.`);
+    parts.push(`Pruebas automáticas: ${team.testStatus === 'passed' ? `correctas (${team.testCommand})` : 'no se ejecutaron'}.${team.profile === 'web' && team.testOutput ? `\n${clip(team.testOutput, 3000)}` : ''}`);
   }
   if (team.round > 0) parts.push(`Es la revisión posterior a la corrección ${team.round}. Antes se pidió:\n${clip(team.feedback, 3000)}`);
   return parts.join('\n\n');

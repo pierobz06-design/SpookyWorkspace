@@ -10,6 +10,7 @@ import { audit } from '../core/security/audit.ts';
 import { getSetting } from '../core/settings.ts';
 import type { AgentRunner } from '../core/ai/adapters.ts';
 import { agentStatuses } from '../core/ai/agents.ts';
+import { webHooks } from '../business/webDemo.ts';
 import { closeInterrupted, ReplyWorker } from '../workspace/replies.ts';
 import { autonomyTick } from '../workspace/autonomy.ts';
 import { checkPendingCloudRuns } from '../workspace/cloud.ts';
@@ -112,7 +113,7 @@ export async function startServer(config: AppConfig, options: StartOptions = {})
   // Respuestas de IA. En pruebas solo se activa con un ejecutor simulado: nunca se gasta cuota real.
   const replies =
     config.env !== 'test' || options.agentRunner
-      ? new ReplyWorker(db, { attachmentsDir: workspace.attachmentsDir, commands: workspace.runner, ...(options.agentRunner ? { runner: options.agentRunner } : {}) })
+      ? new ReplyWorker(db, { attachmentsDir: workspace.attachmentsDir, commands: workspace.runner, web: webHooks(config.dataDir), ...(options.agentRunner ? { runner: options.agentRunner } : {}) })
       : null;
   replies?.start();
   // Estado de las IA en segundo plano: cuando el usuario abra el chat ya estará listo.

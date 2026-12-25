@@ -57,6 +57,10 @@ export interface PromptInput {
   memories?: string | null;
   /** Habilidades activas que coinciden con la petición (§22). */
   skills?: string | null;
+  /** Qué falló en trabajos anteriores (lecciones.md). Solo al empezar una sesión nueva. */
+  lessons?: string | null;
+  /** Al corregir, la IA deja una línea con lo que falló. */
+  askLesson?: boolean;
   /** Proyectos académicos (§37): reglas, requisitos del profesor, rúbrica y entregas. */
   academic?: string | null;
   /** Trabajo en equipo: lo que esta etapa necesita (plan, cambios, problemas). Sustituye al mensaje. */
@@ -143,6 +147,12 @@ export function buildPrompt(p: PromptInput): string {
     );
   }
 
+  if (p.askLesson) {
+    rules.push(
+      `${p.phase === 'fix' ? 'Termina' : 'Si corriges un error que ya estaba en el proyecto, termina'} con una línea [[LECCION: qué falló y cómo evitarlo]], de 150 caracteres como máximo, útil para otros proyectos y sin nombres de clientes ni datos privados.`,
+    );
+  }
+
   const parts = [
     `[SpookyWorkspace] Proyecto «${p.project.name}» (${p.project.kind}). Modo de supervisión: ${MODE_LABEL[p.mode]}.`,
     `Reglas:\n${rules.map((r) => `- ${r}`).join('\n')}`,
@@ -150,6 +160,8 @@ export function buildPrompt(p: PromptInput): string {
   if (p.project.instructions.trim()) parts.push(`Instrucciones del proyecto:\n${p.project.instructions.trim()}`);
   if (p.memories) parts.push(`Lo que ya sabes de este usuario y proyecto (memoria validada por el usuario):
 ${p.memories}`);
+  if (p.lessons) parts.push(`Lecciones de trabajos anteriores (evita repetir estos fallos):
+${p.lessons}`);
   if (p.academic) parts.push(p.academic);
   if (p.skills) parts.push(`Habilidades validadas que aplican a esta petición (síguelas):
 ${p.skills}`);
