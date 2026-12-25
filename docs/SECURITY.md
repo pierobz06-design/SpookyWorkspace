@@ -50,6 +50,7 @@ Medidas técnicas reales (§53), no solo instrucciones a las IA. Cada una tiene 
 | **Claves de servicios** (Google Places, Pexels): en `data/<entorno>/claves.json`, fuera de Git, de la base y de sus copias. La API nunca las devuelve ni las registra | `core/keys.ts` | finder |
 | **Buscador de clientes**: las webs se visitan con las mismas protecciones del análisis web. De Google solo se guarda el identificador del lugar y nada de Google se pasa a las IA. Se descartan teléfonos, correos y negocios sin fuente | `business/finder.ts`, `places.ts` | finder |
 | **Lectura de la web de un negocio**: solo direcciones públicas, con cada redirección validada; robots.txt, pausas y topes de páginas, tamaño y tiempo. Las imágenes se aceptan por su contenido real y sin SVG. Los datos de contacto solo quedan en la carpeta de la demo, y a las IA se les entrega como datos, no como instrucciones | `business/siteInfo.ts` | siteInfo |
+| **Importar la carpeta de un negocio**: solo se copian los archivos del formato, con nombres validados, sin seguir enlaces, con topes de tamaño e imágenes comprobadas por su contenido. No admite rutas de red | `business/businessFolder.ts` | siteInfo |
 | **Webs generadas**: la app comprueba cabeceras, claves en el código, scripts, formularios con anti spam, panel protegido y dependencias antes de la revisión final. Con errores, el trabajo no se da por terminado | `business/webAudit.ts` | webDemo |
 
 ## Limitaciones conocidas
