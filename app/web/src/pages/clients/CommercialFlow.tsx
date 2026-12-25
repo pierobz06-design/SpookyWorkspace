@@ -50,6 +50,7 @@ export function CommercialFlow({ opportunity, onChanged }: { opportunity: Opport
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const editorRef = useRef<HTMLDivElement>(null);
+  const catalogRef = useRef<HTMLInputElement>(null);
   const isEditing = editing !== null;
   useEffect(() => {
     if (isEditing) editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -93,7 +94,21 @@ export function CommercialFlow({ opportunity, onChanged }: { opportunity: Opport
   const [webAudit, setWebAudit] = useState<WebAudit | null>(null);
   useEffect(() => setWebAudit(null), [opportunity.id]);
   const startWebDemo = () => {
-    if (window.confirm('Gemini investigará el negocio, Codex construirá la web y Claude la revisará. Gasta varias respuestas de tus suscripciones. ¿Empezar?')) void act(() => api.startWebDemo(opportunity.id), 'Web demo en marcha: síguela en «Abrir demo». No se publica nada.');
+    if (window.confirm('La app leerá la web actual del negocio, si tiene; Gemini lo investigará, Codex construirá la web y Claude la revisará. Gasta varias respuestas de tus suscripciones. ¿Empezar?')) void act(() => api.startWebDemo(opportunity.id), 'Web demo en marcha: síguela en «Abrir demo». No se publica nada.');
+  };
+
+  const importCatalog = (file: File | undefined) => {
+    if (!file) return;
+    void act(async () => {
+      let data: unknown;
+      try {
+        data = JSON.parse(await file.text());
+      } catch {
+        throw new Error('Ese archivo no es un catálogo JSON de WebCatalog Extractor.');
+      }
+      const r = await api.importCatalog(opportunity.id, data);
+      setInfo(`Catálogo importado: ${r.products} ${r.products === 1 ? 'producto' : 'productos'}. ${opportunity.projectId ? 'Ya está en la carpeta de la demo.' : 'La web demo los usará.'}`);
+    });
   };
 
   const save = () =>
@@ -155,6 +170,18 @@ export function CommercialFlow({ opportunity, onChanged }: { opportunity: Opport
               </button>
             </span>
           )}
+        </div>
+        <div className="row">
+          <span className="row-main">
+            <span className="row-title">Catálogo del negocio</span>
+            <span className="row-subtitle" style={{ display: 'block' }}>
+              Si tiene tienda online, exporta sus productos en JSON desde WebCatalog Extractor e impórtalos aquí. Solo para la demo privada.
+            </span>
+          </span>
+          <input ref={catalogRef} type="file" accept=".json,application/json" aria-label="Archivo del catálogo" hidden onChange={(e) => (importCatalog(e.target.files?.[0]), (e.target.value = ''))} />
+          <button type="button" className="btn" disabled={busy} onClick={() => catalogRef.current?.click()}>
+            Importar catálogo
+          </button>
         </div>
         {webAudit && (
           <div className="row">

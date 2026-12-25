@@ -642,6 +642,9 @@ test('buscador de clientes: buscar, descartar y aprobar un negocio', { skip }, a
   await page.click('.btn', 'Ver oportunidad');
   await page.waitFor(`document.querySelector('dialog[open] .sheet-title')?.textContent === 'Página web'`);
   await page.waitFor(hasButton('Hacer web demo'));
+  await page.eval(`(() => { const i = document.querySelector('input[aria-label="Archivo del catálogo"]'); const d = new DataTransfer(); d.items.add(new File([JSON.stringify({ productos: [{ name: 'Producto de prueba', price: 10 }] })], 'catalogo.json')); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await page.waitFor(bodyHas('Catálogo importado: 1 producto.'));
+  await page.screenshot(path.join(SHOTS, '35-catalogo.png'));
   await page.click('dialog[open] .btn', 'Cerrar');
 });
 
