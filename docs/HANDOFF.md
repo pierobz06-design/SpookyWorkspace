@@ -7,6 +7,7 @@
 ## Qué cambió
 - Plantillas en `app/business/plantillas/` (vitrina, revista, carta, oficio). `webDesign.ts` define y valida la ficha que llena la IA; `webRender.ts` pinta la web con `docs/negocio/negocio.json`. En la demo ninguna IA escribe archivos.
 - `replies.ts` pide a `webHooks` la petición corta de cada etapa, guarda la investigación en `docs/FUENTES.md` y arma la web. Sin sesiones ni historial en estas etapas.
+- WebCatalog Extractor ya está en su repositorio privado pierobz06-design/WebCatalogExtractor.
 - Panel: tokens por IA y total en la oportunidad y en el chat, y botón Ver web.
 - Corregidos los tres fallos menores: errores 502 y 503 con su mensaje, contacto que cambia de empresa, seguimiento que se cierra al quitar la próxima acción y partidas de la propuesta que suman el total.
 
@@ -21,10 +22,9 @@
 - Sin probar con servicios reales: una búsqueda con Gemini, una con Google Places y la descarga de Pexels.
 
 ## Por decidir con el usuario
-- WebCatalog Extractor (C:\Users\PIERO\WebCatalogExtractor) ya tiene Git y su primer commit. Falta crear el repositorio privado y subirlo: hace falta que el usuario inicie sesión con gh auth login.
 - Clave de Google Places: pide una cuenta de facturación y sus condiciones limitan los directorios.
 - Ampliar la búsqueda web de Claude fuera de los proyectos de investigación (D-076) y activar la búsqueda en vivo de Codex.
 
 ## Siguiente paso exacto
-- Recoger lo que el usuario diga de la demo de Perú Flowers y subir el extractor cuando haya sesión de GitHub.
+- Recoger lo que el usuario diga de la demo de Perú Flowers.
 - Siguen abiertos de la Fase 17: envío a Codex Cloud (bloqueado por su CLI), adaptación a Free y aprendizaje con uso real.
