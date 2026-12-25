@@ -106,10 +106,16 @@ export function CommercialFlow({ opportunity, onChanged }: { opportunity: Opport
       } catch {
         throw new Error('Ese archivo no es un catálogo JSON de WebCatalog Extractor.');
       }
-      const r = await api.importCatalog(opportunity.id, data);
-      setInfo(`Catálogo importado: ${r.products} ${r.products === 1 ? 'producto' : 'productos'}. ${opportunity.projectId ? 'Ya está en la carpeta de la demo.' : 'La web demo los usará.'}`);
+      imported(await api.importCatalog(opportunity.id, { catalog: data }));
     });
   };
+  const imported = (r: { products: number }) =>
+    setInfo(`Material importado: ${r.products} ${r.products === 1 ? 'producto' : 'productos'}. ${opportunity.projectId ? 'Ya está en la carpeta de la demo.' : 'La web demo lo usará.'}`);
+  const importFolder = () =>
+    act(async () => {
+      const { path } = await api.pickFolder();
+      if (path) imported(await api.importCatalog(opportunity.id, { folder: path }));
+    });
 
   const save = () =>
     editing &&
@@ -173,15 +179,20 @@ export function CommercialFlow({ opportunity, onChanged }: { opportunity: Opport
         </div>
         <div className="row">
           <span className="row-main">
-            <span className="row-title">Catálogo del negocio</span>
+            <span className="row-title">Material del negocio</span>
             <span className="row-subtitle" style={{ display: 'block' }}>
-              Si tiene tienda online, exporta sus productos en JSON desde WebCatalog Extractor e impórtalos aquí. Solo para la demo privada.
+              Importa la carpeta para IA que genera WebCatalog Extractor, o solo su catálogo JSON. Sin importar nada, la web demo lee unas páginas de su web. Solo para la demo privada.
             </span>
           </span>
           <input ref={catalogRef} type="file" accept=".json,application/json" aria-label="Archivo del catálogo" hidden onChange={(e) => (importCatalog(e.target.files?.[0]), (e.target.value = ''))} />
-          <button type="button" className="btn" disabled={busy} onClick={() => catalogRef.current?.click()}>
-            Importar catálogo
-          </button>
+          <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <button type="button" className="btn" disabled={busy} onClick={() => void importFolder()}>
+              Importar carpeta
+            </button>
+            <button type="button" className="btn" disabled={busy} onClick={() => catalogRef.current?.click()}>
+              Importar JSON
+            </button>
+          </span>
         </div>
         {webAudit && (
           <div className="row">

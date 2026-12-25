@@ -816,7 +816,7 @@ export const api = {
     request<{ opportunityId: string; demo: { projectId: string } | null; demoError: string | null }>('POST', `/api/prospects/${id}/approve`, body),
   discardProspect: (id: string) => request<{ discarded: boolean }>('POST', `/api/prospects/${id}/discard`, {}),
   startWebDemo: (opportunityId: string) => request<{ projectId: string }>('POST', `/api/opportunities/${opportunityId}/web-demo`, {}),
-  importCatalog: (opportunityId: string, catalog: unknown) => request<{ products: number }>('POST', `/api/opportunities/${opportunityId}/catalog`, catalog),
+  importCatalog: (opportunityId: string, source: { folder: string } | { catalog: unknown }) => request<{ products: number }>('POST', `/api/opportunities/${opportunityId}/catalog`, source),
   webAudit: (opportunityId: string) => request<WebAudit>('GET', `/api/opportunities/${opportunityId}/web-audit`),
   serviceKeys: () => request<ServiceKeys>('GET', '/api/service-keys'),
   setServiceKey: (name: keyof ServiceKeys, value: string | null) => request<ServiceKeys>('PUT', '/api/service-keys', { name, value }),
