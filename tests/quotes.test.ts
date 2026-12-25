@@ -85,8 +85,23 @@ test('editar una cotización aprobada la devuelve a borrador; numeración correl
   const b = saveQuote(db, opp.id, input());
   assert.match(b.code, /-0002$/);
   assert.equal(listQuotes(db, opp.id).length, 2);
-  deleteQuote(db, b.id);
+  deleteQuote(db, a.id);
   assert.equal(listQuotes(db, opp.id).length, 1);
+  assert.match(saveQuote(db, opp.id, input()).code, /-0003$/, 'borrar una anterior no repite el código');
+  db.close();
+});
+
+test('los estados siguen su orden: sin enviar no se acepta y lo aceptado no vuelve atrás', () => {
+  const { db, opp, company } = setup();
+  saveContact(db, { companyId: company.id, name: 'Ana Pérez', consentStatus: 'granted', consentBasis: 'Formulario web' });
+  const q = saveQuote(db, opp.id, input({ offeredCents: 20_000 }));
+  rejects(() => setQuoteStatus(db, q.id, 'accepted'), 409, /en borrador no puede pasar a aceptada/);
+  setQuoteStatus(db, q.id, 'approved');
+  setQuoteStatus(db, q.id, 'sent');
+  rejects(() => setQuoteStatus(db, q.id, 'approved'), 409);
+  setQuoteStatus(db, q.id, 'accepted');
+  rejects(() => setQuoteStatus(db, q.id, 'draft'), 409);
+  rejects(() => deleteQuote(db, q.id), 409);
   db.close();
 });
 

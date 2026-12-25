@@ -139,7 +139,8 @@ export function listQuotes(db: Db, opportunityId: string): Quote[] {
 
 function nextCode(db: Db): string {
   const year = new Date().getFullYear();
-  const n = (getRow<{ n: number }>(db, 'SELECT count(*) AS n FROM quotes WHERE code LIKE ?', `COT-${year}-%`)?.n ?? 0) + 1;
+  // El mayor número usado, no la cantidad: al borrar una cotización quedan huecos.
+  const n = (getRow<{ n: number | null }>(db, 'SELECT max(CAST(substr(code, 10) AS INTEGER)) AS n FROM quotes WHERE code LIKE ?', `COT-${year}-%`)?.n ?? 0) + 1;
   return `COT-${year}-${String(n).padStart(4, '0')}`;
 }
 
@@ -190,6 +191,16 @@ export function saveQuote(db: Db, opportunityId: string, input: QuoteInput, id?:
   return getQuote(db, newId);
 }
 
+/** Desde qué estado se puede pasar a cada uno. */
+const NEXT: Record<Quote['status'], readonly Quote['status'][]> = {
+  draft: ['approved', 'sent'],
+  approved: ['sent'],
+  sent: ['accepted', 'rejected'],
+  accepted: [],
+  rejected: [],
+};
+const STATUS_LABELS: Record<Quote['status'], string> = { draft: 'en borrador', approved: 'aprobada', sent: 'enviada', accepted: 'aceptada por el cliente', rejected: 'rechazada' };
+
 /**
  * Cambios de estado con controles (§47, §45):
  *  - aprobar: el usuario autoriza un precio por debajo del mínimo;
@@ -198,6 +209,7 @@ export function saveQuote(db: Db, opportunityId: string, input: QuoteInput, id?:
 export function setQuoteStatus(db: Db, id: string, status: Quote['status']): Quote {
   const q = getQuote(db, id);
   const opp = getOpportunity(db, q.opportunityId);
+  if (!NEXT[q.status].includes(status)) throw new ProjectError(409, `Una cotización ${STATUS_LABELS[q.status]} no puede pasar a ${STATUS_LABELS[status]}.`);
   const t = new Date().toISOString();
   if (status === 'approved') {
     run(db, "UPDATE quotes SET status = 'approved', approved_at = ?, updated_at = ? WHERE id = ?", t, t, id);
@@ -209,8 +221,7 @@ export function setQuoteStatus(db: Db, id: string, status: Quote['status']): Quo
     }
     run(db, 'UPDATE quotes SET status = ?, updated_at = ? WHERE id = ?', status, t, id);
   }
-  const labels: Record<Quote['status'], string> = { draft: 'en borrador', approved: 'aprobada', sent: 'enviada', accepted: 'aceptada por el cliente', rejected: 'rechazada' };
-  run(db, "INSERT INTO crm_activities (company_id, opportunity_id, type, summary, created_at) VALUES (?, ?, 'quote', ?, ?)", opp.companyId, opp.id, `Cotización ${q.code} ${labels[status]}`, t);
+  run(db, "INSERT INTO crm_activities (company_id, opportunity_id, type, summary, created_at) VALUES (?, ?, 'quote', ?, ?)", opp.companyId, opp.id, `Cotización ${q.code} ${STATUS_LABELS[status]}`, t);
   return getQuote(db, id);
 }
 

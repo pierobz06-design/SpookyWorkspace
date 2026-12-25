@@ -258,9 +258,15 @@ function CompanySheet({ id, creating, businesses, onClose, onOpenOpp }: { id: st
     if (id) void load(id).catch((e: Error) => setError(e.message));
     else if (creating) {
       setData(null);
-      setForm({ name: '', ruc: '', industry: '', city: '', website: '', source: '', notes: '', businessId: businesses[0]?.id ?? '' });
+      setForm({ name: '', ruc: '', industry: '', city: '', website: '', source: '', notes: '', businessId: '' });
     }
-  }, [id, creating, load, businesses]);
+  }, [id, creating, load]);
+
+  // Si los negocios llegan después de abrir la hoja, solo se propone el primero: no se borra lo escrito.
+  const firstBusiness = businesses[0]?.id;
+  useEffect(() => {
+    if (creating && firstBusiness) setForm((f) => (f['businessId'] ? f : { ...f, businessId: firstBusiness }));
+  }, [creating, firstBusiness]);
 
   const run = async (fn: () => Promise<unknown>) => {
     setError(null);

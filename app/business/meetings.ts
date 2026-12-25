@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AgentRunner } from '../core/ai/adapters.ts';
-import { friendlyError } from '../core/ai/adapters.ts';
+import { friendlyError, runSafely } from '../core/ai/adapters.ts';
 import { budgetState, chooseAgent, recordFailure, recordSuccess } from '../core/ai/router.ts';
 import { getRow, getRows, run, type Db } from '../core/db/database.ts';
 import { buildDocx, type DocBlock } from '../core/docs/docx.ts';
@@ -13,6 +13,7 @@ import { getSetting } from '../core/settings.ts';
 import { getProject, projectGuard, ProjectError } from '../workspace/projects.ts';
 import { listMessages, getPolicy } from './comms.ts';
 import { getCompany, getOpportunity, STAGE_LABELS } from './crm.ts';
+import { localDate } from './finances.ts';
 import { proposalHtml } from './flow.ts';
 import { listQuotes, type Quote } from './quotes.ts';
 
@@ -197,7 +198,7 @@ export function basicPrep(db: Db, meeting: Meeting): MeetingPrep {
     qa: insights.map((o) => ({ question: o, answer: 'Prepara tu respuesta con datos reales de tu trabajo.', difficult: true })),
     technical: '',
     clientSummary: `${opp.companyName}. Estado: ${STAGE_LABELS[opp.stage]}.${opp.need ? ` Necesidad: ${opp.need}` : ''}`,
-    negotiation: { concessions: [], redLines: quote ? [`No bajar de ${money(Math.min(quote.totals.minimumCents, quote.totals.offeredCents))} sin revisar costos.`] : [], tactics: [] },
+    negotiation: { concessions: [], redLines: quote ? [`No bajar de ${money(Math.min(quote.totals.minimumCents, quote.totals.offeredCents), quote.input.currency)} sin revisar costos.`] : [], tactics: [] },
     risks: [],
   };
 }
@@ -222,7 +223,7 @@ export function buildPrepPrompt(db: Db, meeting: Meeting): string {
     `Empresa: ${company.name}${company.industry ? ` (${company.industry})` : ''}${company.city ? `, ${company.city}` : ''}. Oportunidad: ${opp.title}. Necesidad: ${opp.need || 'sin registrar'}.`,
     `Objetivo de la reunión: ${meeting.objective || 'presentar la propuesta y acordar el siguiente paso'}.`,
     quote
-      ? `Cotización ${quote.code}: ${money(quote.totals.offeredCents)}${quote.input.applyIgv ? ' + IGV' : ''}; mínimo interno ${money(Math.min(quote.totals.minimumCents, quote.totals.offeredCents))} (PRIVADO, solo para la estrategia). Alcance: ${quote.input.scope.slice(0, 1500)}. No incluye: ${quote.input.exclusions.slice(0, 500)}. Pago: ${quote.input.paymentTerms}.`
+      ? `Cotización ${quote.code}: ${money(quote.totals.offeredCents, quote.input.currency)}${quote.input.applyIgv ? ' + IGV' : ''}; mínimo interno ${money(Math.min(quote.totals.minimumCents, quote.totals.offeredCents), quote.input.currency)} (PRIVADO, solo para la estrategia). Alcance: ${quote.input.scope.slice(0, 1500)}. No incluye: ${quote.input.exclusions.slice(0, 500)}. Pago: ${quote.input.paymentTerms}.`
       : 'Sin cotización: no menciones precios.',
     facts ? `Lo construido (README de la demo):\n${facts}` : 'Lo construido: no hay README de la demo; trata toda funcionalidad como propuesta futura.',
     convo ? `Conversación reciente:\n${convo}` : '',
@@ -280,7 +281,7 @@ export async function prepareWithAi(db: Db, runner: AgentRunner, meetingId: stri
   const runId = randomUUID();
   const started = Date.now();
   run(db, "INSERT INTO agent_runs (id, task_id, project_id, agent, access, status, started_at) VALUES (?, NULL, NULL, ?, 'read', 'running', ?)", runId, agent, new Date(started).toISOString());
-  const result = await runner({ agent, cwd, prompt: buildPrepPrompt(db, meeting), access: 'read', timeoutMs: 300_000, economy: true }, {}, new AbortController().signal);
+  const result = await runSafely(runner, { agent, cwd, prompt: buildPrepPrompt(db, meeting), access: 'read', timeoutMs: 300_000, economy: true }, {}, new AbortController().signal);
   const prep = result.ok ? parsePrep(result.text) : null;
   run(
     db,
@@ -322,7 +323,7 @@ export async function buildPackage(db: Db, meetingId: string, options: { capture
   const prep = meeting.prep ?? basicPrep(db, meeting);
   const policy = getPolicy(db);
   const seller = policy?.senderBusiness || policy?.senderName || '';
-  const day = (meeting.scheduledAt ?? new Date().toISOString()).slice(0, 10);
+  const day = localDate(new Date(meeting.scheduledAt ?? Date.now()));
   const dir = guard.resolve(path.join(project.path!, 'reuniones', `${day}-${slug(company.name)}`));
   fs.mkdirSync(dir, { recursive: true });
   const dateLabel = new Date(meeting.scheduledAt ?? Date.now()).toLocaleDateString('es-PE', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -346,7 +347,10 @@ export async function buildPackage(db: Db, meetingId: string, options: { capture
   const slides: Slide[] = [{ kind: 'title', title: opp.title, subtitle: `${company.name}\n${dateLabel}${seller ? ` · ${seller}` : ''}` }];
   // La diapositiva de inversión la arma el sistema con la cotización real; los datos internos nunca van al cliente.
   const minimum = quote ? money(Math.min(quote.totals.minimumCents, quote.totals.offeredCents), quote.input.currency) : null;
-  const internal = (t: string) => /m[ií]nimo|costo interno|margen/i.test(t) || (minimum !== null && t.includes(minimum.replace(/ /g, ' ')));
+  // La IA puede escribir el importe con espacio normal o duro. Si se ofrece justo el mínimo, el precio sí es público.
+  const plain = (t: string) => t.replace(/\s/g, ' ');
+  const secret = quote && quote.totals.minimumCents < quote.totals.offeredCents ? plain(minimum!) : null;
+  const internal = (t: string) => /m[ií]nimo|costo interno|margen/i.test(t) || (secret !== null && plain(t).includes(secret));
   const clientSlides = prep.slides.filter((s) => !(quote && /inversi[oó]n|precio|cotizaci[oó]n|presupuesto/i.test(s.title)));
   for (const s of clientSlides) {
     const bullets = s.bullets.filter((b) => !internal(b));
@@ -414,11 +418,11 @@ export async function buildPackage(db: Db, meetingId: string, options: { capture
         type: 'table',
         header: ['Concepto', 'Importe'],
         rows: [
-          ['Costo estimado', money(quote.totals.costCents)],
-          ['Mínimo autorizado', money(Math.min(quote.totals.minimumCents, quote.totals.offeredCents))],
-          ['Recomendado', money(quote.totals.recommendedCents)],
-          ['Ofrecido', money(quote.totals.offeredCents)],
-          ['Beneficio estimado', money(quote.totals.profitCents)],
+          ['Costo estimado', money(quote.totals.costCents, quote.input.currency)],
+          ['Mínimo autorizado', money(Math.min(quote.totals.minimumCents, quote.totals.offeredCents), quote.input.currency)],
+          ['Recomendado', money(quote.totals.recommendedCents, quote.input.currency)],
+          ['Ofrecido', money(quote.totals.offeredCents, quote.input.currency)],
+          ['Beneficio estimado', money(quote.totals.profitCents, quote.input.currency)],
         ],
       },
     );
@@ -465,7 +469,7 @@ export async function rehearse(db: Db, runner: AgentRunner, meetingId: string, h
     .join('\n');
   const prompt = [
     `Ensayo de reunión. Actúa como el representante de ${company.name}${company.industry ? ` (${company.industry})` : ''}, un cliente realista y algo exigente pero educado.`,
-    `Contexto: ${opp.title}. Necesidad: ${opp.need || 'por descubrir'}. ${quote ? `Te ofrecieron ${money(quote.totals.offeredCents)}${quote.input.applyIgv ? ' + IGV' : ''}.` : 'Aún no hay precio.'}`,
+    `Contexto: ${opp.title}. Necesidad: ${opp.need || 'por descubrir'}. ${quote ? `Te ofrecieron ${money(quote.totals.offeredCents, quote.input.currency)}${quote.input.applyIgv ? ' + IGV' : ''}.` : 'Aún no hay precio.'}`,
     'Haz UNA pregunta u objeción a la vez (precio, plazos, mantenimiento, confianza, seguridad de datos, comparación con otros). No inventes datos del vendedor.',
     'Después, como coach, da una retroalimentación breve (máx. 2 frases) sobre la última respuesta de YO: qué estuvo bien y qué mejorar. Si aún no respondió, deja la retroalimentación vacía.',
     'No ejecutes comandos ni leas archivos.',
@@ -475,7 +479,7 @@ export async function rehearse(db: Db, runner: AgentRunner, meetingId: string, h
   const runId = randomUUID();
   const started = Date.now();
   run(db, "INSERT INTO agent_runs (id, task_id, project_id, agent, access, status, started_at) VALUES (?, NULL, NULL, ?, 'read', 'running', ?)", runId, decision.agent, new Date(started).toISOString());
-  const result = await runner({ agent: decision.agent, cwd, prompt, access: 'read', timeoutMs: 120_000, economy: true }, {}, new AbortController().signal);
+  const result = await runSafely(runner, { agent: decision.agent, cwd, prompt, access: 'read', timeoutMs: 120_000, economy: true }, {}, new AbortController().signal);
   run(db, 'UPDATE agent_runs SET status = ?, error_kind = ?, input_tokens = ?, output_tokens = ?, duration_ms = ?, ended_at = ? WHERE id = ?', result.ok ? 'succeeded' : 'failed', result.error?.kind ?? null, result.inputTokens, result.outputTokens, Date.now() - started, new Date().toISOString(), runId);
   if (!result.ok) {
     recordFailure(db, decision.agent, result.error?.kind ?? 'other');

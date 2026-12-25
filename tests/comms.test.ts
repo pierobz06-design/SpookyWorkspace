@@ -176,3 +176,29 @@ test('desactivar la política vuelve a bloquear los envíos', async () => {
   assert.match(canContact(db, { opportunityId: opp.id, contactId: contact.id, channel: 'email' }, NOON).reasons.join(), /política comercial/);
   db.close();
 });
+
+test('bajas, importes y conservación de mensajes: casos límite', () => {
+  const { db, opp } = setup();
+  savePolicy(db, { ...POLICY, retentionMonths: 1 });
+  const inbound = (body: string) => recordInbound(db, { opportunityId: opp.id, channel: 'email', body });
+  assert.equal(inbound('Por favor no me vuelvan a escribir').escalate, true);
+  assert.equal(inbound('¿Cuánto cuesta?').escalate, false);
+  for (const ok of ['Queda en S/ 1,200.00.', 'Queda en S/ 1.200,00', 'Queda en S/ 1200.']) assert.deepEqual(guardDraft(ok, 100_000), [], ok);
+  for (const low of ['Te lo dejo en S/ 500.', 'Solo S/ 999,99', 'S/. 1,50']) assert.equal(guardDraft(low, 100_000).length, 1, low);
+  const kept = inbound('Mensaje de marzo');
+  run(db, 'DELETE FROM crm_messages WHERE id <> ?', kept.id);
+  run(db, 'UPDATE crm_messages SET created_at = ? WHERE id = ?', new Date(2026, 2, 1, 12).toISOString(), kept.id);
+  assert.equal(purgeExpired(db, true, new Date(2026, 2, 31, 12)), 0, 'aún no cumple un mes');
+  db.close();
+});
+
+test('si la IA falla de forma inesperada, la ejecución no queda en curso', async () => {
+  const { db, opp, contact, dir } = setup();
+  savePolicy(db, POLICY);
+  const runner: AgentRunner = async () => {
+    throw new Error('EINVAL');
+  };
+  await rejects(() => draftWithAi(db, runner, { opportunityId: opp.id, contactId: contact.id, channel: 'email', guidance: '', cwd: dir }), 502);
+  assert.equal(getRow<{ status: string }>(db, 'SELECT status FROM agent_runs')?.status, 'failed');
+  db.close();
+});

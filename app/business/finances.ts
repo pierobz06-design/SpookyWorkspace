@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { getRow, getRows, run, transaction, type Db } from '../core/db/database.ts';
 import { audit } from '../core/security/audit.ts';
 import { ProjectError } from '../workspace/projects.ts';
-import { getOpportunity } from './crm.ts';
+import { csvCell, getOpportunity } from './crm.ts';
 import { getQuote } from './quotes.ts';
 
 /**
@@ -177,7 +177,7 @@ export function deleteEntry(db: Db, id: string): void {
   audit(db, { actor: 'usuario', action: 'finance.delete', target: id, outcome: 'ok', details: { kind: e.kind, amount: e.amountCents, description: e.description } });
 }
 
-export function listEntries(db: Db, filter: { month?: string; businessId?: string; status?: EntryStatus; kind?: EntryKind } = {}): Entry[] {
+export function listEntries(db: Db, filter: { month?: string; businessId?: string; status?: EntryStatus; kind?: EntryKind } = {}, limit = 1000): Entry[] {
   const where: string[] = [];
   const params: string[] = [];
   if (filter.month) {
@@ -188,7 +188,7 @@ export function listEntries(db: Db, filter: { month?: string; businessId?: strin
   if (filter.businessId) (where.push('e.business_id = ?'), params.push(filter.businessId));
   if (filter.status) (where.push('e.status = ?'), params.push(filter.status));
   if (filter.kind) (where.push('e.kind = ?'), params.push(filter.kind));
-  return getRows<EntryRow>(db, `${SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY coalesce(e.paid_at, e.due_date, substr(e.created_at, 1, 10)) DESC, e.created_at DESC LIMIT 1000`, ...params).map(toEntry);
+  return getRows<EntryRow>(db, `${SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY coalesce(e.paid_at, e.due_date, substr(e.created_at, 1, 10)) DESC, e.created_at DESC LIMIT ?`, ...params, limit).map(toEntry);
 }
 
 // ---------- Recurrentes ----------
@@ -298,19 +298,23 @@ export function materializeRecurring(db: Db, today = localDate()): number {
 export function receivableFromQuote(db: Db, quoteId: string, dueDate: string | null = null): Entry {
   const q = getQuote(db, quoteId);
   if (q.status !== 'accepted') fail(409, 'Solo una cotización aceptada por el cliente genera un cobro pendiente.');
-  if (getRow(db, "SELECT 1 FROM fin_entries WHERE description LIKE ? AND opportunity_id = ? AND kind = 'income'", `%${q.code}%`, q.opportunityId)) fail(409, 'Esta cotización ya tiene su cobro registrado.');
+  if (getRow(db, "SELECT 1 FROM fin_entries WHERE quote_id = ? OR (description LIKE ? AND opportunity_id = ? AND kind = 'income')", q.id, `%${q.code}%`, q.opportunityId)) fail(409, 'Esta cotización ya tiene su cobro registrado.');
   const opp = getOpportunity(db, q.opportunityId);
-  return saveEntry(db, {
-    kind: 'income',
-    status: 'pending',
-    amountCents: q.totals.totalCents,
-    currency: q.input.currency,
-    description: `Cobro de ${q.code} · ${opp.companyName}`,
-    category: 'Ventas',
-    businessId: opp.businessId,
-    projectId: opp.projectId,
-    opportunityId: opp.id,
-    dueDate,
+  return transaction(db, () => {
+    const entry = saveEntry(db, {
+      kind: 'income',
+      status: 'pending',
+      amountCents: q.totals.totalCents,
+      currency: q.input.currency,
+      description: `Cobro de ${q.code} · ${opp.companyName}`,
+      category: 'Ventas',
+      businessId: opp.businessId,
+      projectId: opp.projectId,
+      opportunityId: opp.id,
+      dueDate,
+    });
+    run(db, 'UPDATE fin_entries SET quote_id = ? WHERE id = ?', q.id, entry.id);
+    return entry;
   });
 }
 
@@ -366,20 +370,18 @@ export function financeSummary(db: Db, month = localDate().slice(0, 7), today = 
        FROM businesses b WHERE b.budget_cents > 0 AND b.status = 'active' ORDER BY b.name`,
     month,
   ).map((r) => ({ businessId: r.id, name: r.name, budgetCents: r.budget_cents, spentCents: r.spent }));
-  const aiRow = getRow<{ runs: number; usd: number | null }>(db, 'SELECT count(*) AS runs, sum(cost_usd_estimated) AS usd FROM agent_runs WHERE substr(started_at, 1, 7) = ?', month);
+  // Las ejecuciones se guardan en UTC: el mes se cuenta con la hora local.
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  const aiRow = getRow<{ runs: number; usd: number | null }>(db, 'SELECT count(*) AS runs, sum(cost_usd_estimated) AS usd FROM agent_runs WHERE started_at >= ? AND started_at < ?', new Date(y, m - 1, 1).toISOString(), new Date(y, m, 1).toISOString());
   return { month, income, expense, net, receivable, payable, overdue, upcoming, projects, budgets, ai: { runs: aiRow?.runs ?? 0, estimatedUsd: Math.round((aiRow?.usd ?? 0) * 100) / 100 } };
 }
 
 export function exportEntriesCsv(db: Db): string {
-  const rows = listEntries(db);
-  const esc = (v: string | number | null) => {
-    const s = v === null ? '' : String(v);
-    return /[;"\n\r]/.test(s) || /^[=+\-@]/.test(s) ? `"${s.replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"` : s;
-  };
+  const rows = listEntries(db, {}, -1);
   const head = ['Tipo', 'Estado', 'Importe', 'Moneda', 'Descripción', 'Categoría', 'Negocio', 'Proyecto', 'Vence', 'Pagado el'];
   const lines = rows.map((e) =>
     [e.kind === 'income' ? 'Ingreso' : 'Gasto', e.status === 'paid' ? (e.kind === 'income' ? 'Cobrado' : 'Pagado') : e.kind === 'income' ? 'Por cobrar' : 'Por pagar', (e.amountCents / 100).toFixed(2).replace('.', ','), e.currency, e.description, e.category, e.businessName, e.projectName, e.dueDate, e.paidAt]
-      .map(esc)
+      .map(csvCell)
       .join(';'),
   );
   return `﻿${[head.join(';'), ...lines].join('\r\n')}\r\n`;

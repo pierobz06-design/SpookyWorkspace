@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { AgentRunner } from '../core/ai/adapters.ts';
-import { friendlyError } from '../core/ai/adapters.ts';
+import { friendlyError, runSafely } from '../core/ai/adapters.ts';
 import type { AgentId } from '../core/ai/agents.ts';
 import { budgetState, chooseAgent, recordFailure, recordSuccess } from '../core/ai/router.ts';
 import { getRow, getRows, run, type Db } from '../core/db/database.ts';
@@ -131,7 +131,7 @@ function contactOf(db: Db, companyId: string, contactId: string | null | undefin
 }
 
 /** Frases que suelen significar "no me contacten": se marcan para que el usuario registre la baja. */
-const OPT_OUT_RE = /\b(no me (escrib|llam|contact|envi)|dej(en|a) de (escribir|llamar|enviar)|darme de baja|dar de baja|no estoy interesad|no nos interesa|no insistan?|borr(en|a) mis datos|elimin(en|a) mis datos)/i;
+const OPT_OUT_RE = /\b(no me (escrib|llam|contact|envi)|no (me|nos) vuelv(a|an|as) a (escrib|llam|contact|envi)|dej(en|a) de (escribir|llamar|enviar)|darme de baja|dar de baja|no estoy interesad|no nos interesa|no insistan?|borr(en|a) mis datos|elimin(en|a) mis datos)/i;
 
 export function recordInbound(db: Db, input: { opportunityId: string; contactId?: string | null; channel: Channel; body: string }): CrmMessage {
   const opp = getOpportunity(db, input.opportunityId);
@@ -253,6 +253,8 @@ export function purgeExpired(db: Db, dryRun: boolean, now = new Date()): number 
   if (!policy) return 0;
   const limit = new Date(now);
   limit.setMonth(limit.getMonth() - policy.retentionMonths);
+  // 31 de marzo menos un mes daría 3 de marzo: se usa el último día del mes anterior.
+  if (limit.getDate() !== now.getDate()) limit.setDate(0);
   const iso = limit.toISOString();
   const n = getRow<{ n: number }>(db, 'SELECT count(*) AS n FROM crm_messages WHERE created_at < ?', iso)?.n ?? 0;
   if (!dryRun && n) {
@@ -341,12 +343,18 @@ export function parseCommercialReply(text: string): { body: string; insights: In
 }
 
 /** Controles deterministas sobre lo que propone la IA (la IA no tiene la última palabra). */
+/** «1,200.50», «1.200,50», «1200» o «500» → céntimos. Solo es decimal el último separador con 1 o 2 cifras detrás. */
+function amountCents(text: string): number {
+  const [, whole, decimals] = /^(.*?)(?:[.,](\d{1,2}))?$/.exec(text)!;
+  return Number(whole!.replace(/[.,]/g, '')) * 100 + Number((decimals ?? '').padEnd(2, '0'));
+}
+
 export function guardDraft(body: string, minimumCents: number | null): string[] {
   const issues: string[] = [];
   if (minimumCents !== null) {
-    for (const m of body.matchAll(/S\/\.?\s?([\d.,]+)/g)) {
-      const n = Math.round(Number(m[1]!.replace(/,/g, '')) * 100);
-      if (Number.isFinite(n) && n > 0 && n < minimumCents) issues.push(`Menciona ${m[0]}, por debajo del mínimo autorizado.`);
+    for (const m of body.matchAll(/S\/\.?\s?(\d(?:[\d.,]*\d)?)/g)) {
+      const n = amountCents(m[1]!);
+      if (n > 0 && n < minimumCents) issues.push(`Menciona ${m[0]}, por debajo del mínimo autorizado.`);
     }
   }
   if (/\b(garantiza(mos)?|te aseguramos|100 ?% seguro|resultados garantizados)\b/i.test(body)) issues.push('Promete o garantiza resultados.');
@@ -372,7 +380,7 @@ export async function draftWithAi(
   const started = Date.now();
   run(db, "INSERT INTO agent_runs (id, task_id, project_id, agent, access, status, started_at) VALUES (?, NULL, NULL, ?, 'read', 'running', ?)", runId, agent, new Date(started).toISOString());
   const controller = new AbortController();
-  const result = await runner({ agent, cwd: input.cwd, prompt, access: 'read', timeoutMs: 180_000, economy: true }, {}, controller.signal);
+  const result = await runSafely(runner, { agent, cwd: input.cwd, prompt, access: 'read', timeoutMs: 180_000, economy: true }, {}, controller.signal);
   const ended = new Date().toISOString();
   run(
     db,

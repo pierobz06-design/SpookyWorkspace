@@ -15,10 +15,11 @@ const page = (status: number, body: string, headers: Record<string, string> = { 
 });
 
 test('solo direcciones públicas: nunca este PC ni la red local', async () => {
-  for (const ip of ['127.0.0.1', '10.0.0.5', '192.168.1.1', '172.20.0.1', '169.254.169.254', '100.64.0.1', '::1', 'fd00::1', '::ffff:127.0.0.1', '0.0.0.0']) assert.equal(isPrivateAddress(ip), true, ip);
-  for (const ip of ['93.184.216.34', '8.8.8.8', '2606:4700::1111']) assert.equal(isPrivateAddress(ip), false, ip);
+  for (const ip of ['127.0.0.1', '10.0.0.5', '192.168.1.1', '172.20.0.1', '169.254.169.254', '100.64.0.1', '::1', 'fd00::1', '::ffff:127.0.0.1', '::ffff:7f00:1', '::ffff:c0a8:101', '0.0.0.0']) assert.equal(isPrivateAddress(ip), true, ip);
+  for (const ip of ['93.184.216.34', '8.8.8.8', '2606:4700::1111', '::ffff:808:808']) assert.equal(isPrivateAddress(ip), false, ip);
   await assert.rejects(assertPublicUrl('http://localhost:4317', PUBLIC), /públicas/);
   await assert.rejects(assertPublicUrl('http://intranet.empresa.pe', async () => ['10.1.2.3']), /red privada/);
+  await assert.rejects(assertPublicUrl('http://[::ffff:127.0.0.1]/', PUBLIC), /red privada/);
   await assert.rejects(assertPublicUrl('ftp://empresa.pe', PUBLIC), /http o https/);
   await assert.rejects(assertPublicUrl('https://user:clave@empresa.pe', PUBLIC), /usuario ni contraseña/);
   assert.equal((await assertPublicUrl('clinica.pe', PUBLIC)).toString(), 'https://clinica.pe/');

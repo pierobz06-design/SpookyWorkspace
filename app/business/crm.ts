@@ -240,7 +240,7 @@ const toContact = (r: ContactRow): Contact => ({
   contactable: r.consent_status === 'granted' && r.opt_out === 0,
 });
 
-export function listCompanies(db: Db, filter: { q?: string; businessId?: string; id?: string } = {}): Company[] {
+export function listCompanies(db: Db, filter: { q?: string; businessId?: string; id?: string } = {}, limit = 500): Company[] {
   const where: string[] = [];
   const params: string[] = [];
   if (filter.id) {
@@ -269,7 +269,7 @@ export function listCompanies(db: Db, filter: { q?: string; businessId?: string;
     notes: string;
     created_at: string;
     updated_at: string;
-  }>(db, `SELECT c.*, b.name AS business_name FROM companies c LEFT JOIN businesses b ON b.id = c.business_id ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY c.updated_at DESC LIMIT 500`, ...params);
+  }>(db, `SELECT c.*, b.name AS business_name FROM companies c LEFT JOIN businesses b ON b.id = c.business_id ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY c.updated_at DESC LIMIT ?`, ...params, limit);
   const contacts = new Map<string, Contact[]>();
   if (rows.length) {
     for (const c of getRows<ContactRow>(db, `SELECT * FROM contacts WHERE company_id IN (${rows.map(() => '?').join(', ')}) ORDER BY name`, ...rows.map((r) => r.id))) {
@@ -525,7 +525,7 @@ const toOpp = (r: OppRow): Opportunity => ({
   updatedAt: r.updated_at,
 });
 
-export function listOpportunities(db: Db, filter: { stage?: Stage; businessId?: string; companyId?: string; q?: string } = {}): Opportunity[] {
+export function listOpportunities(db: Db, filter: { stage?: Stage; businessId?: string; companyId?: string; q?: string } = {}, limit = 500): Opportunity[] {
   const where: string[] = [];
   const params: string[] = [];
   if (filter.stage) (where.push('o.stage = ?'), params.push(filter.stage));
@@ -536,7 +536,7 @@ export function listOpportunities(db: Db, filter: { stage?: Stage; businessId?: 
     where.push("(o.title LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\' OR o.need LIKE ? ESCAPE '\\')");
     params.push(like, like, like);
   }
-  return getRows<OppRow>(db, `${OPP_SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY coalesce(o.next_action_at, '9999') ASC, o.updated_at DESC LIMIT 500`, ...params).map(toOpp);
+  return getRows<OppRow>(db, `${OPP_SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY coalesce(o.next_action_at, '9999') ASC, o.updated_at DESC LIMIT ?`, ...params, limit).map(toOpp);
 }
 
 export function getOpportunity(db: Db, id: string): Opportunity {
@@ -731,8 +731,15 @@ export function dueFollowUps(db: Db, until = new Date()): DueFollowUp[] {
 
 // ---------- Exportación ----------
 
+/** Celda de CSV. Un texto que Excel tomaría por fórmula se neutraliza con un apóstrofo (los teléfonos +51… no lo son). */
+export function csvCell(v: string | number | null): string {
+  const s = v === null ? '' : String(v);
+  const safe = /^[=+\-@\t\r]/.test(s) && !/^\+[\d ]+$/.test(s) ? `'${s}` : s;
+  return safe !== s || /[",;\n\r]/.test(s) ? `"${safe.replace(/"/g, '""')}"` : s;
+}
+
 function csv(rows: (string | number | null)[][]): string {
-  return rows.map((r) => r.map((v) => (v === null ? '' : /[",;\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))).join(';')).join('\r\n');
+  return rows.map((r) => r.map(csvCell).join(';')).join('\r\n');
 }
 
 /** CSV con separador ";" (lo abre bien Excel en español), con BOM para los acentos. */
@@ -740,13 +747,13 @@ export function exportCsv(db: Db, kind: 'companies' | 'contacts' | 'opportunitie
   let rows: (string | number | null)[][];
   if (kind === 'companies') {
     rows = [['Empresa', 'RUC', 'Rubro', 'Ciudad', 'Web', 'Fuente', 'Negocio']];
-    for (const c of listCompanies(db)) rows.push([c.name, c.ruc, c.industry, c.city, c.website, c.source, c.businessName]);
+    for (const c of listCompanies(db, {}, -1)) rows.push([c.name, c.ruc, c.industry, c.city, c.website, c.source, c.businessName]);
   } else if (kind === 'contacts') {
     rows = [['Empresa', 'Nombre', 'Cargo', 'Correo', 'Teléfono', 'Consentimiento', 'Base del consentimiento', 'Fecha', 'Baja']];
-    for (const c of listCompanies(db)) for (const p of c.contacts) rows.push([c.name, p.name, p.role, p.email, p.phone, p.consentStatus, p.consentBasis, p.consentAt, p.optOut ? 'sí' : 'no']);
+    for (const c of listCompanies(db, {}, -1)) for (const p of c.contacts) rows.push([c.name, p.name, p.role, p.email, p.phone, p.consentStatus, p.consentBasis, p.consentAt, p.optOut ? 'sí' : 'no']);
   } else {
     rows = [['Oportunidad', 'Empresa', 'Negocio', 'Estado', 'Importe', 'Moneda', 'Próxima acción', 'Fecha', 'Motivo de rechazo']];
-    for (const o of listOpportunities(db)) rows.push([o.title, o.companyName, o.businessName, STAGE_LABELS[o.stage], o.valueCents === null ? null : (o.valueCents / 100).toFixed(2), o.currency, o.nextAction, o.nextActionAt, o.lostReason]);
+    for (const o of listOpportunities(db, {}, -1)) rows.push([o.title, o.companyName, o.businessName, STAGE_LABELS[o.stage], o.valueCents === null ? null : (o.valueCents / 100).toFixed(2), o.currency, o.nextAction, o.nextActionAt, o.lostReason]);
   }
   return `﻿${csv(rows)}`;
 }

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { saveBusiness, saveCompany, saveContact, saveOpportunity } from '../app/business/crm.ts';
+import { csvCell, saveBusiness, saveCompany, saveContact, saveOpportunity } from '../app/business/crm.ts';
 import { createDemoProject } from '../app/business/flow.ts';
 import { deleteEntry, exportEntriesCsv, financeSummary, listEntries, markPaid, materializeRecurring, receivableFromQuote, saveEntry, saveRecurring } from '../app/business/finances.ts';
 import { defaultQuoteInput, saveQuote, setQuoteStatus } from '../app/business/quotes.ts';
-import { getRow } from '../app/core/db/database.ts';
+import { getRow, run } from '../app/core/db/database.ts';
 import { homeSummary } from '../app/core/home.ts';
 import { setSetting } from '../app/core/settings.ts';
 import { ProjectError } from '../app/workspace/projects.ts';
@@ -84,6 +84,8 @@ test('cotización aceptada → cobro pendiente vinculado al proyecto; rentabilid
   assert.equal(rec.amountCents, q.totals.totalCents);
   assert.equal(rec.projectId, p.id);
   assert.throws(() => receivableFromQuote(db, q.id), /ya tiene/);
+  saveEntry(db, { id: rec.id, description: 'Cobro con otro nombre' });
+  assert.throws(() => receivableFromQuote(db, q.id), /ya tiene/, 'aunque se cambie la descripción');
   // Vencido → aparece en Inicio.
   assert.ok(homeSummary(db, new Date(2026, 11, 5)).attention.some((a) => a.type === 'finance_overdue' && a.title.includes('Cobro vencido')));
   markPaid(db, rec.id, '2026-12-05');
@@ -104,5 +106,19 @@ test('exportación CSV para Excel y borrado auditado', () => {
   assert.ok(csv.includes(`"'=HYPERLINK(""x"")"`), 'neutraliza fórmulas (inyección CSV)');
   deleteEntry(db, e.id);
   assert.ok(getRow(db, "SELECT 1 FROM audit_log WHERE action = 'finance.delete'"));
+  db.close();
+});
+
+test('el gasto de IA del mes se cuenta con la hora local y el CSV no deja fórmulas', () => {
+  const { db } = setup();
+  const add = (id: string, at: Date) => run(db, "INSERT INTO agent_runs (id, agent, access, status, started_at) VALUES (?, 'claude', 'read', 'succeeded', ?)", id, at.toISOString());
+  add('a', new Date(2026, 10, 30, 23, 30));
+  add('b', new Date(2026, 11, 1, 0, 30));
+  assert.equal(financeSummary(db, '2026-11', '2026-12-05').ai.runs, 1);
+  assert.equal(financeSummary(db, '2026-12', '2026-12-05').ai.runs, 1);
+  assert.equal(csvCell('=1+1'), `"'=1+1"`);
+  assert.equal(csvCell('\t=1+1'), `"'\t=1+1"`);
+  assert.equal(csvCell('+51 987 654 321'), '+51 987 654 321');
+  assert.equal(csvCell('a;"b"'), '"a;""b"""');
   db.close();
 });
