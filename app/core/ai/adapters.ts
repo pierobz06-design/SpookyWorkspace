@@ -39,6 +39,8 @@ export interface AgentRequest {
    * nada). Solo en proyectos de investigación, autorizado por el usuario el 2026-12-05 (D-076).
    */
   webSearch?: boolean;
+  /** Todo lo necesario va en la petición: sin herramientas ni instrucciones del CLI, que cuestan miles de tokens. */
+  closed?: boolean;
 }
 
 export interface AgentCallbacks {
@@ -103,6 +105,9 @@ export const AGY_READONLY_COMMANDS =
   // Tuberías solo hacia comandos de formato y filtro que no modifican nada (sin bloques { } de código).
   `( ?\\| ?(Select-Object|select|Sort-Object|sort|Format-Table|ft|Format-List|fl|Measure-Object|measure|Where-Object|Out-String|Select-String)${SAFE_ARGS})*$`;
 
+/** Funciones de Codex que no hacen falta para contestar con lo que ya trae la petición. */
+const CODEX_EXTRAS = ['apps', 'plugins', 'browser_use', 'computer_use', 'image_generation', 'shell_tool', 'unified_exec', 'goals', 'hooks'];
+
 /** Argumentos de cada CLI. La entrada viaja por stdin salvo en Antigravity (no lo admite en texto). */
 export function buildArgs(req: AgentRequest): { args: string[]; stdin: string | null } {
   const dirs = req.addDirs ?? [];
@@ -116,6 +121,7 @@ export function buildArgs(req: AgentRequest): { args: string[]; stdin: string | 
         '--restricted',
         '--strict-mcp-config',
         ...(req.webSearch ? ['--allowedTools', 'WebSearch'] : []),
+        ...(req.closed ? ['--tools', '', '--disable-slash-commands', '--setting-sources', '', '--system-prompt', 'Respondes en español solo con lo que trae la petición, sin herramientas.'] : []),
         '--permission-mode',
         req.access === 'write' ? 'acceptEdits' : 'plan',
         ...dirs.flatMap((d) => ['--add-dir', d]),
@@ -136,6 +142,7 @@ export function buildArgs(req: AgentRequest): { args: string[]; stdin: string | 
       '-c',
       'approval_policy="never"',
       ...(req.economy ? ['-c', 'model_reasoning_effort="low"'] : []),
+      ...(req.closed ? CODEX_EXTRAS.flatMap((f) => ['--disable', f]) : []),
       ...(req.images ?? []).flatMap((i) => ['-i', i]),
     ];
     return { args: req.sessionId ? ['exec', ...common, 'resume', req.sessionId, '-'] : ['exec', ...common, '-'], stdin: req.prompt };

@@ -6,16 +6,16 @@ import { audit } from '../core/security/audit.ts';
 import { getSetting } from '../core/settings.ts';
 import { createConversation, postUserMessage } from '../workspace/conversations.ts';
 import { openInExplorer } from '../workspace/desktop.ts';
-import { getProject, ProjectError, updateProject } from '../workspace/projects.ts';
-import type { WebHooks } from '../workspace/replies.ts';
+import { getProject, ProjectError, updateProject, type Project } from '../workspace/projects.ts';
+import type { BuildResult, WebHooks } from '../workspace/replies.ts';
 import { createTeam, latestTeam, type TeamSummary } from '../workspace/team.ts';
-import { readBusiness, SITE_DIR } from './businessFolder.ts';
+import { hiddenPhotos, hidePhotos, readBusiness, SITE_DIR, type BusinessImage } from './businessFolder.ts';
 import { getCompany, getOpportunity } from './crm.ts';
 import { createDemoProject } from './flow.ts';
 import { downloadPhotos } from './photos.ts';
-import { gatherBusiness, saveCatalog, saveFolder, type SiteDeps } from './siteInfo.ts';
+import { gatherBusiness, saveCatalog, saveFolder, storeDir, type SiteDeps } from './siteInfo.ts';
 import { auditText, auditWeb, type WebAudit } from './webAudit.ts';
-import { designPrompt, parseDesign, readImages, researchPrompt, reviewPrompt, SENT } from './webDesign.ts';
+import { applyEdits, designPrompt, parseDesign, readDesign, readImages, researchPrompt, reviewPrompt, SENT } from './webDesign.ts';
 import { renderSite } from './webRender.ts';
 
 /**
@@ -29,7 +29,7 @@ Carpetas: todo lo público va en sitio/ (con sitio/index.html). Si hay formulari
 
 Diseño: debe parecer hecho por un diseñador para este negocio, no una plantilla ni algo generado.
 - Parte de lo que hace único al negocio (su barrio, lo que vende, su historia publicada) y decide con eso el color, la tipografía y la composición.
-- Evita: degradados morados o azules, tarjetas iguales en filas de tres, iconos genéricos, emojis, todo centrado, sombras y bordes redondeados en todo, animaciones al desplazarse, frases como «soluciones a tu medida» o «calidad y confianza».
+- Evita: degradados morados o azules, tarjetas iguales en filas de tres, iconos genéricos, emojis, todo centrado, sombras y bordes redondeados en todo, animaciones que estorben o que no se apaguen con «reducir movimiento», frases como «soluciones a tu medida» o «calidad y confianza».
 - Textos concretos, cortos y en español peruano natural. Una acción principal clara, por ejemplo escribir por WhatsApp o ver la carta.
 - Primero el celular. Contraste suficiente, foco visible y texto alternativo en cada imagen.
 
@@ -60,19 +60,74 @@ export function startWebDemo(db: Db, opportunityId: string, attachmentsDir: stri
   if (getSetting(db, 'system.emergencyStop')) throw new ProjectError(423, 'La parada de emergencia está activa.');
   const opp = getOpportunity(db, opportunityId);
   const company = getCompany(db, opp.companyId);
-  const created = createDemoProject(db, opportunityId, 'none');
+  const last = webDemoStatus(db, opportunityId).team;
+  const again = last !== null;
+  if (last && !['done', 'stopped'].includes(last.status)) throw new ProjectError(409, 'La web demo todavía está en marcha.');
+  const created = again ? getProject(db, opp.projectId!) : createDemoProject(db, opportunityId, 'none');
+  if (again) {
+    if (!created.path || !created.folderExists) throw new ProjectError(409, 'La demo no tiene carpeta.');
+    keepVersion(created.path);
+  }
   return transaction(db, () => {
     // Autónomo solo en la carpeta nueva de esta demo.
-    const project = updateProject(db, created.id, { supervisionMode: 'autonomous', instructions: `${created.instructions}\n\n${WEB_RULES}` });
+    const project = again ? created : updateProject(db, created.id, { supervisionMode: 'autonomous', instructions: `${created.instructions}\n\n${WEB_RULES}` });
     const conversation = createConversation(db, project.id, 'Web demo');
     const content = request({ company: company.name, industry: company.industry, city: company.city, website: company.website, source: company.source, need: opp.need });
     const message = postUserMessage(db, conversation.id, { content, agent: 'auto' }, attachmentsDir);
     const taskId = getRow<{ task_id: string }>(db, 'SELECT task_id FROM messages WHERE id = ?', message.id)!.task_id;
     const team = createTeam(db, { projectId: project.id, conversationId: conversation.id, messageId: message.id, taskId, request: content, work: { kind: 'code', size: 'large', sensitive: false }, profile: 'web' });
     run(db, "UPDATE messages SET meta = json_set(meta, '$.teamId', ?) WHERE id = ?", team.id, message.id);
-    audit(db, { actor: 'usuario', action: 'crm.web_demo.start', target: opportunityId, outcome: 'ok', details: { project: project.id } });
+    audit(db, { actor: 'usuario', action: 'crm.web_demo.start', target: opportunityId, outcome: 'ok', details: { project: project.id, again } });
     return { projectId: project.id, conversationId: conversation.id };
   });
+}
+
+/** Guarda la web actual en versiones/ antes de rehacerla. */
+function keepVersion(folder: string): void {
+  if (!fs.existsSync(path.join(folder, 'sitio', 'index.html'))) return;
+  const root = path.join(folder, 'versiones');
+  let n = 1;
+  while (fs.existsSync(path.join(root, String(n)))) n++;
+  for (const f of ['sitio', 'docs/diseno.json', 'docs/FUENTES.md']) if (fs.existsSync(path.join(folder, f))) fs.cpSync(path.join(folder, f), path.join(root, String(n), path.basename(f)), { recursive: true });
+}
+
+// ---------- Fotos del material ----------
+
+function materialDirs(db: Db, dataDir: string, opportunityId: string): string[] {
+  const opp = getOpportunity(db, opportunityId);
+  const project = opp.projectId ? getProject(db, opp.projectId) : null;
+  return [...(project?.path && project.folderExists ? [path.join(project.path, SITE_DIR)] : []), storeDir(dataDir, opp.id)].filter((d) => fs.existsSync(path.join(d, 'imagenes.json')));
+}
+
+export function materialPhotos(db: Db, dataDir: string, opportunityId: string): { file: string; name: string; hidden: boolean }[] {
+  const dir = materialDirs(db, dataDir, opportunityId)[0];
+  if (!dir) return [];
+  const hidden = hiddenPhotos(dir);
+  const all = JSON.parse(fs.readFileSync(path.join(dir, 'imagenes.json'), 'utf8')) as BusinessImage[];
+  return all
+    .filter((i) => i.tipo !== 'logo' && /^imagenes\/[\w-]+\.(jpe?g|png|webp|gif)$/i.test(i.archivo))
+    .map((i) => ({ file: path.basename(i.archivo), name: i.producto || i.descripcion || 'Foto', hidden: hidden.has(i.archivo) }));
+}
+
+export function materialPhoto(db: Db, dataDir: string, opportunityId: string, file: string): string {
+  const dir = materialPhotos(db, dataDir, opportunityId).some((p) => p.file === file) ? materialDirs(db, dataDir, opportunityId)[0] : undefined;
+  const full = dir ? path.join(dir, 'imagenes', file) : '';
+  if (!full || !fs.lstatSync(full, { throwIfNoEntry: false })?.isFile()) throw new ProjectError(404, 'Esa foto no existe.');
+  return full;
+}
+
+/** Oculta fotos en la web. Si la demo ya está hecha, se vuelve a pintar sin gastar IA. */
+export function setHiddenPhotos(db: Db, dataDir: string, opportunityId: string, files: string[]): void {
+  const { team } = webDemoStatus(db, opportunityId);
+  if (team && !['done', 'stopped'].includes(team.status)) throw new ProjectError(409, 'Espera a que termine la web demo.');
+  const known = new Set(materialPhotos(db, dataDir, opportunityId).map((p) => p.file));
+  const hidden = files.filter((f) => known.has(f)).map((f) => `imagenes/${f}`);
+  for (const dir of materialDirs(db, dataDir, opportunityId)) hidePhotos(dir, hidden);
+  const { projectId } = getOpportunity(db, opportunityId);
+  const folder = projectId ? getProject(db, projectId).path : null;
+  const design = team && folder ? readDesign(folder) : null;
+  if (design) renderSite(folder!, clientOf(db, projectId!)?.company ?? 'Demo', design);
+  audit(db, { actor: 'usuario', action: 'crm.photos.hide', target: opportunityId, outcome: 'ok', details: { hidden: hidden.length } });
 }
 
 export async function auditDemo(db: Db, opportunityId: string): Promise<WebAudit> {
@@ -127,7 +182,29 @@ const clientOf = (db: Db, projectId: string): Client | undefined =>
   getRow<Client>(db, 'SELECT o.id, o.need, c.name AS company, c.industry, c.city, c.website FROM opportunities o JOIN companies c ON c.id = o.company_id WHERE o.project_id = ?', projectId);
 
 export function webHooks(dataDir: string, deps: SiteDeps = {}): WebHooks {
+  const build = async (db: Db, project: Project, answer: string, signal: AbortSignal): Promise<BuildResult> => {
+    const folder = project.path!;
+    const parsed = parseDesign(answer, readBusiness(path.join(folder, SITE_DIR))?.productos.length ?? 0);
+    if ('problems' in parsed) {
+      const list = parsed.problems.map((x) => `- ${x}`).join('\n');
+      return { ok: false, output: `${list}\n\n${SENT}\n${answer.slice(0, 7000)}`, text: `La ficha de diseño tiene errores:\n${list}` };
+    }
+    const d = parsed.design;
+    renderSite(folder, clientOf(db, project.id)?.company ?? project.name, d);
+    const r = await auditWeb(folder, { signal });
+    return {
+      ok: r.ok,
+      output: auditText(r),
+      text: `Plantilla ${d.plantilla}, con fondo ${d.colores.fondo}, texto ${d.colores.tinta} y acento ${d.colores.acento}.\nTitular: ${d.titular}\nSecciones: ${d.secciones.map((s) => s.titulo).join(', ')}.\n\nLa app armó la web en sitio/index.html. ${auditText(r)}`,
+    };
+  };
   return {
+    build,
+    edit: async (db, project, edits, signal) => {
+      const current = readDesign(project.path!);
+      const next = current && applyEdits(current, edits);
+      return next ? build(db, project, JSON.stringify(next), signal) : null;
+    },
     material: async (db, project, signal) => {
       const row = clientOf(db, project.id);
       if (row) await gatherBusiness({ folder: project.path!, website: row.website, dataDir, opportunityId: row.id }, signal, deps);
@@ -148,22 +225,6 @@ export function webHooks(dataDir: string, deps: SiteDeps = {}): WebHooks {
       fs.mkdirSync(path.join(folder, 'docs'), { recursive: true });
       fs.writeFileSync(path.join(folder, 'docs', 'FUENTES.md'), `# Fuentes\n\nLos productos, precios y datos de contacto salen de docs/negocio/negocio.json.\n\n## Investigación en Internet\n\n${notes}\n`, 'utf8');
       if (queries.length) await downloadPhotos(folder, getKey(dataDir, 'pexels'), queries, signal);
-    },
-    build: async (db, project, answer, signal) => {
-      const folder = project.path!;
-      const parsed = parseDesign(answer, readBusiness(path.join(folder, SITE_DIR))?.productos.length ?? 0);
-      if ('problems' in parsed) {
-        const list = parsed.problems.map((x) => `- ${x}`).join('\n');
-        return { ok: false, output: `${list}\n\n${SENT}\n${answer.slice(0, 7000)}`, text: `La ficha de diseño tiene errores:\n${list}` };
-      }
-      const d = parsed.design;
-      renderSite(folder, clientOf(db, project.id)?.company ?? project.name, d);
-      const r = await auditWeb(folder, { signal });
-      return {
-        ok: r.ok,
-        output: auditText(r),
-        text: `Plantilla ${d.plantilla}, con fondo ${d.colores.fondo}, texto ${d.colores.tinta} y acento ${d.colores.acento}.\nTitular: ${d.titular}\nSecciones: ${d.secciones.map((s) => s.titulo).join(', ')}.\n\nLa app armó la web en sitio/index.html. ${auditText(r)}`,
-      };
     },
   };
 }

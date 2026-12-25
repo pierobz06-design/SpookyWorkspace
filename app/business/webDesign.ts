@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { readBusiness, SITE_DIR, type BusinessData, type BusinessImage } from './businessFolder.ts';
+import { hiddenPhotos, readBusiness, SITE_DIR, type BusinessData, type BusinessImage } from './businessFolder.ts';
 
 /**
  * Ficha de diseño de una web demo: lo único que escriben las IA. Elige una plantilla propia, tres
@@ -11,7 +11,7 @@ import { readBusiness, SITE_DIR, type BusinessData, type BusinessImage } from '.
 export const DESIGN_FILE = 'docs/diseno.json';
 
 export const TEMPLATES = {
-  vitrina: 'tienda de productos con buenas fotos (florería, pastelería, regalos, ropa). Portada con dos fotos y precios a la vista, mosaico de productos.',
+  vitrina: 'tienda de productos con buenas fotos (florería, pastelería, regalos, ropa). Portada con productos que van cambiando, ocasiones con foto, carruseles y pedido por WhatsApp con distrito y fecha.',
   revista: 'negocio con historia o marca propia. Nombre muy grande arriba, foto panorámica, texto con aire y productos en filas alternadas.',
   carta: 'restaurante, café, bar o cualquier lista larga con pocas fotos. Columna fija con los datos del local y carta con precios alineados.',
   oficio: 'servicios y talleres (clínica, estudio, reparaciones, clases). Bloque de color con titular grande, datos de atención visibles y servicios en filas.',
@@ -37,7 +37,8 @@ const design = z.object({
   bajada: text(240),
   boton: text(32),
   descripcion: text(170),
-  fotos: z.array(z.number().int().positive()).max(2).default([]),
+  fotos: z.array(z.number().int().positive()).max(4).default([]),
+  franja: z.array(text(40)).max(5).default([]),
   secciones: z.array(section).min(2).max(6),
 });
 export type Design = z.infer<typeof design>;
@@ -71,6 +72,24 @@ export function readDesign(folder: string): Design | null {
   } catch {
     return null;
   }
+}
+
+/** Aplica a los textos de la ficha los cambios exactos de quien revisa. Null si alguno no se encuentra. */
+export function applyEdits(design: Design, edits: { from: string; to: string }[]): Design | null {
+  let current: unknown = design;
+  for (const { from, to } of edits) {
+    let hits = 0;
+    const walk = (v: unknown, key: string): unknown => {
+      if (Array.isArray(v)) return v.flatMap((x) => (key === 'franja' && to === 'QUITAR' && x === from ? (hits++, []) : [walk(x, key)]));
+      if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, ['plantilla', 'colores', 'tipo'].includes(k) ? x : walk(x, k)]));
+      if (typeof v !== 'string' || to === 'QUITAR' || !v.includes(from)) return v;
+      hits++;
+      return v.replaceAll(from, () => to);
+    };
+    current = walk(current, '');
+    if (!hits) return null;
+  }
+  return current as Design;
 }
 
 // ---------- Colores con contraste garantizado ----------
@@ -117,7 +136,7 @@ export const money = (v: number, currency: string): string => `${currency === 'U
 function facts(b: BusinessData): string {
   const c = b.contacto;
   const line = (label: string, l: string[]) => `${label}: ${l.length ? l.map(plain).join('; ') : 'no publicado'}`;
-  return [line('Dirección', c.direcciones), line('Horario', b.horarios), `WhatsApp: ${c.whatsapp.length ? 'sí' : 'no'}`, `Teléfono: ${c.telefonos.length ? 'sí' : 'no'}`, ...(b.servicios.length ? [line('Servicios', b.servicios.slice(0, 25))] : [])].join('\n');
+  return [line('Dirección', c.direcciones), line('Horario', b.horarios), `WhatsApp: ${c.whatsapp.length ? 'sí' : 'no'}`, `Teléfono: ${c.telefonos.length ? 'sí' : 'no'}`, ...(b.servicios.length ? [line('Servicios', b.servicios.slice(0, 25))] : []), ...(b.productos.some((p) => /dedicatoria/i.test(p.descripcion)) ? ['Dedicatoria: varios productos la incluyen'] : [])].join('\n');
 }
 
 function productSummary(b: BusinessData): string {
@@ -173,7 +192,7 @@ export function researchPrompt(folder: string, info: { company: string; industry
     .join('\n\n');
 }
 
-const SHAPE = `{"plantilla":"${Object.keys(TEMPLATES).join('|')}","colores":{"fondo":"#rrggbb","tinta":"#rrggbb","acento":"#rrggbb"},"titular":"máx 80","bajada":"máx 240","boton":"máx 32, para escribir o pedir por WhatsApp, no para ver el catálogo","descripcion":"para buscadores, máx 170","fotos":[hasta 2 números de producto para la portada],"secciones":[2 a 6, en el orden que convenga]}
+const SHAPE = `{"plantilla":"${Object.keys(TEMPLATES).join('|')}","colores":{"fondo":"#rrggbb","tinta":"#rrggbb","acento":"#rrggbb"},"titular":"máx 80","bajada":"máx 240","boton":"máx 32, para escribir o pedir por WhatsApp, no para ver el catálogo","descripcion":"para buscadores, máx 170","fotos":[números de producto para la portada, con foto: 4 en vitrina, 1 en las demás],"franja":[solo en vitrina, 3 a 5 datos ciertos del negocio, máx 36 cada uno],"secciones":[2 a 6, en el orden que convenga]}
 Secciones posibles:
 {"tipo":"productos","titulo":"","texto":"opcional","numeros":[3 a 9 números de producto]}
 {"tipo":"historia","titulo":"","texto":"máx 900"}
@@ -181,9 +200,10 @@ Secciones posibles:
 {"tipo":"pasos","titulo":"","items":[{"nombre":"","texto":""}]}  (2 a 4, por ejemplo cómo pedir)
 {"tipo":"contacto","titulo":"","texto":"opcional","formulario":false}  (una sola; formulario true solo si no hay WhatsApp)`;
 
-const STYLE = `Colores: sácalos del logo adjunto o de lo que vende. Evita morado con azul, crema con terracota y negro con neón.
+const STYLE = `Colores: sácalos del logo adjunto o de lo que vende. En vitrina el fondo va blanco o casi blanco y el color entra por el acento. Evita morado con azul, crema con terracota y negro con neón.
 Textos: español peruano natural, como los escribiría el dueño. Concretos y cortos, títulos que digan algo del negocio. Prohibido: «soluciones», «experiencia única», «calidad y confianza», «más que», «no solo», preguntas retóricas, tríos de adjetivos, rayas largas y emojis.
-No escribas precios, horarios, teléfonos ni direcciones: la app los pone desde sus datos, junto con el catálogo completo y los botones de pedido. La web no cobra en línea: los pedidos se arman ahí y se envían por WhatsApp.`;
+En vitrina el orden que mejor vende es: productos para regalar, pasos, productos de otra ocasión, historia y contacto. Las flores o productos de condolencias van solos en su sección, con tono sobrio, y nunca en la portada ni junto a regalos. Elige productos con foto y con nombre propio antes que los que solo tienen código. No digas que algo es lo más vendido o lo más pedido: no hay datos.
+No escribas precios, horarios, días de atención, plazos de entrega, teléfonos ni direcciones, aunque salgan en la investigación: la app los pone desde sus datos, junto con el catálogo completo y los botones de pedido. La web no cobra en línea: los pedidos se arman ahí y se envían por WhatsApp.`;
 
 /** Precede a la ficha rechazada cuando no se pudo leer. */
 export const SENT = 'Ficha que enviaste:';
@@ -212,12 +232,13 @@ export function reviewPrompt(folder: string, info: { company: string; notes: str
   const d = readDesign(folder);
   const b = readBusiness(path.join(folder, SITE_DIR));
   const { plantilla, colores, ...words } = d ?? ({} as Design);
-  const shown = [...new Set((words.secciones ?? []).flatMap((s) => (s.tipo === 'productos' ? s.numeros : [])))].map((n) => `${n}: ${plain(b?.productos[n - 1]?.nombre ?? '')} (${plain(b?.productos[n - 1]?.categoria ?? '')})`);
+  const shown = [...new Set((words.secciones ?? []).flatMap((s) => (s.tipo === 'productos' ? s.numeros : [])))].map((n) => `${n}: ${plain(b?.productos[n - 1]?.nombre ?? '')} (${plain(b?.productos[n - 1]?.categoria ?? '')}). ${plain(b?.productos[n - 1]?.descripcion ?? '').slice(0, 160)}`);
   return [
     `Revisa los textos de la web demo de «${info.company}», escritos por otra IA. ${NO_TOOLS}`,
     TRUTH,
-    'La app ya pintó y auditó el resto (productos, precios, contacto, seguridad): no lo revises. Señala solo problemas reales: afirmaciones sin respaldo en los datos, faltas de ortografía, frases vacías o que suenen a plantilla, promesas que la web no cumple (no cobra en línea: los pedidos se envían por WhatsApp; el botón principal abre WhatsApp) y productos mal elegidos para su sección. Di qué cambiar en cada caso, en pocas líneas. Los gustos no cuentan.',
-    'Termina con una línea exacta: [[VEREDICTO: APROBADO]] o [[VEREDICTO: CORREGIR]].',
+    'La app ya pintó y auditó el resto (productos, precios, contacto, seguridad): no lo revises. Señala solo problemas reales: afirmaciones sin respaldo en los datos, faltas de ortografía, frases vacías o que suenen a plantilla, promesas que la web no cumple (no cobra en línea: los pedidos se envían por WhatsApp; el botón principal abre WhatsApp) horarios, días de atención o plazos, y productos mal elegidos para su sección. Los gustos no cuentan.',
+    'Si basta con cambiar un texto, escribe una línea por cambio, con el texto copiado exacto de la ficha: [[CAMBIO: texto actual => texto nuevo]]. Para quitar una frase de «franja»: [[CAMBIO: frase => QUITAR]]. La app los aplica tal cual, así que respeta el largo parecido.',
+    'Explica en una frase el motivo de cada cambio. Termina con una línea exacta: [[VEREDICTO: APROBADO]] si está bien o si tus cambios lo dejan listo; [[VEREDICTO: CORREGIR]] solo si hay que rehacer algo que no se arregla así.',
     `Ficha (plantilla ${plantilla}, colores ${Object.values(colores ?? {}).join(' ')}):\n${JSON.stringify(words)}`,
     shown.length ? `Productos usados:\n${shown.join('\n')}` : '',
     `Respaldo.\n${b ? facts(b) : ''}\nTextos de su web:\n${siteWords(folder, 2500)}\nInvestigación:\n${info.notes.slice(0, 2500)}`,
@@ -231,7 +252,8 @@ export function reviewPrompt(folder: string, info: { company: string; notes: str
 export function readImages(folder: string): BusinessImage[] {
   try {
     const l = JSON.parse(fs.readFileSync(path.join(folder, SITE_DIR, 'imagenes.json'), 'utf8')) as BusinessImage[];
-    return Array.isArray(l) ? l.filter((i) => typeof i?.archivo === 'string' && /^imagenes\/[\w-]+\.(jpe?g|png|webp|gif)$/i.test(i.archivo) && fs.existsSync(path.join(folder, SITE_DIR, i.archivo))) : [];
+    const hidden = hiddenPhotos(path.join(folder, SITE_DIR));
+    return Array.isArray(l) ? l.filter((i) => !hidden.has(i?.archivo) && typeof i?.archivo === 'string' && /^imagenes\/[\w-]+\.(jpe?g|png|webp|gif)$/i.test(i.archivo) && fs.existsSync(path.join(folder, SITE_DIR, i.archivo))) : [];
   } catch {
     return [];
   }

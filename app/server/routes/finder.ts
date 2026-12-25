@@ -1,7 +1,9 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { ProspectFinder } from '../../business/finder.ts';
-import { auditDemo, importCatalog, openWebDemo, startWebDemo, webDemoStatus } from '../../business/webDemo.ts';
+import { auditDemo, importCatalog, materialPhoto, materialPhotos, openWebDemo, setHiddenPhotos, startWebDemo, webDemoStatus } from '../../business/webDemo.ts';
 import type { Db } from '../../core/db/database.ts';
 import { KEY_NAMES, keyStatus, setKey } from '../../core/keys.ts';
 import { audit } from '../../core/security/audit.ts';
@@ -43,6 +45,19 @@ export function registerFinderRoutes(app: FastifyInstance, db: Db, options: { fi
   app.post('/api/opportunities/:id/catalog', { bodyLimit: 15 * 1024 * 1024 }, async (req) => {
     const body = z.union([z.object({ folder: z.string().trim().min(3).max(500) }).strict(), z.object({ catalog: z.unknown() }).strict()]).parse(req.body ?? {});
     return { products: importCatalog(db, dataDir, id.parse(req.params).id, body) };
+  });
+
+  app.get('/api/opportunities/:id/photos', async (req) => ({ photos: materialPhotos(db, dataDir, id.parse(req.params).id) }));
+  app.put('/api/opportunities/:id/photos', async (req) => {
+    const { hidden } = z.object({ hidden: z.array(z.string().max(130)).max(200) }).strict().parse(req.body ?? {});
+    const opportunityId = id.parse(req.params).id;
+    setHiddenPhotos(db, dataDir, opportunityId, hidden);
+    return { photos: materialPhotos(db, dataDir, opportunityId) };
+  });
+  app.get('/api/opportunities/:id/photos/:file', async (req, reply) => {
+    const p = z.object({ id: z.uuid(), file: z.string().regex(/^[\w-]{1,120}\.(jpe?g|png|webp|gif)$/i) }).parse(req.params);
+    const ext = path.extname(p.file).slice(1).toLowerCase();
+    return reply.type(`image/${ext === 'jpg' ? 'jpeg' : ext}`).send(fs.readFileSync(materialPhoto(db, dataDir, p.id, p.file)));
   });
 
   // Las claves entran, pero nunca salen: solo se informa si están puestas.

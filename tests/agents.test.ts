@@ -77,6 +77,11 @@ test('argumentos: lectura/escritura, sesión y seguridad por agente', () => {
   assert.equal(c.stdin, 'hola', 'las instrucciones viajan por stdin');
   assert.equal(buildArgs({ ...base, access: 'write', sessionId: 's' }).args.join(' ').includes('acceptEdits --resume s'), true);
 
+  const light = buildArgs({ ...base, closed: true }).args;
+  assert.equal(light[light.indexOf('--tools') + 1], '', 'sin herramientas');
+  assert.ok(light.includes('--restricted') && light.includes('--system-prompt'));
+  assert.match(buildArgs({ ...base, agent: 'codex', closed: true }).args.join(' '), /-s read-only .*--disable shell_tool/);
+
   const x = buildArgs({ ...base, agent: 'codex', images: ['C:\\a.png'] });
   assert.equal(x.args[x.args.indexOf('-s') + 1], 'read-only');
   assert.ok(x.args.includes('approval_policy="never"'));

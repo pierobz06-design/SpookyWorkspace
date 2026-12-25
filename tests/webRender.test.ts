@@ -60,11 +60,39 @@ test('las cuatro plantillas pasan la auditoría y pintan los datos del negocio',
   }
 });
 
+test('la vitrina arma portada, ocasiones y condolencias, y no enseña un horario que falta', async () => {
+  const dir = makeTempDir('vitrina');
+  const b = emptyBusiness();
+  b.contacto.whatsapp = ['987654321'];
+  const product = (nombre: string, categoria: string, foto = true) => ({ nombre, categoria, descripcion: 'Con dedicatoria impresa.', moneda: 'PEN' as const, precio: 90, precioOferta: null, imagenes: foto ? [`imagenes/${nombre}.webp`] : [] });
+  b.productos = [product('girasoles', 'Cumpleaños'), product('tulipanes', 'Arreglos'), product('manto', 'Condolencias'), product('corona', 'Condolencias', false)] as typeof b.productos;
+  const images = ['girasoles', 'tulipanes', 'manto'].map((n) => ({ archivo: `imagenes/${n}.webp`, tipo: 'producto' as const, descripcion: n, producto: n }));
+  writeBusiness(path.join(dir, SITE_DIR), b, { images });
+  fs.mkdirSync(path.join(dir, SITE_DIR, 'imagenes'), { recursive: true });
+  for (const i of images) fs.writeFileSync(path.join(dir, SITE_DIR, i.archivo), 'x');
+  const r = parseDesign(JSON.stringify(sheet({ fotos: [3, 1], franja: ['Delivery en Lima'], secciones: [{ tipo: 'productos', titulo: 'Para regalar', numeros: [1, 2] }, { tipo: 'productos', titulo: 'Para acompañar', numeros: [3, 4] }, { tipo: 'pasos', titulo: 'Cómo pedir', items: [{ nombre: 'Elige', texto: 'Mira.' }, { nombre: 'Pide', texto: 'Escribe.' }] }, { tipo: 'contacto', titulo: 'Escríbenos' }] })), 4);
+  assert.ok('design' in r, JSON.stringify(r));
+  renderSite(dir, 'Prueba', r.design);
+  const audit = await auditWeb(dir);
+  assert.deepEqual([audit.errors, audit.warnings], [[], []]);
+  const html = fs.readFileSync(path.join(dir, 'sitio/index.html'), 'utf8');
+  const cover = /data-escena>[\s\S]*?<\/section>/.exec(html)![0];
+  assert.match(cover, /girasoles/);
+  assert.doesNotMatch(cover, /manto/, 'las condolencias no van en la portada');
+  assert.equal((html.match(/data-carrusel/g) ?? []).length, 1, 'las condolencias no van en carrusel');
+  assert.match(html, /class="productos sobria"/);
+  assert.match(html, /data-entrega="dedicatoria"/);
+  assert.doesNotMatch(html, /Horario/);
+  assert.ok(fs.existsSync(path.join(dir, 'sitio/letras/aboreto-400.woff2')));
+  renderSite(dir, 'Prueba', { ...r.design, plantilla: 'revista' });
+  for (const f of ['sitio/tienda.js', 'sitio/letras']) assert.equal(fs.existsSync(path.join(dir, f)), false, f);
+});
+
 test('el botón principal no promete algo distinto de lo que hace', () => {
   const dir = folder();
   const button = (boton: string) => {
     renderSite(dir, 'Prueba', design({ boton }));
-    return /class="boton" href="https:\/\/wa\.me[^>]*>([^<]+)</.exec(fs.readFileSync(path.join(dir, 'sitio/index.html'), 'utf8'))?.[1];
+    return /class="(?:boton|enlace)" href="https:\/\/wa\.me[^>]*>([^<]+)</.exec(fs.readFileSync(path.join(dir, 'sitio/index.html'), 'utf8'))?.[1];
   };
   assert.equal(button('Ver catálogo'), 'Escribir por WhatsApp');
   assert.equal(button('Pide tu ramo'), 'Pide tu ramo');

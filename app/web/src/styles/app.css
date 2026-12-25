@@ -1545,3 +1545,11 @@ code,
   color: var(--text-muted);
   font-size: var(--text-xs);
 }
+
+/* Fotos del material de un negocio */
+.photo-picker { width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; }
+.photo-picker legend { padding: 0; font-size: var(--text-sm); }
+.photo-picker > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: var(--space-3); max-height: 420px; margin: var(--space-3) 0; overflow-y: auto; }
+.photo-picker label { display: grid; align-content: start; gap: 6px; font-size: var(--text-sm); }
+.photo-picker img { width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 8px; background: #fff; }
+.photo-picker label:has(input:not(:checked)) img { opacity: 0.35; }

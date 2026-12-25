@@ -747,6 +747,12 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
   return data as T;
 }
 
+export interface MaterialPhoto {
+  file: string;
+  name: string;
+  hidden: boolean;
+}
+
 export const api = {
   settings: () => request<Settings>('GET', '/api/settings'),
   updateSettings: (
@@ -821,6 +827,8 @@ export const api = {
   webDemo: (opportunityId: string, signal?: AbortSignal) => request<{ team: TeamSummary | null; site: boolean }>('GET', `/api/opportunities/${opportunityId}/web-demo`, undefined, signal),
   openWebDemo: (opportunityId: string) => request<{ opened: boolean }>('POST', `/api/opportunities/${opportunityId}/web-demo/open`, {}),
   importCatalog: (opportunityId: string, source: { folder: string } | { catalog: unknown }) => request<{ products: number }>('POST', `/api/opportunities/${opportunityId}/catalog`, source),
+  materialPhotos: (opportunityId: string, signal?: AbortSignal) => request<{ photos: MaterialPhoto[] }>('GET', `/api/opportunities/${opportunityId}/photos`, undefined, signal),
+  hidePhotos: (opportunityId: string, hidden: string[]) => request<{ photos: MaterialPhoto[] }>('PUT', `/api/opportunities/${opportunityId}/photos`, { hidden }),
   webAudit: (opportunityId: string) => request<WebAudit>('GET', `/api/opportunities/${opportunityId}/web-audit`),
   serviceKeys: () => request<ServiceKeys>('GET', '/api/service-keys'),
   setServiceKey: (name: keyof ServiceKeys, value: string | null) => request<ServiceKeys>('PUT', '/api/service-keys', { name, value }),

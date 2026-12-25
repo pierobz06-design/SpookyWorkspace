@@ -103,11 +103,24 @@ export interface WebHooks {
   research: (project: Project, notes: string, queries: string[], signal: AbortSignal) => Promise<void>;
   /** Valida la ficha de diseño, pinta la web y la audita. `text` es lo que se muestra en el chat. */
   build: (db: Db, project: Project, answer: string, signal: AbortSignal) => Promise<BuildResult>;
+  /** Aplica cambios exactos de texto y vuelve a pintar y auditar. Null si no se pudo: corrige la IA. */
+  edit: (db: Db, project: Project, edits: TextEdit[], signal: AbortSignal) => Promise<BuildResult | null>;
 }
 export interface BuildResult {
   ok: boolean;
   output: string;
   text: string;
+}
+export interface TextEdit {
+  from: string;
+  to: string;
+}
+/** Cambios de texto que pide quien revisa una web: [[CAMBIO: actual => nuevo]]. */
+const EDIT_MARKER = /\[\[CAMBIO:\s*([^\n]+?)\s*=>\s*([^\n]+?)\s*\]\]/g;
+export function extractEdits(text: string): { text: string; edits: TextEdit[] } {
+  const bare = (s: string) => s.replace(/^[«"“](.*)[»"”]$/, '$1');
+  const edits = [...text.matchAll(EDIT_MARKER)].map((m) => ({ from: bare(m[1]!), to: bare(m[2]!) }));
+  return { text: text.replace(EDIT_MARKER, (_, a: string, b: string) => (bare(b) === 'QUITAR' ? `Quitar «${bare(a)}».` : `Cambiar «${bare(a)}» por «${bare(b)}».`)).trim(), edits };
 }
 const WEB_AUDIT = 'auditoría web de la app';
 
@@ -441,6 +454,7 @@ export class ReplyWorker {
           images: short?.images ?? attachments.filter((a) => a.mime.startsWith('image/')).map((a) => a.path),
           economy,
           webSearch: project.kind === 'research' && agent === 'claude',
+          closed: web !== null && phase !== 'plan',
         },
         {
           onText: (text) => (pending = web && (phase === 'apply' || phase === 'fix') ? 'Preparando el diseño…' : this.#visible(text, phase)),
@@ -509,7 +523,8 @@ export class ReplyWorker {
       const photos = team?.profile === 'web' && phase === 'plan' ? extractPhotos(memoryParts.text) : null;
       const planned = parsePlan(photos?.text ?? memoryParts.text);
       const built = web && (phase === 'apply' || phase === 'fix') ? await web.build(this.#db, project, result.text, controller.signal) : null;
-      const text = built ? built.text : verdict ? verdict.text : planned.plan;
+      const review = web && verdict ? extractEdits(verdict.text) : null;
+      const text = built ? built.text : review ? review.text : verdict ? verdict.text : planned.plan;
       // Aprendizaje supervisado (§21): lo que la IA propone recordar queda pendiente de validación.
       let learned = 0;
       for (const content of memoryParts.proposals) {
@@ -552,7 +567,7 @@ export class ReplyWorker {
         { durationMs: duration, access, ...(route.route ? { route: route.route } : {}) },
       );
       if (team) {
-        const next = await this.#nextStage({ team, project, phase, agent, access, text, steps: planned.steps, proposal, photos: photos?.queries ?? [], built, verdict: verdict?.result ?? null, replyId, message: message.content, tests, cwd, signal: controller.signal });
+        const next = await this.#nextStage({ team, project, phase, agent, access, text, steps: planned.steps, proposal, photos: photos?.queries ?? [], built, edits: review?.edits ?? [], verdict: verdict?.result ?? null, replyId, message: message.content, tests, cwd, signal: controller.signal });
         if (controller.signal.aborted) {
           this.#queue.acknowledgeCancel(task.id, this.#owner);
           return;
@@ -583,7 +598,7 @@ export class ReplyWorker {
   /** Texto mientras se escribe, sin las marcas internas. */
   #visible(text: string, phase: Phase): string {
     const clean = extractMemoryProposals(extractLessons(extractProposal(text).text).text).text;
-    return phase === 'review' ? parseVerdict(clean).text : extractPhotos(parsePlan(clean).plan).text;
+    return phase === 'review' ? extractEdits(parseVerdict(clean).text).text : extractPhotos(parsePlan(clean).plan).text;
   }
 
   /** Lo que dijeron el usuario y otras IA después del último turno de esta (su sesión no lo conoce). */
@@ -615,6 +630,7 @@ export class ReplyWorker {
     proposal: boolean;
     photos: string[];
     built: BuildResult | null;
+    edits: TextEdit[];
     verdict: 'approved' | 'changes' | 'unclear' | 'skipped' | null;
     replyId: string;
     message: string;
@@ -641,6 +657,12 @@ export class ReplyWorker {
     };
 
     if (phase === 'review') {
+      if (d.verdict === 'approved' && d.edits.length && this.#web) {
+        const edited = await this.#web.edit(this.#db, project, d.edits, d.signal);
+        const n = d.edits.length;
+        if (!edited?.ok) return () => (update({ reviewResult: 'changes' }), fix(d.text, `${AGENT_INFO[agent].name} pidió cambios que la app no pudo aplicar sola.`));
+        return () => (update({ reviewResult: 'approved', testStatus: 'passed', testOutput: edited.output }), finish(`${AGENT_INFO[agent].name} revisó los textos y la app aplicó ${n === 1 ? 'el cambio que pidió' : `los ${n} cambios que pidió`}.`));
+      }
       if (d.verdict === 'approved') return () => (update({ reviewResult: 'approved' }), finish(`${AGENT_INFO[agent].name} revisó el resultado y lo aprobó.`));
       if (d.verdict === 'changes') return () => (update({ reviewResult: 'changes' }), fix(d.text, `${AGENT_INFO[agent].name} encontró problemas que hay que corregir.`));
       return () => (update({ reviewResult: 'unclear' }), finish('La revisión no dio un veredicto claro: léela antes de dar el trabajo por bueno.'));

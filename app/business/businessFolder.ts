@@ -83,7 +83,16 @@ function readJson(file: string): unknown {
 
 export function readBusiness(folder: string): BusinessData | null {
   const parsed = data.safeParse(readJson(path.join(folder, 'negocio.json')));
-  return parsed.success ? parsed.data : null;
+  if (!parsed.success) return null;
+  const hidden = hiddenPhotos(folder);
+  return hidden.size ? { ...parsed.data, productos: parsed.data.productos.map((p) => ({ ...p, imagenes: p.imagenes.filter((f) => !hidden.has(f)) })) } : parsed.data;
+}
+
+/** Fotos que el usuario no quiere en la web. Los archivos se conservan. */
+const HIDDEN = 'fotos-ocultas.json';
+export const hiddenPhotos = (folder: string): Set<string> => new Set(list(MAX_IMAGES).parse(readJson(path.join(folder, HIDDEN)) ?? []));
+export function hidePhotos(folder: string, files: string[]): void {
+  fs.writeFileSync(path.join(folder, HIDDEN), `${JSON.stringify(files, null, 2)}\n`, 'utf8');
 }
 export function writeBusiness(folder: string, business: BusinessData, extra: { text?: string; images?: BusinessImage[] } = {}): void {
   fs.mkdirSync(folder, { recursive: true });

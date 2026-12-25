@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, type WebAudit, type Opportunity, type Quote, type QuoteInput, type QuoteTotals, type TeamSummary } from '../../lib/api';
+import { api, type MaterialPhoto, type WebAudit, type Opportunity, type Quote, type QuoteInput, type QuoteTotals, type TeamSummary } from '../../lib/api';
 import { money } from '../../lib/labels';
 import { navigate } from '../../lib/router';
 import { TeamPanel } from '../project/TeamPanel';
@@ -94,6 +94,14 @@ export function CommercialFlow({ opportunity, onChanged }: { opportunity: Opport
 
   const [webAudit, setWebAudit] = useState<WebAudit | null>(null);
   useEffect(() => setWebAudit(null), [opportunity.id]);
+  const [round, setRound] = useState(0);
+  const [photos, setPhotos] = useState<MaterialPhoto[]>([]);
+  const [choosing, setChoosing] = useState(false);
+  const loadPhotos = useCallback(() => api.materialPhotos(opportunity.id).then((r) => setPhotos(r.photos), () => setPhotos([])), [opportunity.id]);
+  useEffect(() => {
+    setChoosing(false);
+    void loadPhotos();
+  }, [loadPhotos]);
   const [demo, setDemo] = useState<{ team: TeamSummary | null; site: boolean }>({ team: null, site: false });
   useEffect(() => {
     setDemo({ team: null, site: false });
@@ -110,9 +118,10 @@ export function CommercialFlow({ opportunity, onChanged }: { opportunity: Opport
       );
     read();
     return () => (stop.abort(), window.clearTimeout(timer));
-  }, [opportunity.id, opportunity.projectId]);
+  }, [opportunity.id, opportunity.projectId, round]);
+  const demoBusy = demo.team !== null && !['done', 'stopped'].includes(demo.team.status);
   const startWebDemo = () => {
-    if (window.confirm('La app leerá la web actual del negocio, si tiene; Gemini lo investigará, Codex elegirá una plantilla y escribirá los textos, la app armará la web y Claude la revisará. Gasta de 3 a 7 respuestas de tus suscripciones. ¿Empezar?')) void act(() => api.startWebDemo(opportunity.id), 'Web demo en marcha: síguela en «Abrir demo». No se publica nada.');
+    if (window.confirm(`La app leerá la web actual del negocio, si tiene; Gemini lo investigará, Codex elegirá una plantilla y escribirá los textos, la app armará la web y Claude la revisará. Gasta de 3 a 7 respuestas de tus suscripciones.${demo.team ? ' La versión actual se guarda en la carpeta versiones.' : ''} ¿Empezar?`)) void act(async () => (await api.startWebDemo(opportunity.id), setRound((n) => n + 1)), 'Web demo en marcha: síguela aquí o en «Abrir demo». No se publica nada.');
   };
 
   const importCatalog = (file: File | undefined) => {
@@ -127,8 +136,10 @@ export function CommercialFlow({ opportunity, onChanged }: { opportunity: Opport
       imported(await api.importCatalog(opportunity.id, { catalog: data }));
     });
   };
-  const imported = (r: { products: number }) =>
+  const imported = (r: { products: number }) => {
+    void loadPhotos();
     setInfo(`Material importado: ${r.products} ${r.products === 1 ? 'producto' : 'productos'}. ${opportunity.projectId ? 'Ya está en la carpeta de la demo.' : 'La web demo lo usará.'}`);
+  };
   const importFolder = () =>
     act(async () => {
       const { path } = await api.pickFolder();
@@ -175,6 +186,11 @@ export function CommercialFlow({ opportunity, onChanged }: { opportunity: Opport
                   Ver web
                 </button>
               )}
+              {demo.team && (
+                <button type="button" className="btn" disabled={busy || demoBusy} onClick={startWebDemo}>
+                  Rehacer web demo
+                </button>
+              )}
               <button type="button" className="btn" disabled={busy} onClick={() => void act(async () => setWebAudit(await api.webAudit(opportunity.id)))}>
                 Auditar web
               </button>
@@ -216,8 +232,35 @@ export function CommercialFlow({ opportunity, onChanged }: { opportunity: Opport
             <button type="button" className="btn" disabled={busy} onClick={() => catalogRef.current?.click()}>
               Importar JSON
             </button>
+            {photos.length > 0 && (
+              <button type="button" className="btn" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
+                Elegir fotos
+              </button>
+            )}
           </span>
         </div>
+        {choosing && (
+          <div className="row">
+            <fieldset className="photo-picker">
+              <legend>
+                Fotos que salen en la web ({photos.filter((p) => !p.hidden).length} de {photos.length}). Desmarca las que no quieras, por ejemplo si se leen nombres de personas.
+              </legend>
+              <div>
+                {photos.map((p) => (
+                  <label key={p.file}>
+                    <img src={`/api/opportunities/${opportunity.id}/photos/${p.file}`} alt="" loading="lazy" />
+                    <span>
+                      <input type="checkbox" checked={!p.hidden} onChange={() => setPhotos(photos.map((x) => (x.file === p.file ? { ...x, hidden: !x.hidden } : x)))} /> {p.name}
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <button type="button" className="btn btn-primary" disabled={busy || demoBusy} onClick={() => void act(async () => (setPhotos((await api.hidePhotos(opportunity.id, photos.filter((p) => p.hidden).map((p) => p.file))).photos), setChoosing(false)), demo.site ? 'Fotos guardadas y web actualizada.' : 'Fotos guardadas.')}>
+                Guardar fotos
+              </button>
+            </fieldset>
+          </div>
+        )}
         {webAudit && (
           <div className="row">
             <span className="row-main" role="status">

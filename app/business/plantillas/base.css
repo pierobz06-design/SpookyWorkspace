@@ -48,13 +48,28 @@ a { color: inherit; text-underline-offset: .2em; text-decoration-thickness: 1px;
 .pedido summary { padding: .4rem 0; cursor: pointer; font-weight: 700; }
 .pedido ul { max-height: 40vh; overflow: auto; padding: .4rem 0; }
 .pedido li { display: flex; justify-content: space-between; gap: 1.5rem; padding: .25rem 0; }
-.pedido button { border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.pedido button:not(.boton) { border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 .pedido .boton:hover { background: var(--fondo); color: var(--tinta); }
 @media (min-width: 62rem) {
   .con-formulario { grid-template-rows: auto 1fr; }
   .con-formulario .datos { grid-row: 1 / span 2; grid-column: 2; align-content: start; }
 }
 .con-pedido { padding-bottom: 6rem; }
+.pedido > p { font-weight: 700; }
+.ventana { width: min(30rem, 100%); max-width: none; height: 100dvh; max-height: none; margin: 0 0 0 auto; padding: 1.5rem; border: 0; background: var(--fondo); color: var(--tinta); overflow: auto; }
+.ventana::backdrop { background: rgb(0 0 0 / .45); }
+.ventana h2 { margin: .8rem 0 1rem; font-size: 1.8rem; }
+.ventana > .boton { width: 100%; text-align: center; }
+.ventana li { display: flex; justify-content: space-between; gap: 1.5rem; padding: .7rem 0; border-bottom: 1px solid var(--linea); }
+.ventana button { padding: .3rem 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.suma { padding: 1rem 0; font-weight: 700; }
+.datos-entrega { display: grid; gap: 1.1rem; padding-bottom: 1.6rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .pedido { animation: asomar .45s cubic-bezier(.2, .7, .2, 1); }
+  .ventana[open] { animation: entrar .4s cubic-bezier(.2, .7, .2, 1); }
+}
+@keyframes asomar { from { transform: translateY(100%); } }
+@keyframes entrar { from { transform: translateX(100%); } }
 
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 @media print { .pedido, .cabecera nav { display: none; } }

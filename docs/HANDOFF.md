@@ -2,29 +2,26 @@
 
 **Actualizado:** 2026-12-25
 
-**Web demos con plantillas propias y primera demo real hecha (Perú Flowers).** Falta que el usuario la vea y diga qué cambiar. Decisiones nuevas: D-104 y D-105.
+**Plantilla de tiendas rehecha y equipo de las web demos más barato.** Falta rehacer la demo de Perú Flowers desde la propia app, como pidió el usuario. Decisiones nuevas: D-106 y D-107.
 
 ## Qué cambió
-- Plantillas en `app/business/plantillas/` (vitrina, revista, carta, oficio). `webDesign.ts` define y valida la ficha que llena la IA; `webRender.ts` pinta la web con `docs/negocio/negocio.json`. En la demo ninguna IA escribe archivos.
-- `replies.ts` pide a `webHooks` la petición corta de cada etapa, guarda la investigación en `docs/FUENTES.md` y arma la web. Sin sesiones ni historial en estas etapas.
-- WebCatalog Extractor ya está en su repositorio privado pierobz06-design/WebCatalogExtractor.
-- Panel: tokens por IA y total en la oportunidad y en el chat, y botón Ver web.
-- Corregidos los tres fallos menores: errores 502 y 503 con su mensaje, contacto que cambia de empresa, seguimiento que se cierra al quitar la próxima acción y partidas de la propuesta que suman el total.
+- Vitrina nueva: portada que cambia, ocasiones con foto, carruseles, condolencias aparte y pedido con distrito, día y dedicatoria. Letras propias en `app/business/plantillas/letras/`. Sin horario en los datos, la web no lo menciona.
+- Claude y Codex trabajan sin herramientas al diseñar y revisar (`closed` en `adapters.ts`). Medido con una petición mínima: Claude parte de unos 1 600 tokens y Codex de unos 8 900.
+- La revisión ve el detalle de los productos y entrega cambios exactos; la app los aplica (`extractEdits`, `applyEdits`).
+- Botones nuevos en la oportunidad: Rehacer web demo y Elegir fotos.
 
-## Demo real
-- Empresa y oportunidad «Perú Flowers» en la base de producción. Web en C:\SpookyProjects\Demo Perú Flowers - Página web nueva\sitio\index.html. No se publicó ni se contactó a nadie.
-- Tokens (entrada y salida): Gemini 16 854 y 1 762; Codex 16 664 y 508; Claude 32 865 y 732. Total 69 385, sin correcciones.
-- Al verla se encontraron dos fallos que la revisión no vio: el botón decía «Ver catálogo» y abría WhatsApp, y un paso hablaba de comprar en la web. El generador ya corrige el botón y las peticiones lo aclaran. El texto del paso se cambió a mano y la web se volvió a armar sin gastar IA.
-- El horario sale «Por confirmar»: Gemini encontró uno (en FUENTES.md), pero no está en negocio.json.
+## Corrida de prueba con las IA reales, fuera de la app
+- Entrada y salida: Gemini 18 199 y 2 012; Codex 37 547 y 1 396 en dos vueltas; Claude 63 763 y 1 681 en dos vueltas. Total 124 598.
+- La segunda vuelta la causó un aviso equivocado: Claude dijo que las dedicatorias no tenían respaldo porque no recibía el detalle de los productos. Ya lo recibe.
 
 ## Pruebas
-- Tipos y 245 pruebas correctas; 32 de interfaz con Edge. Demo real revisada en el navegador con sus cabeceras: sin fotos rotas ni errores de consola.
-- Sin probar con servicios reales: una búsqueda con Gemini, una con Google Places y la descarga de Pexels.
+- Tipos, 248 pruebas y 32 de interfaz con Edge correctas. Falta medir el equipo nuevo con una demo completa.
 
 ## Por decidir con el usuario
-- Clave de Google Places: pide una cuenta de facturación y sus condiciones limitan los directorios.
-- Ampliar la búsqueda web de Claude fuera de los proyectos de investigación (D-076) y activar la búsqueda en vivo de Codex.
+- Perú Flowers: fotos de portada de su web, horario y coronas donde se leen nombres.
+- Clave de Google Places, búsqueda web de Claude fuera de investigación (D-076) y búsqueda en vivo de Codex.
 
 ## Siguiente paso exacto
-- Recoger lo que el usuario diga de la demo de Perú Flowers.
+- Cerrar y abrir la app para que cargue el código nuevo. En Clientes, oportunidad Página web de Perú Flowers: Elegir fotos (quitar productos 12, 15, 17, 18, 19 y 20), Guardar fotos y Rehacer web demo. No publicar.
+- Pasar las otras tres plantillas a este nivel solo si la demo convence al usuario.
 - Siguen abiertos de la Fase 17: envío a Codex Cloud (bloqueado por su CLI), adaptación a Free y aprendizaje con uso real.

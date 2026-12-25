@@ -2,16 +2,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
+import { emptyBusiness, readBusiness } from '../app/business/businessFolder.ts';
 import { getOpportunity, saveCompany, saveOpportunity } from '../app/business/crm.ts';
 import { downloadPhotos, NO_PHOTOS } from '../app/business/photos.ts';
 import { auditWeb } from '../app/business/webAudit.ts';
-import { importCatalog, openWebDemo, startWebDemo, webDemoStatus, webHooks } from '../app/business/webDemo.ts';
+import { importCatalog, materialPhoto, materialPhotos, openWebDemo, setHiddenPhotos, startWebDemo, webDemoStatus, webHooks } from '../app/business/webDemo.ts';
 import type { AgentRequest, AgentRunner } from '../app/core/ai/adapters.ts';
 import { getRow, run } from '../app/core/db/database.ts';
 import { setSetting } from '../app/core/settings.ts';
 import { listMessages } from '../app/workspace/conversations.ts';
 import { getProject } from '../app/workspace/projects.ts';
-import { extractPhotos, ReplyWorker, type WebHooks } from '../app/workspace/replies.ts';
+import { extractEdits, extractPhotos, ReplyWorker, type WebHooks } from '../app/workspace/replies.ts';
 import { latestTeam } from '../app/workspace/team.ts';
 import { cleanupTemp, makeTempDir, makeTestDb } from './helpers.ts';
 
@@ -152,7 +153,64 @@ test('web demo: Gemini investiga, Codex llena la ficha, la app arma y audita, Cl
   assert.equal(opened, path.join(folder, 'sitio', 'index.html'));
   assert.equal(getProject(t.db, r.projectId).supervisionMode, 'autonomous');
   assert.equal(getOpportunity(t.db, t.opp.id).projectId, r.projectId);
-  assert.throws(() => startWebDemo(t.db, t.opp.id, t.attachments), /ya tiene un proyecto/);
+  assert.deepEqual(t.calls.map((c) => c.closed), [false, true, true, true, true, true], 'solo quien investiga usa herramientas');
+
+  const again = startWebDemo(t.db, t.opp.id, t.attachments);
+  assert.equal(again.projectId, r.projectId, 'rehacer usa la misma carpeta');
+  assert.throws(() => startWebDemo(t.db, t.opp.id, t.attachments), /todavía está en marcha/);
+  assert.match(fs.readFileSync(path.join(folder, 'versiones/1/sitio/index.html'), 'utf8'), /Ceviche en Ate/);
+  t.db.close();
+});
+
+test('web demo: la app aplica los cambios de texto de la revisión sin otra vuelta de las IA', async () => {
+  const review = (edit: string) => (_req: AgentRequest, n: number) => (n === 1 ? 'Datos' : n === 2 ? JSON.stringify({ ...SHEET, franja: ['Abierto siempre', 'En Ate'] }) : n === 3 ? `Sin respaldo.\n${edit}\n[[VEREDICTO: APROBADO]]` : n === 4 ? JSON.stringify(SHEET) : 'Bien\n[[VEREDICTO: APROBADO]]');
+  const t = demo(review('[[CAMBIO: Pescado del día => Pescado fresco]]\n[[CAMBIO: «Abierto siempre» => QUITAR]]'));
+  const r = startWebDemo(t.db, t.opp.id, t.attachments);
+  await t.drain();
+  assert.deepEqual(t.who(), ['gemini:read', 'codex:read', 'claude:read']);
+  const team = latestTeam(t.db, r.conversationId)!;
+  assert.deepEqual([team.status, team.reviewResult], ['done', 'approved']);
+  const html = fs.readFileSync(path.join(getProject(t.db, r.projectId).path!, 'sitio/index.html'), 'utf8');
+  assert.match(html, /<h1>Pescado fresco en Ate<\/h1>/);
+  assert.doesNotMatch(html, /Abierto siempre/);
+  assert.match(listMessages(t.db, r.conversationId).map((m) => m.content).join('\n'), /Quitar «Abierto siempre»\.[\s\S]*aplicó los 2 cambios/);
+  t.db.close();
+
+  const lost = demo(review('[[CAMBIO: Texto que no existe => Otro]]'));
+  startWebDemo(lost.db, lost.opp.id, lost.attachments);
+  await lost.drain();
+  assert.deepEqual(lost.who(), ['gemini:read', 'codex:read', 'claude:read', 'codex:read', 'claude:read'], 'si no se encuentra, corrige la IA');
+  lost.db.close();
+  assert.deepEqual(extractEdits('Bien'), { text: 'Bien', edits: [] });
+});
+
+test('web demo: las fotos ocultas no salen y sus archivos se conservan', async () => {
+  const t = demo((_req, n) => (n === 1 ? 'Datos' : n === 2 ? JSON.stringify({ ...SHEET, fotos: [1, 2], secciones: [{ tipo: 'productos', titulo: 'Carta', numeros: [1, 2] }, SHEET.secciones[1]] }) : '[[VEREDICTO: APROBADO]]'));
+  const dir = path.dirname(t.attachments);
+  assert.deepEqual(materialPhotos(t.db, dir, t.opp.id), []);
+  const from = path.join(dir, 'para_ia');
+  const webp = Buffer.from('RIFF0000WEBPVP8 ');
+  const item = (n: number) => ({ nombre: `Plato ${n}`, precio: 20, precioOferta: null, moneda: 'PEN', categoria: 'Carta', descripcion: '', imagenes: [`imagenes/plato-${n}.webp`] });
+  write(from, { 'negocio.json': JSON.stringify({ ...emptyBusiness(), productos: [item(1), item(2)] }), 'textos.md': 'Textos', 'imagenes.json': JSON.stringify([1, 2].map((n) => ({ archivo: `imagenes/plato-${n}.webp`, tipo: 'producto', descripcion: '', producto: `Plato ${n}` }))) });
+  fs.mkdirSync(path.join(from, 'imagenes'));
+  for (const n of [1, 2]) fs.writeFileSync(path.join(from, `imagenes/plato-${n}.webp`), webp);
+  importCatalog(t.db, dir, t.opp.id, { folder: from });
+  const r = startWebDemo(t.db, t.opp.id, t.attachments);
+  const folder = getProject(t.db, r.projectId).path!;
+  await webHooks(dir).material(t.db, getProject(t.db, r.projectId), new AbortController().signal);
+  assert.throws(() => setHiddenPhotos(t.db, dir, t.opp.id, []), /Espera a que termine/);
+  await t.drain();
+  const shown = () => fs.readdirSync(path.join(folder, 'sitio/imagenes')).sort();
+  assert.deepEqual(shown(), ['plato-1.webp', 'plato-2.webp']);
+  setHiddenPhotos(t.db, dir, t.opp.id, ['plato-2.webp', 'otra.webp']);
+  assert.deepEqual(materialPhotos(t.db, dir, t.opp.id).map((p) => p.hidden), [false, true]);
+  assert.deepEqual(shown(), ['plato-1.webp']);
+  assert.doesNotMatch(fs.readFileSync(path.join(folder, 'sitio/index.html'), 'utf8'), /plato-2/);
+  assert.equal(readBusiness(path.join(folder, 'docs/negocio'))!.productos[1]!.imagenes.length, 0);
+  assert.ok(fs.existsSync(materialPhoto(t.db, dir, t.opp.id, 'plato-2.webp')));
+  assert.throws(() => materialPhoto(t.db, dir, t.opp.id, '../negocio.json'), /no existe/);
+  importCatalog(t.db, dir, t.opp.id, { folder: from });
+  assert.equal(materialPhotos(t.db, dir, t.opp.id)[1]!.hidden, true, 'al importar de nuevo siguen ocultas');
   t.db.close();
 });
 

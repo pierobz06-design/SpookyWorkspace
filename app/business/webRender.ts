@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { emptyBusiness, readBusiness, SITE_DIR, type BusinessData } from './businessFolder.ts';
-import { DESIGN_FILE, money, palette, plain, readImages, type Design, type Section } from './webDesign.ts';
+import { contrast, DESIGN_FILE, money, palette, plain, readImages, type Design, type Section } from './webDesign.ts';
 
 /**
  * Pinta la web demo: plantilla elegida + ficha de diseño + negocio.json. Sin IA y siempre igual para
@@ -43,6 +43,8 @@ interface Page {
   credits: string[];
   whatsapp: string | null;
   phone: string | null;
+  /** Sus fichas de producto dicen que incluyen dedicatoria. */
+  note: boolean;
 }
 
 /** Formato internacional: los celulares peruanos se publican a veces sin el 51. */
@@ -74,7 +76,7 @@ function contactData(p: Page): string {
   const c = p.business.contacto;
   const rows: [string, string][] = [];
   if (c.direcciones.length) rows.push(['Dirección', c.direcciones.slice(0, 3).map((d) => `<a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(`${p.name}, ${plain(d)}`)}" rel="noopener">${t(d)}</a>`).join('<br>')]);
-  rows.push(['Horario', p.business.horarios.length ? p.business.horarios.slice(0, 7).map(t).join('<br>') : 'Por confirmar']);
+  if (p.business.horarios.length) rows.push(['Horario', p.business.horarios.slice(0, 7).map(t).join('<br>')]);
   if (p.whatsapp) rows.push(['WhatsApp', `<a href="${esc(waLink(p, `Hola, ${p.name}.`))}" rel="noopener">${showPhone(p.whatsapp)}</a>`]);
   if (p.phone && p.phone !== p.whatsapp) rows.push(['Teléfono', `<a href="tel:+${p.phone}">${showPhone(p.phone)}</a>`]);
   if (c.correos.length) rows.push(['Correo', `<a href="mailto:${esc(c.correos[0]!)}">${esc(c.correos[0]!)}</a>`]);
@@ -106,13 +108,16 @@ function renderSection(p: Page, s: Section): string {
   const intro = (text?: string) => `<div class="intro"><h2>${t(s.titulo)}</h2>${text ? `<p>${t(text)}</p>` : ''}</div>`;
   if (s.tipo === 'productos') {
     const chosen = s.numeros.flatMap((n) => p.items[n - 1] ?? []);
+    const seen = chosen.filter((i) => i.image);
+    if (p.design.plantilla === 'vitrina') return shopProducts(p, s.titulo, s.texto, seen.length > 1 ? seen : chosen);
     return `<section class="productos" data-cantidad="${chosen.length}">${intro(s.texto)}<div class="lista">${chosen.map((i) => productCard(p, i, 110)).join('\n')}</div></section>`;
   }
   if (s.tipo === 'historia') {
-    const image = p.photos[0];
-    return `<section class="historia" id="historia">${intro()}<div class="texto">${s.texto.split(/\n+|(?<=\.)\s+(?=[A-ZÁÉÍÓÚ¿¡])/).reduce<string[]>((l, x) => (l.length && l.at(-1)!.length < 220 ? [...l.slice(0, -1), `${l.at(-1)} ${x}`] : [...l, x]), []).map((x) => `<p>${t(x)}</p>`).join('')}</div>${image ? `<img src="${esc(image.src)}" alt="${esc(image.alt)}" loading="lazy" decoding="async">` : ''}</section>`;
+    const image = p.photos[0] ?? (p.design.plantilla === 'vitrina' ? shopPhoto(p) : undefined);
+    return `<section class="historia" id="historia">${intro()}<div class="texto">${s.texto.split(/\n+|(?<=\.)\s+(?=[A-ZÁÉÍÓÚ¿¡])/).reduce<string[]>((l, x) => (l.length && l.at(-1)!.length < 220 ? [...l.slice(0, -1), `${l.at(-1)} ${x}`] : [...l, x]), []).map((x) => `<p>${t(x)}</p>`).join('')}</div>${image ? (p.design.plantilla === 'vitrina' ? '<div class="marco">' : '') + `<img src="${esc(image.src)}" alt="${esc(image.alt)}" loading="lazy" decoding="async">` + (p.design.plantilla === 'vitrina' ? '</div>' : '') : ''}</section>`;
   }
   if (s.tipo === 'servicios') return `<section class="servicios" id="servicios">${intro()}<ul>${s.items.map((i) => `<li><h3>${t(i.nombre)}</h3>${i.texto ? `<p>${t(i.texto)}</p>` : ''}</li>`).join('')}</ul></section>`;
+  if (s.tipo === 'pasos' && p.design.plantilla === 'vitrina') return shopSteps(p, s.titulo, s.items);
   if (s.tipo === 'pasos') return `<section class="pasos">${intro()}<ol>${s.items.map((i) => `<li><h3>${t(i.nombre)}</h3><p>${t(i.texto)}</p></li>`).join('')}</ol></section>`;
   const form = s.formulario || (!p.whatsapp && !p.phone);
   return `<section class="contacto${form ? ' con-formulario' : ''}" id="contacto"><div class="intro"><h2>${t(s.titulo)}</h2>${s.texto ? `<p>${t(s.texto)}</p>` : ''}${form ? '' : mainAction(p)}</div>${contactData(p)}${form ? FORM : ''}</section>`;
@@ -131,14 +136,73 @@ function menu(p: Page): string {
 const brand = (p: Page) => `<a class="marca" href="index.html">${p.logo ? `<img src="${esc(p.logo)}" alt="">` : ''}<span>${t(p.name)}</span></a>`;
 const header = (p: Page) => `<header class="cabecera">${brand(p)}${menu(p)}${mainAction(p, 'enlace-accion')}</header>`;
 
+// ---------- Vitrina: tienda con portada que cambia, ocasiones y carruseles ----------
+
+/** Condolencias y similares: sin movimiento ni tono de regalo. */
+const SOBER = /condolenc|f[uú]nebre|funeral|sepelio|luto|difunt/i;
+const sober = (i: Item) => SOBER.test(i.category);
+const catalogLink = (category: string) => `productos.html#${slug(category || 'Otros')}`;
+const coverItems = (p: Page): Item[] => {
+  const ok = (i: Item | undefined): i is Item => Boolean(i?.image) && !sober(i!);
+  const picked = p.design.fotos.map((n) => p.items[n - 1]).filter(ok);
+  return (picked.length ? picked : p.items.filter(ok)).slice(0, 4);
+};
+
+function shopCover(p: Page): string {
+  const d = p.design;
+  const shots = [...coverItems(p).map((i) => ({ src: i.image!, alt: i.name, href: catalogLink(i.category), foot: `<span>${esc(i.name)}</span><b>${esc(i.price)}</b>` })), ...p.photos.map((f) => ({ src: f.src, alt: f.alt, href: '', foot: '' }))].slice(0, 4);
+  const scene = shots
+    .map((s, n) => {
+      const inside = `<img src="${esc(s.src)}" alt="${esc(s.alt)}" decoding="async"${n ? ' loading="lazy"' : ' fetchpriority="high"'}>${s.foot ? `<span class="rotulo">${s.foot}</span>` : ''}`;
+      return s.href ? `<a class="toma${n ? '' : ' activa'}" href="${s.href}">${inside}</a>` : `<div class="toma${n ? '' : ' activa'}">${inside}</div>`;
+    })
+    .join('');
+  const seal = p.logo ? `<div class="sello" aria-hidden="true"><svg viewBox="0 0 200 200"><path id="aro" fill="none" d="M100 100m-76 0a76 76 0 1 1 152 0a76 76 0 1 1-152 0"/><text><textPath href="#aro" textLength="462">${`${t(p.name)} `.repeat(p.name.length > 16 ? 1 : 2)}</textPath></text></svg><img src="${esc(p.logo)}" alt=""></div>` : '';
+  const delivery = p.whatsapp ? '<div class="entrega" data-entrega-portada hidden><label>¿A qué distrito? <input data-dato="distrito" maxlength="60" autocomplete="address-level3" placeholder="Escribe el distrito"></label><label>¿Para qué día? <input data-dato="fecha" type="date"></label><a class="boton" href="productos.html">Elegir</a></div>' : '';
+  const strip = d.franja.length ? `<div class="franja"><p class="oculto">${d.franja.map(t).join('. ')}.</p><div class="cinta" aria-hidden="true">${`<span>${d.franja.map((f) => `<i>${t(f)}</i>`).join('')}</span>`.repeat(4)}</div></div>` : '';
+  return `<section class="portada${shots.length ? '' : ' sin-foto'}"><div class="titular"><h1>${t(d.titular)}</h1><p>${t(d.bajada)}</p>${delivery}<div class="acciones">${p.items.length ? '<a class="enlace" href="productos.html">Ver todo el catálogo</a>' : ''}${mainAction(p, 'enlace')}</div></div>${shots.length ? `<div class="escena" data-escena>${scene}${seal}</div>` : ''}</section>${strip}`;
+}
+
+function shopOccasions(p: Page, groups: [string, Item[]][]): string {
+  const used = new Set(coverItems(p).map((i) => i.n));
+  const tiles = groups
+    .slice(0, 6)
+    .map(([name, l]) => ({ name, l, photo: l.find((i) => i.image && !used.has(i.n)) ?? l.find((i) => i.image) }))
+    .sort((a, b) => Number(SOBER.test(a.name)) - Number(SOBER.test(b.name)));
+  return `<section class="ocasiones" data-cantidad="${tiles.length}"><h2>¿Qué estás buscando?</h2><div class="mosaico">${tiles.map(({ name, l, photo }) => `<a class="ocasion${SOBER.test(name) ? ' sobria' : ''}" href="${catalogLink(name)}">${photo ? `<img src="${esc(photo.image!)}" alt="" loading="lazy" decoding="async">` : ''}<span><b>${t(name)}</b> ${l.length} ${l.length === 1 ? 'opción' : 'opciones'}</span></a>`).join('')}</div></section>`;
+}
+
+function shopProducts(p: Page, title: string, text: string | undefined, chosen: Item[]): string {
+  const quiet = chosen.length > 0 && chosen.every(sober);
+  const [first] = chosen;
+  const more = first ? `<a class="enlace" href="${quiet ? catalogLink(first.category) : 'productos.html'}">${quiet ? `Ver todo en ${t(first.category)}` : 'Ver todo el catálogo'}</a>` : '';
+  return `<section class="productos ${quiet ? 'sobria' : 'fila'}" data-cantidad="${chosen.length}"><div class="intro"><h2>${t(title)}</h2>${text ? `<p>${t(text)}</p>` : ''}${more}</div><div class="lista"${quiet ? '' : ' data-carrusel'}>${chosen.map((i) => productCard(p, i, 110)).join('\n')}</div></section>`;
+}
+
+/** Los pasos junto al mensaje que recibe el negocio, con un producto real. */
+function shopSteps(p: Page, title: string, items: { nombre: string; texto: string }[]): string {
+  const example = coverItems(p)[0];
+  const lines = example ? ['Hola, quiero hacer este pedido:', `1 x ${example.name} (${example.price})`, 'Distrito: el que elijas', 'Día: el que elijas', ...(p.note ? ['Dedicatoria: la que escribas'] : [])] : [];
+  return `<section class="pasos"><div class="camino"><h2>${t(title)}</h2><ol>${items.map((i) => `<li><h3>${t(i.nombre)}</h3><p>${t(i.texto)}</p></li>`).join('')}</ol></div>${p.whatsapp && lines.length ? `<figure class="mensaje"><figcaption>Así nos llega tu pedido</figcaption><div>${lines.map((l) => `<p>${esc(l)}</p>`).join('')}</div></figure>` : ''}</section>`;
+}
+
+/** Foto para la historia: un producto que no salga ya en la portada. */
+function shopPhoto(p: Page): { src: string; alt: string } | undefined {
+  const used = new Set([...p.design.fotos, ...p.design.secciones.flatMap((s) => (s.tipo === 'productos' ? s.numeros : []))]);
+  const free = p.items.filter((i) => i.image && !sober(i));
+  const i = free.find((x) => !used.has(x.n) && !/\d{2}/.test(x.name)) ?? free[0];
+  return i ? { src: i.image!, alt: i.name } : undefined;
+}
+
 /** Portada de cada plantilla. Con pie, la foto dice qué producto es y cuánto cuesta. */
 function cover(p: Page): string {
   const d = p.design;
+  if (d.plantilla === 'vitrina') return shopCover(p);
   const picked = d.fotos.flatMap((n) => p.items[n - 1] ?? []).filter((i) => i.image);
   const shots = [
     ...(picked.length ? picked : p.items.filter((i) => i.image).slice(0, 2)).map((i) => ({ src: i.image!, alt: i.name, foot: `${esc(i.name)} <b>${esc(i.price)}</b>` })),
     ...p.photos.map((f) => ({ src: f.src, alt: f.alt, foot: '' })),
-  ].slice(0, d.plantilla === 'vitrina' ? 2 : 1);
+  ].slice(0, 1);
   const figures = shots.map((s) => `<figure><img src="${esc(s.src)}" alt="${esc(s.alt)}" decoding="async">${s.foot ? `<figcaption>${s.foot}</figcaption>` : ''}</figure>`).join('');
   const words = `<div class="titular"><h1>${t(d.titular)}</h1><p>${t(d.bajada)}</p><div class="acciones">${mainAction(p)}${p.items.length ? `<a class="enlace" href="productos.html">Ver ${d.plantilla === 'carta' ? 'toda la carta' : 'todo el catálogo'}</a>` : ''}</div></div>`;
   const extra = d.plantilla === 'oficio' ? contactData(p) : '';
@@ -148,6 +212,7 @@ function cover(p: Page): string {
 function shortcuts(p: Page): string {
   const l = categories(p);
   if (l.length < 2) return '';
+  if (p.design.plantilla === 'vitrina') return shopOccasions(p, l);
   return `<nav class="categorias" aria-label="Categorías">${l.slice(0, 8).map(([name, items]) => `<a href="productos.html#${slug(name)}">${t(name)}<span> ${items.length}</span></a>`).join('')}</nav>`;
 }
 
@@ -166,8 +231,8 @@ ${p.logo ? `<link rel="icon" href="${esc(p.logo)}">\n` : ''}<link rel="styleshee
 <link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="plantilla.css">
 <script src="pedido.js" defer></script>
-${o.form ? `<script src="${TURNSTILE}/turnstile/v0/api.js" async defer></script>\n` : ''}</head>
-<body class="${p.design.plantilla} ${o.kind}"${p.whatsapp ? ` data-whatsapp="${p.whatsapp}"` : ''}>
+${p.design.plantilla === 'vitrina' ? '<script src="tienda.js" defer></script>\n' : ''}${o.form ? `<script src="${TURNSTILE}/turnstile/v0/api.js" async defer></script>\n` : ''}</head>
+<body class="${p.design.plantilla} ${o.kind}${contrast(p.design.colores.fondo, '#ffffff') > 1.6 ? ' oscuro' : ''}"${p.whatsapp ? ` data-whatsapp="${p.whatsapp}"` : ''}${p.design.plantilla === 'vitrina' ? ` data-entrega="${p.note ? 'dedicatoria' : 'si'}"` : ''}>
 <a class="saltar" href="#contenido">Ir al contenido</a>
 ${header(p)}
 <main id="contenido">
@@ -180,7 +245,7 @@ ${foot}
 }
 
 const headersFile = (form: boolean) => `/*
-  Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'${form ? ` ${TURNSTILE}; frame-src ${TURNSTILE}` : ''}; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; script-src 'self'${form ? ` ${TURNSTILE}; frame-src ${TURNSTILE}` : ''}; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
@@ -224,6 +289,7 @@ function loadPage(folder: string, name: string, design: Design): Page {
     credits: [...new Set(stock.map((x) => x.author))],
     whatsapp: c.whatsapp[0] ? international(c.whatsapp[0]) : null,
     phone: c.telefonos[0] ? international(c.telefonos[0]) : null,
+    note: business.productos.some((x) => /dedicatoria/i.test(x.descripcion)),
   };
 }
 
@@ -240,8 +306,8 @@ export function renderSite(folder: string, name: string, design: Design): void {
   const pages: Record<string, string> = { 'index.html': layout(p, { title: p.name, description: design.descripcion, body: home, kind: 'inicio', form }) };
   if (p.items.length) {
     const groups = categories(p);
-    const body = `<div class="encabezado"><h1>${catalogName(p)}</h1>${groups.length > 1 ? `<nav class="categorias" aria-label="Categorías">${groups.map(([g, l]) => `<a href="#${slug(g)}">${t(g)}<span> ${l.length}</span></a>`).join('')}</nav>` : ''}</div>
-${groups.map(([g, l]) => `<section class="productos todos" id="${slug(g)}"><div class="intro"><h2>${t(g)}</h2></div><div class="lista">${l.map((i) => productCard(p, i, 260)).join('\n')}</div></section>`).join('\n')}`;
+    const body = `<div class="encabezado"><h1>${catalogName(p)}</h1>${groups.length > 1 ? `<nav class="categorias" aria-label="Categorías" data-filtros>${groups.map(([g, l]) => `<a href="#${slug(g)}">${t(g)}<span> ${l.length}</span></a>`).join('')}</nav>` : ''}</div>
+${groups.map(([g, l]) => `<section class="productos todos${p.design.plantilla === 'vitrina' && l.every(sober) ? ' calma' : ''}" id="${slug(g)}"><div class="intro"><h2>${t(g)}</h2></div><div class="lista">${[...l].sort((a, b) => Number(!a.image) - Number(!b.image)).map((i) => productCard(p, i, 260)).join('\n')}</div></section>`).join('\n')}`;
     pages['productos.html'] = layout(p, { title: `${catalogName(p)} | ${p.name}`, description: `${catalogName(p)} de ${p.name}, con precios.`, body, kind: 'catalogo' });
   }
   if (form) pages['privacidad.html'] = layout(p, { title: `Privacidad | ${p.name}`, description: 'Aviso de privacidad.', body: PRIVACY(p.name), kind: 'privacidad' });
@@ -249,7 +315,10 @@ ${groups.map(([g, l]) => `<section class="productos todos" id="${slug(g)}"><div 
   for (const old of ['productos.html', 'privacidad.html']) if (!pages[old]) fs.rmSync(path.join(site, old), { force: true });
   for (const [file, html] of Object.entries(pages)) write(`sitio/${file}`, html);
   const all = Object.values(pages).join('\n');
-  for (const f of new Set([...all.matchAll(/(?:src|href)="(imagenes\/[\w.-]+)"/g)].map((m) => m[1]!))) {
+  const used = new Set([...all.matchAll(/(?:src|href)="(imagenes\/[\w.-]+)"/g)].map((m) => m[1]!));
+  // Copias de fotos del negocio que ya no salen en ninguna página.
+  if (fs.existsSync(path.join(site, 'imagenes'))) for (const f of fs.readdirSync(path.join(site, 'imagenes'))) if (!used.has(`imagenes/${f}`) && fs.existsSync(path.join(folder, SITE_DIR, 'imagenes', f))) fs.rmSync(path.join(site, 'imagenes', f), { force: true });
+  for (const f of used) {
     const from = path.join(folder, SITE_DIR, f);
     if (!fs.existsSync(from)) continue;
     fs.mkdirSync(path.join(site, 'imagenes'), { recursive: true });
@@ -257,6 +326,11 @@ ${groups.map(([g, l]) => `<section class="productos todos" id="${slug(g)}"><div 
   }
   write('sitio/colores.css', `:root {\n${Object.entries(palette(design.colores)).map(([k, v]) => `  --${k}: ${v};`).join('\n')}\n}\n`);
   for (const [from, to] of [['base.css', 'base.css'], [`${design.plantilla}.css`, 'plantilla.css'], ['pedido.js', 'pedido.js']] as const) fs.copyFileSync(path.join(ASSETS, from), path.join(site, to));
+  fs.rmSync(path.join(site, 'letras'), { recursive: true, force: true });
+  if (design.plantilla === 'vitrina') {
+    fs.cpSync(path.join(ASSETS, 'letras'), path.join(site, 'letras'), { recursive: true });
+    fs.copyFileSync(path.join(ASSETS, 'tienda.js'), path.join(site, 'tienda.js'));
+  } else fs.rmSync(path.join(site, 'tienda.js'), { force: true });
   write('sitio/_headers', headersFile(form));
   if (form) write('functions/api/contacto.js', fs.readFileSync(path.join(ASSETS, 'contacto.js'), 'utf8'));
   else fs.rmSync(path.join(folder, 'functions', 'api', 'contacto.js'), { force: true });

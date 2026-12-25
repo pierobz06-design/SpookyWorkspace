@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ProjectError } from '../workspace/projects.ts';
-import { emptyBusiness, imageExt, importFolder, NOTICE, readBusiness, SITE_DIR, writeBusiness, type BusinessImage, type BusinessProduct } from './businessFolder.ts';
+import { emptyBusiness, hiddenPhotos, hidePhotos, imageExt, importFolder, NOTICE, readBusiness, SITE_DIR, writeBusiness, type BusinessImage, type BusinessProduct } from './businessFolder.ts';
 import { assertPublicUrl, visitPublic, type Visit, type VisitDeps } from './prospect.ts';
 
 /**
@@ -394,7 +394,7 @@ export function parseCatalog(raw: unknown): Imported {
 }
 
 // ---------- Material importado, por oportunidad ----------
-const storeDir = (dataDir: string, opportunityId: string) => path.join(dataDir, 'catalogos', opportunityId);
+export const storeDir = (dataDir: string, opportunityId: string) => path.join(dataDir, 'catalogos', opportunityId);
 const isComplete = (dir: string) => fs.existsSync(path.join(dir, 'textos.md'));
 
 /** Carpeta para IA de WebCatalog Extractor. Si la demo ya existe, también queda en su carpeta. */
@@ -403,8 +403,16 @@ export function saveFolder(dataDir: string, opportunityId: string, folder: strin
   // Primero a una carpeta aparte: si la elegida no sirve, no se pierde lo ya importado.
   const next = `${dir}.nueva`;
   const business = importFolder(from, next);
+  const hidden = [...hiddenPhotos(dir)];
+  if (hidden.length) hidePhotos(next, hidden);
   fs.rmSync(dir, { recursive: true, force: true });
-  fs.renameSync(next, dir);
+  try {
+    fs.renameSync(next, dir);
+  } catch {
+    // El antivirus puede retener un momento la carpeta recién escrita.
+    fs.cpSync(next, dir, { recursive: true });
+    fs.rmSync(next, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
   if (folder) fs.cpSync(dir, path.join(folder, SITE_DIR), { recursive: true });
   return business.productos.length;
 }
