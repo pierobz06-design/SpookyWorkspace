@@ -35,7 +35,10 @@ export function registerFinderRoutes(app: FastifyInstance, db: Db, options: { fi
   app.post('/api/opportunities/:id/web-demo', async (req, reply) => reply.code(201).send(startWebDemo(db, id.parse(req.params).id, attachmentsDir)));
   app.get('/api/opportunities/:id/web-audit', async (req) => auditDemo(db, id.parse(req.params).id));
 
-  app.post('/api/opportunities/:id/catalog', { bodyLimit: 15 * 1024 * 1024 }, async (req) => ({ products: importCatalog(db, dataDir, id.parse(req.params).id, req.body) }));
+  app.post('/api/opportunities/:id/catalog', { bodyLimit: 15 * 1024 * 1024 }, async (req) => {
+    const body = z.union([z.object({ folder: z.string().trim().min(3).max(500) }).strict(), z.object({ catalog: z.unknown() }).strict()]).parse(req.body ?? {});
+    return { products: importCatalog(db, dataDir, id.parse(req.params).id, body) };
+  });
 
   // Las claves entran, pero nunca salen: solo se informa si están puestas.
   app.get('/api/service-keys', async () => keyStatus(dataDir));

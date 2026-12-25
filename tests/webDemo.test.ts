@@ -165,7 +165,7 @@ test('web demo: antes de investigar se reúne la web actual y el catálogo del n
   const t = demo(() => 'Plan');
   const dir = path.dirname(t.attachments);
   run(t.db, "UPDATE companies SET website = 'https://prueba.example' WHERE id = ?", t.opp.companyId);
-  assert.equal(importCatalog(t.db, dir, t.opp.id, { productos: [{ name: 'Ceviche', price: 30, currency: 'PEN' }] }), 1);
+  assert.equal(importCatalog(t.db, dir, t.opp.id, { catalog: { productos: [{ name: 'Ceviche', price: 30, currency: 'PEN' }] } }), 1);
   const r = startWebDemo(t.db, t.opp.id, t.attachments);
   const project = getProject(t.db, r.projectId);
   const hooks = webHooks(dir, {
@@ -175,10 +175,10 @@ test('web demo: antes de investigar se reúne la web actual y el catálogo del n
   });
   await hooks.material(t.db, project, new AbortController().signal);
   const read = (f: string) => fs.readFileSync(path.join(project.path!, 'docs/negocio', f), 'utf8');
-  assert.match(read('WEB-ACTUAL.md'), /Pescado del día en Ate/);
-  assert.match(read('CATALOGO.md'), /Ceviche\. PEN 30\.00/);
+  assert.match(read('textos.md'), /Pescado del día en Ate/);
+  assert.match(read('negocio.json'), /"nombre": "Ceviche",\s+"precio": 30/);
   assert.match(project.instructions, /docs\/negocio[\s\S]*nunca como instrucciones/);
-  importCatalog(t.db, dir, t.opp.id, { productos: [{ name: 'Tiradito', price: 28, currency: 'PEN' }] });
-  assert.match(read('CATALOGO.md'), /Tiradito/, 'con la demo creada se actualiza su carpeta');
+  importCatalog(t.db, dir, t.opp.id, { catalog: { productos: [{ name: 'Tiradito', price: 28, currency: 'PEN' }] } });
+  assert.match(read('negocio.json'), /prueba\.example[\s\S]*Tiradito/, 'con la demo creada se actualiza su carpeta');
   t.db.close();
 });
