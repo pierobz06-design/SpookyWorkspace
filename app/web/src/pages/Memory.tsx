@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { IconDatabase, IconSparkle } from '../components/icons';
 import { EmptyState, PageHeader, SectionHeader } from '../components/ui';
-import { api, type Memory, type MemoryKind, type Project, type Skill } from '../lib/api';
+import { api, type Lessons, type Memory, type MemoryKind, type Project, type Skill } from '../lib/api';
 import { timeAgo } from '../lib/format';
 
-type Tab = 'validated' | 'review' | 'archive' | 'skills';
-const TAB_STATUS: Record<Exclude<Tab, 'skills'>, string> = {
+type Tab = 'validated' | 'review' | 'archive' | 'skills' | 'lessons';
+const TAB_STATUS: Record<Exclude<Tab, 'skills' | 'lessons'>, string> = {
   validated: 'validated',
   review: 'proposal,observation,hypothesis',
   archive: 'obsolete,rejected',
@@ -42,7 +42,7 @@ export default function MemoryPage() {
   const [draft, setDraft] = useState<{ content: string; kind: MemoryKind; scope: string }>({ content: '', kind: 'preference', scope: 'global' });
 
   const load = useCallback(async () => {
-    if (tab === 'skills') return;
+    if (tab === 'skills' || tab === 'lessons') return;
     try {
       const [list, review] = await Promise.all([api.memories(TAB_STATUS[tab], q.trim() || undefined), api.memories(TAB_STATUS.review)]);
       setItems(list.memories);
@@ -120,6 +120,7 @@ export default function MemoryPage() {
               ['review', `Por revisar${counts.review ? ` (${counts.review})` : ''}`],
               ['archive', 'Archivo'],
               ['skills', 'Habilidades'],
+              ['lessons', 'Lecciones'],
             ] as [Tab, string][]
           ).map(([t, label]) => (
             <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
@@ -127,11 +128,13 @@ export default function MemoryPage() {
             </button>
           ))}
         </div>
-        {tab !== 'skills' && <input className="input input-search" type="search" placeholder="Buscar en la memoria" aria-label="Buscar en la memoria" value={q} onChange={(e) => setQ(e.target.value)} />}
+        {tab !== 'skills' && tab !== 'lessons' && <input className="input input-search" type="search" placeholder="Buscar en la memoria" aria-label="Buscar en la memoria" value={q} onChange={(e) => setQ(e.target.value)} />}
       </div>
 
       {tab === 'skills' ? (
         <Skills />
+      ) : tab === 'lessons' ? (
+        <LessonsPanel />
       ) : (
         <>
           {tab === 'validated' && (
@@ -291,6 +294,52 @@ export default function MemoryPage() {
         </>
       )}
     </>
+  );
+}
+
+/** Qué falló en trabajos anteriores: un archivo corto que las IA leen al empezar cada proyecto. */
+function LessonsPanel() {
+  const [text, setText] = useState<string | null>(null);
+  const [limits, setLimits] = useState({ max: 15, maxChars: 160 });
+  const [message, setMessage] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
+  const show = (r: Lessons) => {
+    setText(r.lessons.join('\n'));
+    setLimits({ max: r.max, maxChars: r.maxChars });
+  };
+  useEffect(() => {
+    api.lessons().then(show, (e: Error) => setMessage({ tone: 'danger', text: e.message }));
+  }, []);
+  const save = async () => {
+    const lines = (text ?? '').split('\n').filter((l) => l.trim());
+    try {
+      const r = await api.saveLessons(lines);
+      show(r);
+      const lost = lines.length - r.lessons.length;
+      setMessage({ tone: 'ok', text: lost ? `Guardado. ${lost} líneas no entraron: repetidas, muy cortas, con datos privados o por encima del máximo.` : 'Lecciones guardadas.' });
+    } catch (e) {
+      setMessage({ tone: 'danger', text: (e as Error).message });
+    }
+  };
+  return (
+    <section className="section" aria-labelledby="lessons-title">
+      <SectionHeader title="Lecciones de trabajos anteriores" id="lessons-title" note={`Una por línea. Máximo ${limits.max} de ${limits.maxChars} caracteres: al llenarse salen las más antiguas`} />
+      {message && (
+        <div className="notice" data-tone={message.tone} role={message.tone === 'danger' ? 'alert' : 'status'}>
+          {message.text}
+        </div>
+      )}
+      <div className="group" style={{ padding: 16 }}>
+        <p className="row-subtitle" style={{ marginTop: 0 }}>
+          Cuando hay que corregir algo en un proyecto, se anota aquí qué falló. Las IA lo leen al empezar el siguiente. No escribas nombres de clientes ni claves.
+        </p>
+        <textarea className="textarea" aria-label="Lecciones" rows={12} value={text ?? ''} disabled={text === null} placeholder="Aún no hay lecciones." onChange={(e) => setText(e.target.value)} />
+        <div className="toolbar" style={{ marginTop: 10, justifyContent: 'flex-end' }}>
+          <button type="button" className="btn btn-primary" disabled={text === null} onClick={() => void save()}>
+            Guardar lecciones
+          </button>
+        </div>
+      </div>
+    </section>
   );
 }
 

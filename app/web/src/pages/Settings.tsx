@@ -3,6 +3,7 @@ import { PageHeader, SectionHeader } from '../components/ui';
 import { api, type ApiError, type BackupInfo, type Integrations, type Settings as SettingsData, type SystemStatus, type Theme } from '../lib/api';
 import { formatBytes, formatDateTime, formatDuration } from '../lib/format';
 import { THEME_OPTIONS } from '../lib/theme';
+import { ServiceKeysSection } from './settings/ServiceKeysSection';
 import { OptimizeSection } from './settings/OptimizeSection';
 
 interface Props {
@@ -178,6 +179,8 @@ export default function Settings({ settings, onUpdate, onHomeChanged, onClosed }
           </div>
         </div>
       </section>
+
+      <ServiceKeysSection />
 
       <section className="section" aria-labelledby="security-title">
         <SectionHeader title="Seguridad" id="security-title" />

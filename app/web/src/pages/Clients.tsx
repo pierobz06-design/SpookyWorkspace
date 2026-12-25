@@ -7,6 +7,7 @@ import { CONSENT_LABELS, money, STAGE_LABELS } from '../lib/labels';
 import { useSearch } from '../lib/router';
 import { CommercialFlow } from './clients/CommercialFlow';
 import { Conversation } from './clients/Conversation';
+import { Finder } from './clients/Finder';
 import { PolicySheet } from './clients/PolicySheet';
 
 const STAGES = Object.keys(STAGE_LABELS) as Stage[];
@@ -17,7 +18,7 @@ const stageState = (s: Stage) => (s === 'rejected' ? 'failed' : s === 'accepted'
 /** CRM propio (§43): listas compactas, sin embudos decorativos. Base inicial vacía. */
 export default function Clients() {
   const search = useSearch();
-  const [tab, setTab] = useState<'opps' | 'companies'>('opps');
+  const [tab, setTab] = useState<'opps' | 'companies' | 'finder'>('opps');
   const [q, setQ] = useState('');
   const [stage, setStage] = useState('');
   const [opps, setOpps] = useState<Opportunity[] | null>(null);
@@ -58,6 +59,9 @@ export default function Clients() {
         subtitle="Empresas, contactos con consentimiento, oportunidades y seguimientos."
         actions={
           <>
+            <button type="button" className="btn" onClick={() => setTab(tab === 'finder' ? 'opps' : 'finder')}>
+              {tab === 'finder' ? 'Volver a clientes' : 'Buscar clientes'}
+            </button>
             <button type="button" className="btn" onClick={() => setCreating('company')}>
               <IconPlus size={15} />
               Empresa
@@ -78,7 +82,9 @@ export default function Clients() {
         </div>
       )}
 
-      {empty ? (
+      {tab === 'finder' ? (
+        <Finder onChanged={() => void load()} onOpenOpportunity={setOpenOpp} />
+      ) : empty ? (
         <div className="group">
           <EmptyState
             icon={<IconUsers size={22} />}

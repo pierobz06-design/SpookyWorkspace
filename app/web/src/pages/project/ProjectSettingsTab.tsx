@@ -125,7 +125,7 @@ export default function ProjectSettingsTab({ project, onChanged }: { project: Pr
                 Trabajo en equipo
               </label>
               <div className="row-subtitle">
-                En modo Auto, los cambios grandes o delicados los planifica una IA, los hace otra y los revisa una distinta, con hasta dos correcciones. Lo demás lo hace una sola y otra lo revisa si faltan pruebas.
+                En modo Auto trabaja una sola IA. Solo lo delicado (seguridad, pagos o datos) y las webs para clientes pasan por plan, ejecución y revisión de otra, con hasta dos correcciones.
               </div>
             </div>
             <input

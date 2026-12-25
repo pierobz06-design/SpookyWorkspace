@@ -41,6 +41,13 @@ const simulatedAgent: AgentRunner = async (req, cb) => {
   if (req.prompt.includes('REVISIÓN INDEPENDIENTE')) {
     return { ok: true, text: 'El catálogo cumple lo pedido.\n[[VEREDICTO: APROBADO]]', sessionId: null, inputTokens: 700, outputTokens: 20, costUsdEstimated: null, error: null };
   }
+  if (req.prompt.includes('Responde SOLO con una lista JSON')) {
+    const found = [
+      { nombre: 'Negocio de prueba', distrito: 'Ate', web: '', redes: 'https://www.facebook.com/prueba', fuente: 'https://directorio.example/prueba', quejas: ['demora en la atención'] },
+      { nombre: 'Otro de prueba', distrito: 'Ate', web: '', redes: '', fuente: 'https://directorio.example/otro', quejas: [] },
+    ];
+    return { ok: true, text: JSON.stringify(found), sessionId: null, inputTokens: 10, outputTokens: 5, costUsdEstimated: null, error: null };
+  }
   cb.onSession?.('sesion-simulada');
   if (req.access === 'read') {
     const full = 'Propongo crear catalogo.html con la lista de productos y el carrito.';
@@ -601,6 +608,67 @@ test('memoria: guardar un recuerdo validado y rechazar secretos', { skip }, asyn
   assert.match(await page.eval<string>('document.querySelector("main").innerText'), /Validado/);
   await settle();
   await page.screenshot(path.join(SHOTS, '18-memoria.png'));
+});
+
+test('buscador de clientes: buscar, descartar y aprobar un negocio', { skip }, async () => {
+  await page.click('.nav-link', 'Clientes');
+  await page.waitFor(hasButton('Buscar clientes'));
+  await page.click('.page-header .btn', 'Buscar clientes');
+  await page.waitFor(bodyHas('Aún no has buscado'));
+  await page.type('input[aria-label="Rubro"]', 'restaurantes');
+  await page.type('input[aria-label="Zona"]', 'Ate');
+  await page.waitFor(`!document.querySelector('form .btn-primary').disabled`);
+  await page.click('form .btn-primary', 'Buscar');
+  await page.waitFor(bodyHas('Negocio de prueba'), 15_000);
+  const text = await page.eval<string>('document.querySelector("main").innerText');
+  for (const t of ['Solo se encontraron redes sociales', 'Sugerencia', 'Sistema para el personal', 'no son un diagnóstico', 'falta la clave de Google Places']) assert.ok(text.includes(t), t);
+  assert.deepEqual(await page.eval(A11Y_AUDIT), []);
+  await settle();
+  await page.screenshot(path.join(SHOTS, '30-buscador.png'));
+  await page.viewport(390, 844);
+  await settle();
+  assert.ok(await page.eval<boolean>('document.documentElement.scrollWidth <= window.innerWidth'), 'sin desplazamiento horizontal');
+  await page.screenshot(path.join(SHOTS, '31-buscador-movil.png'));
+  await page.viewport(1280, 800);
+  await page.click('button[aria-label="Descartar Otro de prueba"]');
+  await page.waitFor(`!${bodyHas('Otro de prueba')}`);
+  await page.click('button[aria-label="Aprobar Negocio de prueba"]');
+  await page.waitFor(`document.querySelector('dialog[open] #pr-name')?.value === 'Negocio de prueba'`);
+  await settle();
+  await page.screenshot(path.join(SHOTS, '32-buscador-aprobar.png'));
+  await page.click('dialog[open] .btn-primary', 'Registrar');
+  await page.waitFor(bodyHas('Empresa y oportunidad registradas'));
+  await page.waitFor(hasButton('Ver oportunidad'));
+  await page.click('.btn', 'Ver oportunidad');
+  await page.waitFor(`document.querySelector('dialog[open] .sheet-title')?.textContent === 'Página web'`);
+  await page.waitFor(hasButton('Hacer web demo'));
+  await page.click('dialog[open] .btn', 'Cerrar');
+});
+
+test('claves de servicios y lecciones', { skip }, async () => {
+  const fake = 'clave-falsa-solo-de-prueba-123';
+  await page.click('.nav-link', 'Configuración');
+  await page.waitFor(`document.querySelector('#key-pexels')`);
+  await page.type('#key-pexels', fake);
+  await page.click('button[aria-label="Guardar clave de Pexels"]');
+  await page.waitFor(bodyHas('Clave guardada en este equipo'));
+  assert.equal(await page.eval(`document.documentElement.outerHTML.includes('${fake}') || document.querySelector('#key-pexels').value !== ''`), false);
+  await page.eval(`document.querySelector('#keys-title').scrollIntoView()`);
+  await settle();
+  await page.screenshot(path.join(SHOTS, '33-claves.png'));
+  await page.click('button[aria-label="Quitar clave de Pexels"]');
+  await page.waitFor(bodyHas('Clave quitada'));
+
+  await page.click('.nav-link', 'Memoria');
+  await page.waitFor(hasButton('Lecciones'));
+  await page.click('[role="tab"]', 'Lecciones');
+  await page.waitFor(`document.querySelector('textarea[aria-label="Lecciones"]')?.disabled === false`);
+  await page.type('textarea[aria-label="Lecciones"]', 'Prueba los formularios vacíos antes de entregar');
+  await page.click('.btn-primary', 'Guardar lecciones');
+  await page.waitFor(bodyHas('Lecciones guardadas'));
+  assert.deepEqual(await page.eval(A11Y_AUDIT), []);
+  await settle();
+  await page.screenshot(path.join(SHOTS, '34-lecciones.png'));
 });
 
 /** Auditoría de accesibilidad (Fase 16): todo control visible tiene nombre, un solo h1 por página e idioma español. */

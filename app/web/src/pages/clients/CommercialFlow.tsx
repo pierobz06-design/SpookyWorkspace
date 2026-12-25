@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, type Opportunity, type Quote, type QuoteInput, type QuoteTotals } from '../../lib/api';
+import { api, type WebAudit, type Opportunity, type Quote, type QuoteInput, type QuoteTotals } from '../../lib/api';
 import { money } from '../../lib/labels';
 import { navigate } from '../../lib/router';
 
@@ -90,6 +90,12 @@ export function CommercialFlow({ opportunity, onChanged }: { opportunity: Opport
       setInfo(`Demo privada creada en ${p.path ?? 'un proyecto sin carpeta'}.`);
     });
 
+  const [webAudit, setWebAudit] = useState<WebAudit | null>(null);
+  useEffect(() => setWebAudit(null), [opportunity.id]);
+  const startWebDemo = () => {
+    if (window.confirm('Gemini investigará el negocio, Codex construirá la web y Claude la revisará. Gasta varias respuestas de tus suscripciones. ¿Empezar?')) void act(() => api.startWebDemo(opportunity.id), 'Web demo en marcha: síguela en «Abrir demo». No se publica nada.');
+  };
+
   const save = () =>
     editing &&
     act(async () => {
@@ -124,9 +130,14 @@ export function CommercialFlow({ opportunity, onChanged }: { opportunity: Opport
             </span>
           </span>
           {opportunity.projectId ? (
-            <button type="button" className="btn" onClick={() => navigate(`/proyectos/${opportunity.projectId}`)}>
-              Abrir demo
-            </button>
+            <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button type="button" className="btn" disabled={busy} onClick={() => void act(async () => setWebAudit(await api.webAudit(opportunity.id)))}>
+                Auditar web
+              </button>
+              <button type="button" className="btn" onClick={() => navigate(`/proyectos/${opportunity.projectId}`)}>
+                Abrir demo
+              </button>
+            </span>
           ) : (
             <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <select className="select" aria-label="Plantilla de solución" value={template} onChange={(e) => setTemplate(e.target.value)}>
@@ -139,9 +150,24 @@ export function CommercialFlow({ opportunity, onChanged }: { opportunity: Opport
               <button type="button" className="btn" disabled={busy} onClick={() => void createDemo()}>
                 Crear demo privada
               </button>
+              <button type="button" className="btn" disabled={busy} onClick={startWebDemo}>
+                Hacer web demo
+              </button>
             </span>
           )}
         </div>
+        {webAudit && (
+          <div className="row">
+            <span className="row-main" role="status">
+              <span className="row-title">{webAudit.ok ? 'Auditoría web sin errores' : `Auditoría web: ${webAudit.errors.length} por corregir`}</span>
+              {[...webAudit.errors, ...webAudit.warnings.map((w) => `Aviso: ${w}`)].map((e) => (
+                <span key={e} className="row-subtitle" style={{ display: 'block' }}>
+                  {e}
+                </span>
+              ))}
+            </span>
+          </div>
+        )}
         {quotes.map((q) => (
           <div className="row" key={q.id}>
             <span className="row-main">

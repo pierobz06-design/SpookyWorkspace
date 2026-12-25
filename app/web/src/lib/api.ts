@@ -682,6 +682,44 @@ export function getConnection(): ConnectionState {
   return connection;
 }
 
+export interface Prospect {
+  id: string;
+  origin: 'web' | 'google';
+  name: string;
+  district: string;
+  website: string;
+  social: string;
+  sourceUrl: string;
+  mapsUrl: string;
+  rating: number | null;
+  ratings: number;
+  gaps: { code: string; text: string }[];
+  suggestions: { type: string; label: string; reason: string }[];
+  status: 'new' | 'approved';
+  opportunityId: string | null;
+}
+export interface ProspectSearch {
+  id: string;
+  industry: string;
+  zone: string;
+  status: 'running' | 'done' | 'failed';
+  note: string;
+  createdAt: string;
+  prospects: Prospect[];
+}
+export interface WebAudit {
+  ok: boolean;
+  errors: string[];
+  warnings: string[];
+  checkedAt: string;
+}
+export type ServiceKeys = { googlePlaces: boolean; pexels: boolean };
+export interface Lessons {
+  lessons: string[];
+  max: number;
+  maxChars: number;
+}
+
 async function request<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
@@ -772,6 +810,17 @@ export const api = {
   deleteOpportunity: (id: string) => request<{ removed: boolean }>('DELETE', `/api/opportunities/${id}`),
   addActivity: (a: { companyId?: string; opportunityId?: string; type: string; summary: string; dueAt?: string | null }) => request<Activity>('POST', '/api/activities', a),
   createDemo: (opportunityId: string, template = 'none') => request<Project>('POST', `/api/opportunities/${opportunityId}/demo`, { template }),
+  prospectSearches: (signal?: AbortSignal) => request<{ searches: ProspectSearch[]; sources: { google: boolean; web: boolean; webReason: string | null } }>('GET', '/api/prospect-searches', undefined, signal),
+  startProspectSearch: (industry: string, zone: string) => request<ProspectSearch>('POST', '/api/prospect-searches', { industry, zone }),
+  approveProspect: (id: string, body: { name: string; district: string; website: string; startDemo: boolean }) =>
+    request<{ opportunityId: string; demo: { projectId: string } | null; demoError: string | null }>('POST', `/api/prospects/${id}/approve`, body),
+  discardProspect: (id: string) => request<{ discarded: boolean }>('POST', `/api/prospects/${id}/discard`, {}),
+  startWebDemo: (opportunityId: string) => request<{ projectId: string }>('POST', `/api/opportunities/${opportunityId}/web-demo`, {}),
+  webAudit: (opportunityId: string) => request<WebAudit>('GET', `/api/opportunities/${opportunityId}/web-audit`),
+  serviceKeys: () => request<ServiceKeys>('GET', '/api/service-keys'),
+  setServiceKey: (name: keyof ServiceKeys, value: string | null) => request<ServiceKeys>('PUT', '/api/service-keys', { name, value }),
+  lessons: () => request<Lessons>('GET', '/api/lessons'),
+  saveLessons: (lessons: string[]) => request<Lessons>('PUT', '/api/lessons', { lessons }),
   solutionTemplates: () => request<{ templates: { id: string; label: string; summary: string }[] }>('GET', '/api/solution-templates'),
   quotes: (opportunityId: string) => request<{ quotes: Quote[]; defaults: QuoteInput }>('GET', `/api/opportunities/${opportunityId}/quotes`),
   saveQuote: (opportunityId: string, input: QuoteInput, id?: string) => request<Quote>(id ? 'PATCH' : 'POST', id ? `/api/quotes/${id}` : `/api/opportunities/${opportunityId}/quotes`, input),
