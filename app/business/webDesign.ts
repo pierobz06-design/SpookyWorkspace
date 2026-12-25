@@ -173,7 +173,7 @@ export function researchPrompt(folder: string, info: { company: string; industry
     .join('\n\n');
 }
 
-const SHAPE = `{"plantilla":"${Object.keys(TEMPLATES).join('|')}","colores":{"fondo":"#rrggbb","tinta":"#rrggbb","acento":"#rrggbb"},"titular":"máx 80","bajada":"máx 240","boton":"máx 32","descripcion":"para buscadores, máx 170","fotos":[hasta 2 números de producto para la portada],"secciones":[2 a 6, en el orden que convenga]}
+const SHAPE = `{"plantilla":"${Object.keys(TEMPLATES).join('|')}","colores":{"fondo":"#rrggbb","tinta":"#rrggbb","acento":"#rrggbb"},"titular":"máx 80","bajada":"máx 240","boton":"máx 32, para escribir o pedir por WhatsApp, no para ver el catálogo","descripcion":"para buscadores, máx 170","fotos":[hasta 2 números de producto para la portada],"secciones":[2 a 6, en el orden que convenga]}
 Secciones posibles:
 {"tipo":"productos","titulo":"","texto":"opcional","numeros":[3 a 9 números de producto]}
 {"tipo":"historia","titulo":"","texto":"máx 900"}
@@ -183,7 +183,7 @@ Secciones posibles:
 
 const STYLE = `Colores: sácalos del logo adjunto o de lo que vende. Evita morado con azul, crema con terracota y negro con neón.
 Textos: español peruano natural, como los escribiría el dueño. Concretos y cortos, títulos que digan algo del negocio. Prohibido: «soluciones», «experiencia única», «calidad y confianza», «más que», «no solo», preguntas retóricas, tríos de adjetivos, rayas largas y emojis.
-No escribas precios, horarios, teléfonos ni direcciones: la app los pone desde sus datos, junto con el catálogo completo y los botones de pedido.`;
+No escribas precios, horarios, teléfonos ni direcciones: la app los pone desde sus datos, junto con el catálogo completo y los botones de pedido. La web no cobra en línea: los pedidos se arman ahí y se envían por WhatsApp.`;
 
 /** Precede a la ficha rechazada cuando no se pudo leer. */
 export const SENT = 'Ficha que enviaste:';
@@ -216,7 +216,7 @@ export function reviewPrompt(folder: string, info: { company: string; notes: str
   return [
     `Revisa los textos de la web demo de «${info.company}», escritos por otra IA. ${NO_TOOLS}`,
     TRUTH,
-    'La app ya pintó y auditó el resto (productos, precios, contacto, seguridad): no lo revises. Señala solo problemas reales: afirmaciones sin respaldo en los datos, faltas de ortografía, frases vacías o que suenen a plantilla y productos mal elegidos para su sección. Di qué cambiar en cada caso, en pocas líneas. Los gustos no cuentan.',
+    'La app ya pintó y auditó el resto (productos, precios, contacto, seguridad): no lo revises. Señala solo problemas reales: afirmaciones sin respaldo en los datos, faltas de ortografía, frases vacías o que suenen a plantilla, promesas que la web no cumple (no cobra en línea: los pedidos se envían por WhatsApp; el botón principal abre WhatsApp) y productos mal elegidos para su sección. Di qué cambiar en cada caso, en pocas líneas. Los gustos no cuentan.',
     'Termina con una línea exacta: [[VEREDICTO: APROBADO]] o [[VEREDICTO: CORREGIR]].',
     `Ficha (plantilla ${plantilla}, colores ${Object.values(colores ?? {}).join(' ')}):\n${JSON.stringify(words)}`,
     shown.length ? `Productos usados:\n${shown.join('\n')}` : '',

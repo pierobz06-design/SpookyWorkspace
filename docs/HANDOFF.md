@@ -1,31 +1,30 @@
 # HANDOFF: estado actual
 
-**Actualizado:** 2026-12-24
+**Actualizado:** 2026-12-25
 
-**Pasos 2 a 4 del plan hechos: buscador de clientes, web demo por negocio aprobado y archivo de lecciones. También cambió el reparto: una sola IA por defecto.** Falta que el usuario los valide con uso real. Decisiones nuevas: D-095 a D-103.
+**Web demos con plantillas propias y primera demo real hecha (Perú Flowers).** Falta que el usuario la vea y diga qué cambiar. Decisiones nuevas: D-104 y D-105.
 
 ## Qué cambió
-- Buscador (`app/business/finder.ts`, `places.ts`, rutas en `app/server/routes/finder.ts`, vista `clients/Finder.tsx`). Google Places queda listo para la clave del usuario; sin ella busca solo Gemini.
-- Web demo (`webDemo.ts`, `photos.ts`, `webAudit.ts`): Gemini investiga, Codex construye, la app audita y Claude revisa. Botones Hacer web demo y Auditar web en la oportunidad.
-- Material del negocio (`siteInfo.ts`): antes de la demo se lee su web actual, o se importa la carpeta para IA de WebCatalog Extractor (formato en `businessFolder.ts`). El extractor está en C:\Users\PIERO\WebCatalogExtractor, sin Git. D-101 a D-103.
-- Lecciones (`app/workspace/lessons.ts`, pestaña en Memoria) y claves de servicios (`app/core/keys.ts`, sección en Configuración).
-- Reparto (`team.ts`, `replies.ts`): plan y revisión de otra IA solo en lo delicado, en las webs para clientes o con la revisión activada en el proyecto.
-- Migración 20. `prospect.ts` distingue un certificado no válido de una web que no abre.
+- Plantillas en `app/business/plantillas/` (vitrina, revista, carta, oficio). `webDesign.ts` define y valida la ficha que llena la IA; `webRender.ts` pinta la web con `docs/negocio/negocio.json`. En la demo ninguna IA escribe archivos.
+- `replies.ts` pide a `webHooks` la petición corta de cada etapa, guarda la investigación en `docs/FUENTES.md` y arma la web. Sin sesiones ni historial en estas etapas.
+- Panel: tokens por IA y total en la oportunidad y en el chat, y botón Ver web.
+- Corregidos los tres fallos menores: errores 502 y 503 con su mensaje, contacto que cambia de empresa, seguimiento que se cierra al quitar la próxima acción y partidas de la propuesta que suman el total.
+
+## Demo real
+- Empresa y oportunidad «Perú Flowers» en la base de producción. Web en C:\SpookyProjects\Demo Perú Flowers - Página web nueva\sitio\index.html. No se publicó ni se contactó a nadie.
+- Tokens (entrada y salida): Gemini 16 854 y 1 762; Codex 16 664 y 508; Claude 32 865 y 732. Total 69 385, sin correcciones.
+- Al verla se encontraron dos fallos que la revisión no vio: el botón decía «Ver catálogo» y abría WhatsApp, y un paso hablaba de comprar en la web. El generador ya corrige el botón y las peticiones lo aclaran. El texto del paso se cambió a mano y la web se volvió a armar sin gastar IA.
+- El horario sale «Por confirmar»: Gemini encontró uno (en FUENTES.md), pero no está en negocio.json.
 
 ## Pruebas
-- Tipos y 237 pruebas correctas; 32 de interfaz con Edge. IA, Google y Pexels simulados: no se gastó cuota.
-- La auditoría de dependencias se probó con npm real. La lectura de webs, con dos negocios reales, y la importación, con una carpeta real de 37 productos.
-- Sin probar con servicios reales: una búsqueda con Gemini, una con Google Places, la descarga de Pexels y una web demo completa.
-
-## Fallos menores conocidos, sin tocar
-- Los avisos de error 502 y 503 de la app salen como «Error interno», por ejemplo cuando no se puede abrir la web de una empresa (`app/server/app.ts`, manejador de errores).
-- Al editar un contacto no se puede cambiar de empresa. Al quitar la próxima acción de una oportunidad, su seguimiento sigue pendiente.
-- En la propuesta, la suma de las partidas puede diferir del total en céntimos por el redondeo.
+- Tipos y 245 pruebas correctas; 32 de interfaz con Edge. Demo real revisada en el navegador con sus cabeceras: sin fotos rotas ni errores de consola.
+- Sin probar con servicios reales: una búsqueda con Gemini, una con Google Places y la descarga de Pexels.
 
 ## Por decidir con el usuario
-- Clave de Google Places: pide una cuenta de facturación. Las condiciones de Google también limitan usar sus datos en servicios de listados o directorios; conviene que las lea antes de activarla.
+- WebCatalog Extractor (C:\Users\PIERO\WebCatalogExtractor) ya tiene Git y su primer commit. Falta crear el repositorio privado y subirlo: hace falta que el usuario inicie sesión con gh auth login.
+- Clave de Google Places: pide una cuenta de facturación y sus condiciones limitan los directorios.
 - Ampliar la búsqueda web de Claude fuera de los proyectos de investigación (D-076) y activar la búsqueda en vivo de Codex.
 
 ## Siguiente paso exacto
-- Reiniciar SpookyWorkspace: al abrir hace una copia de la base y aplica las migraciones que falten. Después, una búsqueda real en Clientes y una web demo de un negocio aprobado.
+- Recoger lo que el usuario diga de la demo de Perú Flowers y subir el extractor cuando haya sesión de GitHub.
 - Siguen abiertos de la Fase 17: envío a Codex Cloud (bloqueado por su CLI), adaptación a Free y aprendizaje con uso real.

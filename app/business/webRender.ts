@@ -50,8 +50,10 @@ const international = (n: string) => ((d) => (/^9\d{8}$/.test(d) ? `51${d}` : d)
 const waLink = (p: Page, text: string) => `https://wa.me/${p.whatsapp}?text=${encodeURIComponent(text)}`;
 const showPhone = (d: string) => (/^519\d{8}$/.test(d) ? d.slice(2).replace(/(\d{3})(?=\d)/g, '$1 ') : `+${d}`);
 
+/** El botón principal abre WhatsApp, el teléfono o el contacto: un texto que prometa otra cosa se cambia. */
 function mainAction(p: Page, cls = 'boton'): string {
-  const label = t(p.design.boton);
+  const honest = /whats|escr[ií]b|ped[ií]|pide|consult|cotiz|reserv|separ|agend|contact|habl/i.test(p.design.boton) && (p.whatsapp || !/whats/i.test(p.design.boton));
+  const label = honest ? t(p.design.boton) : p.whatsapp ? 'Escribir por WhatsApp' : p.phone ? 'Llamar' : 'Contacto';
   if (p.whatsapp) return `<a class="${cls}" href="${esc(waLink(p, `Hola, ${p.name}. Vi su web y quiero hacer una consulta.`))}" rel="noopener">${label}</a>`;
   if (p.phone) return `<a class="${cls}" href="tel:+${p.phone}">${label}</a>`;
   return `<a class="${cls}" href="index.html#contacto">${label}</a>`;

@@ -60,6 +60,16 @@ test('las cuatro plantillas pasan la auditoría y pintan los datos del negocio',
   }
 });
 
+test('el botón principal no promete algo distinto de lo que hace', () => {
+  const dir = folder();
+  const button = (boton: string) => {
+    renderSite(dir, 'Prueba', design({ boton }));
+    return /class="boton" href="https:\/\/wa\.me[^>]*>([^<]+)</.exec(fs.readFileSync(path.join(dir, 'sitio/index.html'), 'utf8'))?.[1];
+  };
+  assert.equal(button('Ver catálogo'), 'Escribir por WhatsApp');
+  assert.equal(button('Pide tu ramo'), 'Pide tu ramo');
+});
+
 test('sin formulario no quedan ni la función ni la página de privacidad', () => {
   const dir = folder();
   renderSite(dir, 'Prueba', design());
