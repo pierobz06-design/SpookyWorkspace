@@ -1,0 +1,60 @@
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 5rem; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--fondo); color: var(--tinta); font: 1.0625rem/1.6 var(--letra); --margen: clamp(1.15rem, 4.5vw, 4.5rem); }
+h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+img { display: block; max-width: 100%; }
+h1, h2 { text-wrap: balance; }
+h3 { font-size: 1.0625rem; line-height: 1.3; }
+a { color: inherit; text-underline-offset: .2em; text-decoration-thickness: 1px; }
+:focus-visible { outline: 3px solid var(--acento-texto); outline-offset: 3px; }
+.saltar { position: absolute; left: -999px; }
+.saltar:focus { left: 1rem; top: 1rem; z-index: 10; padding: .5rem 1rem; background: var(--tinta); color: var(--fondo); }
+
+.marca { display: inline-flex; align-items: center; gap: .6rem; font-weight: 700; text-decoration: none; }
+.marca img { width: 2.6rem; height: 2.6rem; object-fit: contain; }
+.cabecera nav { display: flex; flex-wrap: wrap; gap: .3rem 1.6rem; }
+.cabecera nav a, .enlace-accion { text-decoration: none; }
+.cabecera nav a:hover, .enlace-accion:hover { text-decoration: underline; }
+
+.boton { display: inline-block; padding: .85em 1.5em; border: 0; background: var(--acento); color: var(--sobre-acento); font: inherit; font-weight: 700; line-height: 1.2; text-decoration: none; cursor: pointer; }
+.boton:hover { background: var(--tinta); color: var(--fondo); }
+.enlace { font-weight: 600; }
+.acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.6rem; }
+
+.precio { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.precio s { color: var(--tinta-2); font-weight: 400; }
+.detalle { color: var(--tinta-2); font-size: .94rem; line-height: 1.5; }
+.pedir { display: inline-block; padding: .35rem 0; color: var(--acento-texto); font-weight: 700; }
+.categorias a { text-decoration: none; }
+.categorias a:hover { text-decoration: underline; }
+.categorias span { color: var(--tinta-2); font-size: .8em; font-variant-numeric: tabular-nums; }
+
+.datos dt { color: var(--tinta-2); font-size: .9rem; }
+.redes { display: flex; flex-wrap: wrap; gap: .3rem 1.3rem; }
+.pie { display: grid; gap: 1.2rem 3rem; padding: 2.5rem var(--margen); font-size: .94rem; }
+.pie .nota { color: var(--tinta-2); font-size: .86rem; }
+@media (min-width: 48rem) { .pie { grid-template-columns: 1fr auto; } .pie .nota { grid-column: 1 / -1; } }
+
+.formulario { display: grid; gap: 1rem; max-width: 34rem; }
+.formulario label { display: grid; gap: .3rem; font-weight: 600; }
+.formulario input, .formulario textarea { width: 100%; padding: .7rem .8rem; border: 1px solid var(--tinta-2); border-radius: 0; background: var(--fondo); color: var(--tinta); font: inherit; }
+.formulario .boton { justify-self: start; }
+.trampa { position: absolute; left: -999px; }
+.aviso { font-size: .9rem; }
+.legal { display: grid; gap: 1rem; max-width: 40rem; padding: 3rem var(--margen) 5rem; }
+
+.pedido { position: fixed; z-index: 5; right: 0; bottom: 0; left: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1.5rem; padding: .8rem var(--margen); background: var(--tinta); color: var(--fondo); }
+.pedido summary { padding: .4rem 0; cursor: pointer; font-weight: 700; }
+.pedido ul { max-height: 40vh; overflow: auto; padding: .4rem 0; }
+.pedido li { display: flex; justify-content: space-between; gap: 1.5rem; padding: .25rem 0; }
+.pedido button { border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.pedido .boton:hover { background: var(--fondo); color: var(--tinta); }
+@media (min-width: 62rem) {
+  .con-formulario { grid-template-rows: auto 1fr; }
+  .con-formulario .datos { grid-row: 1 / span 2; grid-column: 2; align-content: start; }
+}
+.con-pedido { padding-bottom: 6rem; }
+
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media print { .pedido, .cabecera nav { display: none; } }

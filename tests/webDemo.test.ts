@@ -5,13 +5,12 @@ import { after, test } from 'node:test';
 import { getOpportunity, saveCompany, saveOpportunity } from '../app/business/crm.ts';
 import { downloadPhotos, NO_PHOTOS } from '../app/business/photos.ts';
 import { auditWeb } from '../app/business/webAudit.ts';
-import { importCatalog, startWebDemo, webHooks } from '../app/business/webDemo.ts';
+import { importCatalog, openWebDemo, startWebDemo, webDemoStatus, webHooks } from '../app/business/webDemo.ts';
 import type { AgentRequest, AgentRunner } from '../app/core/ai/adapters.ts';
 import { getRow, run } from '../app/core/db/database.ts';
 import { setSetting } from '../app/core/settings.ts';
 import { listMessages } from '../app/workspace/conversations.ts';
 import { getProject } from '../app/workspace/projects.ts';
-import { lessonsFile, readLessons } from '../app/workspace/lessons.ts';
 import { extractPhotos, ReplyWorker, type WebHooks } from '../app/workspace/replies.ts';
 import { latestTeam } from '../app/workspace/team.ts';
 import { cleanupTemp, makeTempDir, makeTestDb } from './helpers.ts';
@@ -95,7 +94,17 @@ test('fotos: solo de Pexels, con créditos; sin clave se piden ilustraciones pro
   assert.deepEqual(extractPhotos('Plan\n[[FOTOS: ceviche peruano; mercado]]'), { text: 'Plan', queries: ['ceviche peruano', 'mercado'] });
 });
 
-function demo(behaviour: (req: AgentRequest, n: number, folder: string) => string) {
+const SHEET = {
+  plantilla: 'vitrina',
+  colores: { fondo: '#ffffff', tinta: '#1d1a1a', acento: '#d3122a' },
+  titular: 'Pescado del día en Ate',
+  bajada: 'Ceviches y jaleas hechos al momento.',
+  boton: 'Pedir por WhatsApp',
+  descripcion: 'Cevichería en Ate.',
+  secciones: [{ tipo: 'historia', titulo: 'La casa', texto: 'Cocinamos pescado fresco.' }, { tipo: 'contacto', titulo: 'Escríbenos' }],
+};
+
+function demo(behaviour: (req: AgentRequest, n: number) => string) {
   const dir = makeTempDir('demo');
   const { db } = makeTestDb(dir);
   setSetting(db, 'projects.defaultRoot', path.join(dir, 'Proyectos'));
@@ -105,57 +114,53 @@ function demo(behaviour: (req: AgentRequest, n: number, folder: string) => strin
   const calls: AgentRequest[] = [];
   const runner: AgentRunner = async (req) => {
     calls.push(req);
-    return { ok: true, text: behaviour(req, calls.length, req.cwd), sessionId: `s-${req.agent}`, inputTokens: 1, outputTokens: 1, costUsdEstimated: null, error: null };
+    return { ok: true, text: behaviour(req, calls.length), sessionId: `s-${req.agent}`, inputTokens: 100, outputTokens: 10, costUsdEstimated: null, error: null };
   };
-  const asked: string[][] = [];
-  const hooks: WebHooks = { ...webHooks(dir), material: async () => undefined, photos: async (_p, q) => (asked.push(q), 'NOTA_FOTOS') };
+  const hooks: WebHooks = { ...webHooks(dir), material: async () => undefined };
   const worker = new ReplyWorker(db, { attachmentsDir: attachments, runner, web: hooks });
   const drain = async () => {
     for (let t = worker.tick(); t; t = worker.tick()) await t;
   };
-  return { db, opp, attachments, calls, asked, drain, who: () => calls.map((c) => `${c.agent}:${c.access}`) };
+  return { db, opp, attachments, calls, drain, who: () => calls.map((c) => `${c.agent}:${c.access}`) };
 }
 
-test('web demo: Gemini investiga, Codex construye, la app audita y Claude revisa al final', async () => {
-  const t = demo((req, n, folder) => {
-    if (n === 1) return 'Datos confirmados y diseño.\n[[FOTOS: ceviche; puerto]]';
-    if (n === 2) {
-      write(folder, { ...GOOD, 'sitio/_headers': '/*\n  X-Test: 1\n' });
-      return 'Web lista';
-    }
-    if (n === 3) {
-      write(folder, GOOD);
-      return 'Corregido\n[[LECCION: En Cevichería Prueba faltaban las cabeceras de seguridad: escribe _headers desde el inicio]]';
-    }
-    return `Correcto\n[[VEREDICTO: APROBADO]]`;
+test('web demo: Gemini investiga, Codex llena la ficha, la app arma y audita, Claude revisa', async () => {
+  const t = demo((_req, n) => {
+    if (n === 1) return 'Abre de martes a domingo (https://prueba.example).\n[[FOTOS: ceviche; puerto]]';
+    if (n === 2) return JSON.stringify({ ...SHEET, plantilla: 'otra' });
+    if (n === 3) return `Listo:\n${JSON.stringify(SHEET)}`;
+    return n === 4 ? 'El titular no tiene respaldo.\n[[VEREDICTO: CORREGIR]]' : n === 5 ? JSON.stringify({ ...SHEET, titular: 'Ceviche en Ate' }) : 'Correcto\n[[VEREDICTO: APROBADO]]';
   });
   const r = startWebDemo(t.db, t.opp.id, t.attachments);
+  assert.throws(() => openWebDemo(t.db, t.opp.id, () => assert.fail('no hay web')), /aún no está armada/);
   await t.drain();
-  assert.deepEqual(t.who(), ['gemini:read', 'codex:write', 'codex:write', 'claude:read']);
-  assert.match(t.calls[0]!.prompt, /Hoy es[\s\S]*Reglas de la web demo/);
-  assert.deepEqual(t.asked, [['ceviche', 'puerto']]);
-  assert.match(t.calls[1]!.prompt, /NOTA_FOTOS/);
-  assert.match(t.calls[2]!.prompt, /falta Content-Security-Policy/);
+  assert.deepEqual(t.who(), ['gemini:read', 'codex:read', 'codex:read', 'claude:read', 'codex:read', 'claude:read']);
+  assert.ok(t.calls.every((c) => c.sessionId === null && c.prompt.length < 9000), 'peticiones cortas y sin arrastrar sesiones');
+  assert.match(t.calls[1]!.prompt, /Abre de martes a domingo/);
+  assert.match(t.calls[2]!.prompt, /plantilla: [\s\S]*Ficha que enviaste:[\s\S]*"otra"/);
   assert.match(t.calls[3]!.prompt, /Auditoría web sin errores/);
-  const team = latestTeam(t.db, r.conversationId)!;
-  assert.deepEqual([team.status, team.testStatus, team.reviewResult], ['done', 'passed', 'approved']);
-  assert.doesNotMatch(listMessages(t.db, r.conversationId).map((m) => m.content).join('\n').replace(/^.*Añade una línea.*$/m, ''), /\[\[(FOTOS|LECCION)/);
-  assert.deepEqual(readLessons(lessonsFile(t.attachments)), ['En el cliente faltaban las cabeceras de seguridad: escribe _headers desde el inicio']);
-  const p = getProject(t.db, r.projectId);
-  assert.equal(p.supervisionMode, 'autonomous');
+  assert.match(t.calls[4]!.prompt, /Ficha actual:[\s\S]*El titular no tiene respaldo/);
+  const { team, site } = webDemoStatus(t.db, t.opp.id);
+  assert.deepEqual([team!.status, team!.testStatus, team!.reviewResult, site], ['done', 'passed', 'approved', true]);
+  assert.equal(team!.members.reduce((n, m) => n + m.inputTokens! + m.outputTokens!, 0), 660);
+  const folder = getProject(t.db, r.projectId).path!;
+  assert.match(fs.readFileSync(path.join(folder, 'sitio/index.html'), 'utf8'), /<h1>Ceviche en Ate<\/h1>/);
+  assert.match(fs.readFileSync(path.join(folder, 'docs/FUENTES.md'), 'utf8'), /martes a domingo/);
+  assert.doesNotMatch(listMessages(t.db, r.conversationId).map((m) => m.content).join('\n'), /\[\[|"plantilla"/);
+  let opened = '';
+  openWebDemo(t.db, t.opp.id, (f) => (opened = f));
+  assert.equal(opened, path.join(folder, 'sitio', 'index.html'));
+  assert.equal(getProject(t.db, r.projectId).supervisionMode, 'autonomous');
   assert.equal(getOpportunity(t.db, t.opp.id).projectId, r.projectId);
   assert.throws(() => startWebDemo(t.db, t.opp.id, t.attachments), /ya tiene un proyecto/);
   t.db.close();
 });
 
-test('web demo: si la auditoría sigue fallando se detiene y no se da por buena', async () => {
-  const t = demo((req, n, folder) => {
-    if (req.access === 'write') write(folder, { 'sitio/index.html': `<p>${n}</p>` });
-    return 'Plan';
-  });
+test('web demo: si la ficha sigue mal se detiene y no se da por buena', async () => {
+  const t = demo((_req, n) => (n === 1 ? 'Datos' : 'No pude'));
   const r = startWebDemo(t.db, t.opp.id, t.attachments);
   await t.drain();
-  assert.deepEqual(t.who(), ['gemini:read', 'codex:write', 'codex:write', 'codex:write']);
+  assert.deepEqual(t.who(), ['gemini:read', 'codex:read', 'codex:read', 'codex:read']);
   assert.equal(latestTeam(t.db, r.conversationId)!.status, 'stopped');
   assert.equal(getRow<{ s: string }>(t.db, 'SELECT test_status AS s FROM team_runs')!.s, 'failed');
   t.db.close();

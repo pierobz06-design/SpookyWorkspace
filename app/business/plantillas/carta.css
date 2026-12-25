@@ -1,0 +1,57 @@
+/* Carta: columna fija con los datos del local y lista con precios alineados. */
+:root { --letra: Constantia, Charter, "Palatino Linotype", Palatino, "Noto Serif", serif; }
+h1, h2 { font-weight: 700; line-height: 1.08; letter-spacing: -.01em; }
+h1 { font-size: clamp(2.2rem, 4.2vw, 3.6rem); }
+h2 { font-size: clamp(1.6rem, 2.6vw, 2.2rem); color: var(--acento-texto); }
+
+.cabecera { display: grid; gap: 1rem; padding: 1.3rem var(--margen); background: var(--acento); color: var(--sobre-acento); }
+.marca { font-size: 1.5rem; line-height: 1.1; }
+.cabecera nav { font-size: 1.02rem; }
+.enlace-accion { font-weight: 700; }
+
+.portada { display: grid; gap: 1.8rem; padding: 2.5rem var(--margen) 0; }
+.titular { display: grid; gap: 1.1rem; }
+.titular > p { max-width: 48ch; font-size: 1.15rem; }
+.portada figure img { width: 100%; max-height: 32rem; aspect-ratio: 1; object-fit: cover; }
+.portada figcaption { padding-top: .4rem; color: var(--tinta-2); font-size: .92rem; }
+.portada .enlace { font-weight: 400; }
+
+.inicio .categorias { display: none; }
+.productos, .historia, .servicios, .pasos { padding: 4rem var(--margen) 0; }
+.intro { display: grid; gap: .5rem; margin-bottom: 1.2rem; }
+.intro p, .texto { max-width: 60ch; }
+.texto { display: grid; gap: 1rem; }
+.historia img { width: 100%; margin-top: 2rem; max-height: 26rem; object-fit: cover; }
+
+.producto { display: grid; grid-template-columns: 4.6rem 1fr; gap: 1rem; align-items: start; padding: .9rem 0; border-bottom: 1px dotted var(--tinta-2); }
+.producto.sin-foto { grid-template-columns: 1fr; }
+.producto img { width: 4.6rem; height: 4.6rem; object-fit: cover; }
+.ficha { display: grid; grid-template-columns: 1fr auto; gap: .1rem 1.2rem; }
+.ficha h3 { font-size: 1.12rem; }
+.ficha .precio { font-weight: 700; font-size: 1.1rem; }
+.ficha .detalle { grid-column: 1; }
+.ficha .pedir { grid-column: 2; justify-self: end; }
+
+.servicios li, .pasos li { padding: .9rem 0; border-bottom: 1px dotted var(--tinta-2); }
+.contacto { display: grid; gap: 1.8rem; padding: 5rem var(--margen) 4rem; }
+.contacto .intro { justify-items: start; gap: 1rem; margin: 0; }
+.datos { display: grid; gap: .9rem; }
+.pie { border-top: 1px solid var(--linea); }
+.encabezado { padding: 2.5rem var(--margen) 0; }
+.catalogo .categorias { display: flex; flex-wrap: wrap; gap: .2rem 1.4rem; margin-top: 1rem; }
+.catalogo main { padding-bottom: 4rem; }
+
+@media (min-width: 62rem) {
+  body { display: grid; grid-template: 1fr auto / 17.5rem minmax(0, 1fr); --margen: clamp(2rem, 4.5vw, 5rem); }
+  .cabecera { position: sticky; top: 0; grid-row: 1 / span 2; height: 100vh; align-content: start; gap: 2rem; padding: 2.2rem 1.8rem; }
+  .marca { flex-direction: column; align-items: flex-start; font-size: 2rem; }
+  .marca img { width: 4rem; height: 4rem; }
+  .cabecera nav { flex-direction: column; gap: .5rem; font-size: 1.12rem; }
+  .enlace-accion { align-self: end; padding-top: 1rem; border-top: 1px solid currentColor; }
+  main, .pie { grid-column: 2; }
+  .portada:not(.sin-foto) { grid-template-columns: 5fr 4fr; align-items: end; column-gap: 3.5vw; padding: 2.2rem var(--margen) 0; }
+  .portada figure img { aspect-ratio: 4 / 5; max-height: 74vh; }
+  .lista { columns: 2; column-gap: 4vw; }
+  .producto { break-inside: avoid; }
+  .contacto { grid-template-columns: 1fr 1fr; column-gap: 4vw; }
+}

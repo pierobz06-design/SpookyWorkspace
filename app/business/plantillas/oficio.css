@@ -1,0 +1,64 @@
+/* Oficio: servicios. Titular grande sobre color, datos de atención a la vista y filas anchas. */
+:root { --letra: "Segoe UI", "Helvetica Neue", Roboto, "Noto Sans", sans-serif; --titulos: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", sans-serif; }
+h1, h2, .marca { font-family: var(--titulos); font-weight: 700; font-stretch: condensed; line-height: 1; }
+h1 { font-size: clamp(2.8rem, 7.6vw, 6.6rem); letter-spacing: -.015em; }
+h2 { font-size: clamp(2rem, 4vw, 3.3rem); }
+
+.cabecera { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 2rem; padding: .9rem var(--margen); }
+.marca { margin-right: auto; font-size: 1.6rem; }
+.enlace-accion { padding: .5rem 1rem; border: 2px solid var(--tinta); font-weight: 600; }
+.enlace-accion:hover { background: var(--tinta); color: var(--fondo); text-decoration: none; }
+
+.portada { display: grid; background: var(--acento); color: var(--sobre-acento); }
+.titular { display: grid; gap: 1.6rem; align-content: end; padding: clamp(3rem, 11vh, 8rem) var(--margen) 2.5rem; }
+.titular > p { max-width: 46ch; font-size: 1.15rem; }
+.portada .boton { background: var(--sobre-acento); color: var(--acento); }
+.portada .boton:hover { background: var(--tinta); color: var(--fondo); }
+.portada figure img { width: 100%; height: 100%; max-height: 40rem; object-fit: cover; }
+.portada figcaption { display: none; }
+.portada .datos { display: grid; background: var(--tinta); color: var(--fondo); }
+.portada .datos > div { padding: 1rem var(--margen); }
+.portada .datos dt { color: inherit; font-size: .88rem; }
+.portada .datos dd { font-weight: 600; }
+
+.inicio .categorias { display: flex; flex-wrap: wrap; gap: .3rem 1.8rem; padding: 1.4rem var(--margen) 0; font-weight: 600; }
+.productos, .servicios, .pasos, .historia { padding: 5rem var(--margen) 0; }
+.intro { display: grid; gap: .8rem; margin-bottom: 1.8rem; }
+.intro p, .texto { max-width: 62ch; }
+.texto { display: grid; gap: 1rem; }
+
+.servicios li { display: grid; gap: .2rem; padding: 1.2rem 0; border-top: 2px solid var(--tinta); }
+.servicios h3 { font-size: 1.35rem; }
+.pasos ol { display: grid; gap: 1.6rem; counter-reset: paso; }
+.pasos li { counter-increment: paso; padding-left: 3rem; position: relative; }
+.pasos li::before { content: counter(paso); position: absolute; left: 0; top: -.25rem; color: var(--acento-texto); font: 700 2.4rem/1 var(--titulos); }
+
+.lista { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.6rem 1rem; }
+.producto { border-top: 2px solid var(--tinta); padding-top: .8rem; }
+.producto img { width: 100%; aspect-ratio: 1; object-fit: cover; }
+.ficha { display: grid; gap: .15rem; padding-top: .6rem; justify-items: start; }
+.ficha .precio { font-weight: 700; }
+
+.contacto { display: grid; gap: 2rem; margin-top: 5.5rem; padding: 4rem var(--margen); background: var(--suave); }
+.contacto .intro { justify-items: start; margin: 0; gap: 1rem; }
+.datos { display: grid; gap: 1rem; align-content: start; }
+.portada .datos { gap: 0; }
+.encabezado { padding: 3rem var(--margen) 0; }
+.catalogo .categorias { display: flex; flex-wrap: wrap; gap: .3rem 1.6rem; margin-top: 1rem; font-weight: 600; }
+.catalogo main { padding-bottom: 4rem; }
+
+@media (min-width: 60rem) {
+  .portada:not(.sin-foto) { grid-template-columns: 8fr 4fr; }
+  .portada .fotos { position: relative; min-height: 32rem; }
+  .portada .fotos figure { position: absolute; inset: 0; }
+  .portada figure img { max-height: none; }
+  .portada .datos { grid-column: 1 / -1; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 0 calc(var(--margen) - 1.4rem); }
+  .portada .datos > div { padding: 1.3rem 1.4rem; }
+  .servicios, .historia, .pasos { display: grid; grid-template-columns: 4fr 8fr; column-gap: 4vw; }
+  .servicios li { grid-template-columns: 5fr 7fr; column-gap: 2vw; align-items: baseline; }
+  .historia img { grid-column: 2; margin-top: 1.5rem; }
+  .lista { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2.4rem 1.4rem; }
+  .inicio [data-cantidad="3"] .lista, .inicio [data-cantidad="6"] .lista, .inicio [data-cantidad="9"] .lista { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .inicio [data-cantidad="5"] .lista { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .contacto { grid-template-columns: 7fr 5fr; column-gap: 4vw; }
+}

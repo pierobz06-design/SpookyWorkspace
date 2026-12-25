@@ -1,23 +1,30 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { getRow, run, transaction, type Db } from '../core/db/database.ts';
 import { getKey } from '../core/keys.ts';
 import { audit } from '../core/security/audit.ts';
 import { getSetting } from '../core/settings.ts';
 import { createConversation, postUserMessage } from '../workspace/conversations.ts';
+import { openInExplorer } from '../workspace/desktop.ts';
 import { getProject, ProjectError, updateProject } from '../workspace/projects.ts';
 import type { WebHooks } from '../workspace/replies.ts';
-import { createTeam } from '../workspace/team.ts';
+import { createTeam, latestTeam, type TeamSummary } from '../workspace/team.ts';
+import { readBusiness, SITE_DIR } from './businessFolder.ts';
 import { getCompany, getOpportunity } from './crm.ts';
 import { createDemoProject } from './flow.ts';
 import { downloadPhotos } from './photos.ts';
 import { gatherBusiness, saveCatalog, saveFolder, type SiteDeps } from './siteInfo.ts';
 import { auditText, auditWeb, type WebAudit } from './webAudit.ts';
+import { designPrompt, parseDesign, readImages, researchPrompt, reviewPrompt, SENT } from './webDesign.ts';
+import { renderSite } from './webRender.ts';
 
 /**
- * Web demo para un negocio aprobado: Gemini investiga, la app descarga las fotos, Codex construye,
- * la app audita la seguridad y Claude revisa al final. Todo queda en la carpeta de la demo; nada se publica.
+ * Web demo para un negocio aprobado: Gemini investiga, Codex elige una plantilla propia y escribe los
+ * textos, la app pinta los datos del negocio y audita la seguridad, y Claude revisa. Nada se publica.
  */
 
 const WEB_RULES = `Reglas de la web demo
+La app ya armó sitio/ con una plantilla propia y los datos de docs/negocio. Si se piden cambios, edita esos archivos directamente.
 Carpetas: todo lo público va en sitio/ (con sitio/index.html). Si hay formularios, su función va en functions/ (Cloudflare Pages). HTML, CSS y JavaScript propios, sin dependencias ni generadores salvo que sean imprescindibles.
 
 Diseño: debe parecer hecho por un diseñador para este negocio, no una plantilla ni algo generado.
@@ -44,7 +51,6 @@ function request(input: { company: string; industry: string; city: string; websi
     input.website ? `Web actual: ${input.website}` : '',
     input.source ? `De dónde salió: ${input.source}` : '',
     input.need ? `Lo observado:\n${input.need}` : '',
-    'Quien planifica investiga primero en Internet el negocio, sus productos y dos o tres competidores de la zona, y entrega: datos confirmados con su enlace, datos por confirmar, propuesta de diseño (colores, tipografías del sistema o con licencia libre, composición), páginas y textos de cada sección. Añade una línea [[FOTOS: búsqueda 1; búsqueda 2]] con 2 a 4 búsquedas de fotos en español para un banco libre.',
   ]
     .filter(Boolean)
     .join('\n');
@@ -54,7 +60,7 @@ export function startWebDemo(db: Db, opportunityId: string, attachmentsDir: stri
   if (getSetting(db, 'system.emergencyStop')) throw new ProjectError(423, 'La parada de emergencia está activa.');
   const opp = getOpportunity(db, opportunityId);
   const company = getCompany(db, opp.companyId);
-  const created = createDemoProject(db, opportunityId, 'web-info');
+  const created = createDemoProject(db, opportunityId, 'none');
   return transaction(db, () => {
     // Autónomo solo en la carpeta nueva de esta demo.
     const project = updateProject(db, created.id, { supervisionMode: 'autonomous', instructions: `${created.instructions}\n\n${WEB_RULES}` });
@@ -87,16 +93,77 @@ export function importCatalog(db: Db, dataDir: string, opportunityId: string, so
   return count;
 }
 
+/** Etapas, resultado y consumo de la última web demo de la oportunidad. */
+export function webDemoStatus(db: Db, opportunityId: string): { team: TeamSummary | null; site: boolean } {
+  const opp = getOpportunity(db, opportunityId);
+  if (!opp.projectId) return { team: null, site: false };
+  const row = getRow<{ id: string }>(db, "SELECT conversation_id AS id FROM team_runs WHERE project_id = ? AND profile = 'web' ORDER BY created_at DESC, rowid DESC LIMIT 1", opp.projectId);
+  return { team: row ? latestTeam(db, row.id, 'web') : null, site: sitePage(db, opp.projectId) !== null };
+}
+
+function sitePage(db: Db, projectId: string): string | null {
+  const project = getProject(db, projectId);
+  const file = project.path ? path.join(project.path, 'sitio', 'index.html') : null;
+  return file && fs.existsSync(file) ? file : null;
+}
+
+/** Abre la web en el navegador del equipo. */
+export function openWebDemo(db: Db, opportunityId: string, open: (file: string) => void = openInExplorer): void {
+  const { projectId } = getOpportunity(db, opportunityId);
+  const file = projectId ? sitePage(db, projectId) : null;
+  if (!file) throw new ProjectError(409, 'La web de esta demo aún no está armada.');
+  open(file);
+}
+
+interface Client {
+  id: string;
+  need: string;
+  company: string;
+  industry: string;
+  city: string;
+  website: string;
+}
+const clientOf = (db: Db, projectId: string): Client | undefined =>
+  getRow<Client>(db, 'SELECT o.id, o.need, c.name AS company, c.industry, c.city, c.website FROM opportunities o JOIN companies c ON c.id = o.company_id WHERE o.project_id = ?', projectId);
+
 export function webHooks(dataDir: string, deps: SiteDeps = {}): WebHooks {
   return {
     material: async (db, project, signal) => {
-      const row = getRow<{ id: string; website: string }>(db, 'SELECT o.id, c.website FROM opportunities o JOIN companies c ON c.id = o.company_id WHERE o.project_id = ?', project.id);
+      const row = clientOf(db, project.id);
       if (row) await gatherBusiness({ folder: project.path!, website: row.website, dataDir, opportunityId: row.id }, signal, deps);
     },
-    photos: (project, queries, signal) => downloadPhotos(project.path!, getKey(dataDir, 'pexels'), queries, signal),
-    audit: async (project, signal) => {
-      const r = await auditWeb(project.path!, { signal });
-      return { ok: r.ok, output: auditText(r) };
+    prompt: (db, project, team, phase) => {
+      const folder = project.path!;
+      const { company, industry, city, website, need } = clientOf(db, project.id) ?? { company: project.name, industry: '', city: '', website: '', need: '' };
+      if (phase === 'plan') return { text: researchPrompt(folder, { company, industry, city, website, need }), images: [] };
+      if (phase === 'review') return { text: reviewPrompt(folder, { company, notes: team.plan, audit: team.testOutput, ...(team.round ? { problems: team.feedback } : {}) }), images: [] };
+      const logo = readImages(folder).find((i) => i.tipo === 'logo');
+      return {
+        text: designPrompt(folder, { company, industry, notes: team.plan, ...(phase === 'fix' ? { problems: team.feedback } : {}) }),
+        images: logo && phase === 'apply' ? [path.join(folder, SITE_DIR, logo.archivo)] : [],
+      };
+    },
+    research: async (project, notes, queries, signal) => {
+      const folder = project.path!;
+      fs.mkdirSync(path.join(folder, 'docs'), { recursive: true });
+      fs.writeFileSync(path.join(folder, 'docs', 'FUENTES.md'), `# Fuentes\n\nLos productos, precios y datos de contacto salen de docs/negocio/negocio.json.\n\n## Investigación en Internet\n\n${notes}\n`, 'utf8');
+      if (queries.length) await downloadPhotos(folder, getKey(dataDir, 'pexels'), queries, signal);
+    },
+    build: async (db, project, answer, signal) => {
+      const folder = project.path!;
+      const parsed = parseDesign(answer, readBusiness(path.join(folder, SITE_DIR))?.productos.length ?? 0);
+      if ('problems' in parsed) {
+        const list = parsed.problems.map((x) => `- ${x}`).join('\n');
+        return { ok: false, output: `${list}\n\n${SENT}\n${answer.slice(0, 7000)}`, text: `La ficha de diseño tiene errores:\n${list}` };
+      }
+      const d = parsed.design;
+      renderSite(folder, clientOf(db, project.id)?.company ?? project.name, d);
+      const r = await auditWeb(folder, { signal });
+      return {
+        ok: r.ok,
+        output: auditText(r),
+        text: `Plantilla ${d.plantilla}, con fondo ${d.colores.fondo}, texto ${d.colores.tinta} y acento ${d.colores.acento}.\nTitular: ${d.titular}\nSecciones: ${d.secciones.map((s) => s.titulo).join(', ')}.\n\nLa app armó la web en sitio/index.html. ${auditText(r)}`,
+      };
     },
   };
 }

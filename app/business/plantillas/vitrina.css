@@ -1,0 +1,75 @@
+/* Vitrina: tienda con fotos. Portada partida, mosaico desigual y cierre en bloque de color. */
+:root { --letra: Candara, Optima, "Gill Sans Nova", "Gill Sans", "Noto Sans", sans-serif; }
+h1, h2 { font-weight: 700; letter-spacing: -.022em; line-height: 1.02; }
+h1 { font-size: clamp(2.5rem, 5.6vw, 5.1rem); }
+h2 { font-size: clamp(1.9rem, 3.4vw, 3rem); }
+
+.cabecera { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 2.4rem; padding: 1.1rem var(--margen); }
+.marca { margin-right: auto; font-size: 1.25rem; }
+.enlace-accion { font-weight: 700; color: var(--acento-texto); }
+
+.portada { display: grid; gap: 2rem; padding: 1.2rem var(--margen) 0; }
+.titular { display: grid; gap: 1.3rem; align-content: end; }
+.titular > p { max-width: 34ch; font-size: 1.2rem; line-height: 1.5; }
+.fotos { position: relative; padding-bottom: 3.5rem; }
+.fotos figure:first-child img { width: 100%; aspect-ratio: 5 / 5.4; object-fit: cover; }
+.fotos figure:first-child figcaption { padding: .6rem 0; text-align: right; }
+.fotos figure:nth-child(2) { position: absolute; bottom: 0; left: 0; width: 40%; border: solid var(--fondo); border-width: .7rem .7rem 0 0; background: var(--fondo); }
+.fotos figure:nth-child(2) img { width: 100%; aspect-ratio: 1; object-fit: cover; }
+figcaption { font-size: .92rem; line-height: 1.35; }
+.fotos figure:nth-child(2) figcaption { padding-top: .5rem; }
+.portada.sin-foto { padding-block: 12vh; }
+
+.inicio .categorias { display: flex; flex-wrap: wrap; gap: .2rem 2.2rem; margin: 3.5rem var(--margen) 0; padding: 1.1rem 0; border-block: 1px solid var(--linea); font-size: 1.2rem; font-weight: 700; }
+
+.productos { padding: 4.5rem var(--margen) 0; }
+.intro { display: grid; gap: .7rem; margin-bottom: 1.8rem; }
+.intro p { max-width: 56ch; }
+.lista { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem 1rem; }
+.producto img { width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--suave); }
+.ficha { display: grid; grid-template-columns: 1fr auto; gap: .1rem 1rem; padding-top: .7rem; }
+.ficha .precio { font-weight: 700; }
+.ficha .detalle, .ficha .pedir { grid-column: 1 / -1; justify-self: start; }
+.inicio .detalle { display: none; }
+
+.historia { display: grid; gap: 1.6rem; padding: 6rem var(--margen) 0; }
+.texto { display: grid; gap: 1rem; max-width: 62ch; }
+.historia .texto p:first-child { font-size: 1.3rem; line-height: 1.5; }
+.servicios, .pasos { padding: 5.5rem var(--margen) 0; }
+.servicios li, .pasos li { padding: 1rem 0; border-top: 1px solid var(--linea); }
+
+.contacto { display: grid; gap: 2.5rem; margin-top: 6rem; padding: 4.5rem var(--margen); background: var(--acento); color: var(--sobre-acento); }
+.contacto .intro { justify-items: start; gap: 1.2rem; margin: 0; }
+.contacto .boton { background: var(--sobre-acento); color: var(--acento); }
+.contacto .boton:hover { background: var(--tinta); color: var(--fondo); }
+.datos { display: grid; gap: 1.1rem; align-content: start; }
+.contacto .datos dt { color: inherit; }
+.contacto .datos dd { font-size: 1.25rem; line-height: 1.4; }
+
+.encabezado { padding: 2.5rem var(--margen) 0; }
+.catalogo .categorias { display: flex; flex-wrap: wrap; gap: .3rem 1.6rem; margin-top: 1.2rem; font-weight: 700; }
+.catalogo .contacto { margin-top: 5rem; }
+.catalogo main { padding-bottom: 5rem; }
+
+@media (min-width: 60rem) {
+  .portada { grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); gap: 4vw; padding-right: 0; }
+  .titular { padding-bottom: 5.5rem; }
+  .fotos { padding-bottom: 2.5rem; }
+  .fotos figure:first-child { margin-left: 16%; }
+  .fotos figure:first-child img { height: min(76vh, 46rem); aspect-ratio: auto; }
+  .fotos figure:first-child figcaption { padding-right: var(--margen); }
+  .fotos figure:nth-child(2) { width: 36%; }
+  .portada.sin-foto { grid-template-columns: 1fr; }
+  .productos .intro { grid-template-columns: 5fr 7fr; align-items: end; }
+  .todos .intro { grid-template-columns: 1fr; }
+  .lista { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2.6rem 1.4rem; }
+  .inicio .productos[data-cantidad="5"] .producto:first-child, .inicio .productos[data-cantidad="9"] .producto:first-child { grid-area: span 2 / span 2; }
+  .inicio .productos[data-cantidad="5"] .producto:first-child img, .inicio .productos[data-cantidad="9"] .producto:first-child img { aspect-ratio: 1 / 1.085; }
+  .inicio .productos[data-cantidad="3"] .lista, .inicio .productos[data-cantidad="6"] .lista { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .inicio .productos[data-cantidad="7"] .producto:first-child { grid-column: span 2; }
+  .inicio .productos[data-cantidad="7"] .producto:first-child img { aspect-ratio: 2.07; object-position: 50% 40%; }
+  .historia, .servicios, .pasos { display: grid; grid-template-columns: 5fr 7fr; column-gap: 4vw; }
+  .historia img { grid-column: 2; }
+  .contacto { grid-template-columns: 7fr 5fr; }
+  .con-formulario .formulario { grid-column: 1; }
+}

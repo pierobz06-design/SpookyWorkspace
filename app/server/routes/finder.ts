@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { ProspectFinder } from '../../business/finder.ts';
-import { auditDemo, importCatalog, startWebDemo } from '../../business/webDemo.ts';
+import { auditDemo, importCatalog, openWebDemo, startWebDemo, webDemoStatus } from '../../business/webDemo.ts';
 import type { Db } from '../../core/db/database.ts';
 import { KEY_NAMES, keyStatus, setKey } from '../../core/keys.ts';
 import { audit } from '../../core/security/audit.ts';
@@ -33,6 +33,11 @@ export function registerFinderRoutes(app: FastifyInstance, db: Db, options: { fi
   });
 
   app.post('/api/opportunities/:id/web-demo', async (req, reply) => reply.code(201).send(startWebDemo(db, id.parse(req.params).id, attachmentsDir)));
+  app.get('/api/opportunities/:id/web-demo', async (req) => webDemoStatus(db, id.parse(req.params).id));
+  app.post('/api/opportunities/:id/web-demo/open', async (req) => {
+    openWebDemo(db, id.parse(req.params).id);
+    return { opened: true };
+  });
   app.get('/api/opportunities/:id/web-audit', async (req) => auditDemo(db, id.parse(req.params).id));
 
   app.post('/api/opportunities/:id/catalog', { bodyLimit: 15 * 1024 * 1024 }, async (req) => {

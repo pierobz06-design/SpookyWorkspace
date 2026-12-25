@@ -158,6 +158,8 @@ export type WorkSize = 'small' | 'medium' | 'large';
 export interface TeamSummary {
   id: string;
   kind: 'code' | 'text';
+  /** «web»: demo web de un cliente. */
+  profile: '' | 'web';
   size: WorkSize;
   sensitive: boolean;
   status: 'planning' | 'awaiting' | 'working' | 'reviewing' | 'fixing' | 'done' | 'stopped';
@@ -816,6 +818,8 @@ export const api = {
     request<{ opportunityId: string; demo: { projectId: string } | null; demoError: string | null }>('POST', `/api/prospects/${id}/approve`, body),
   discardProspect: (id: string) => request<{ discarded: boolean }>('POST', `/api/prospects/${id}/discard`, {}),
   startWebDemo: (opportunityId: string) => request<{ projectId: string }>('POST', `/api/opportunities/${opportunityId}/web-demo`, {}),
+  webDemo: (opportunityId: string, signal?: AbortSignal) => request<{ team: TeamSummary | null; site: boolean }>('GET', `/api/opportunities/${opportunityId}/web-demo`, undefined, signal),
+  openWebDemo: (opportunityId: string) => request<{ opened: boolean }>('POST', `/api/opportunities/${opportunityId}/web-demo/open`, {}),
   importCatalog: (opportunityId: string, source: { folder: string } | { catalog: unknown }) => request<{ products: number }>('POST', `/api/opportunities/${opportunityId}/catalog`, source),
   webAudit: (opportunityId: string) => request<WebAudit>('GET', `/api/opportunities/${opportunityId}/web-audit`),
   serviceKeys: () => request<ServiceKeys>('GET', '/api/service-keys'),

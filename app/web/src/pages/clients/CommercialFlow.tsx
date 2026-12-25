@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, type WebAudit, type Opportunity, type Quote, type QuoteInput, type QuoteTotals } from '../../lib/api';
+import { api, type WebAudit, type Opportunity, type Quote, type QuoteInput, type QuoteTotals, type TeamSummary } from '../../lib/api';
 import { money } from '../../lib/labels';
 import { navigate } from '../../lib/router';
+import { TeamPanel } from '../project/TeamPanel';
 
 /**
  * Flujo comercial dentro de una oportunidad (§41, §46, §47):
@@ -93,8 +94,25 @@ export function CommercialFlow({ opportunity, onChanged }: { opportunity: Opport
 
   const [webAudit, setWebAudit] = useState<WebAudit | null>(null);
   useEffect(() => setWebAudit(null), [opportunity.id]);
+  const [demo, setDemo] = useState<{ team: TeamSummary | null; site: boolean }>({ team: null, site: false });
+  useEffect(() => {
+    setDemo({ team: null, site: false });
+    if (!opportunity.projectId) return;
+    const stop = new AbortController();
+    let timer: number | undefined;
+    const read = () =>
+      void api.webDemo(opportunity.id, stop.signal).then(
+        (d) => {
+          setDemo(d);
+          if (d.team && !['done', 'stopped'].includes(d.team.status)) timer = window.setTimeout(read, 5000);
+        },
+        () => undefined,
+      );
+    read();
+    return () => (stop.abort(), window.clearTimeout(timer));
+  }, [opportunity.id, opportunity.projectId]);
   const startWebDemo = () => {
-    if (window.confirm('La app leerá la web actual del negocio, si tiene; Gemini lo investigará, Codex construirá la web y Claude la revisará. Gasta varias respuestas de tus suscripciones. ¿Empezar?')) void act(() => api.startWebDemo(opportunity.id), 'Web demo en marcha: síguela en «Abrir demo». No se publica nada.');
+    if (window.confirm('La app leerá la web actual del negocio, si tiene; Gemini lo investigará, Codex elegirá una plantilla y escribirá los textos, la app armará la web y Claude la revisará. Gasta de 3 a 7 respuestas de tus suscripciones. ¿Empezar?')) void act(() => api.startWebDemo(opportunity.id), 'Web demo en marcha: síguela en «Abrir demo». No se publica nada.');
   };
 
   const importCatalog = (file: File | undefined) => {
@@ -152,6 +170,11 @@ export function CommercialFlow({ opportunity, onChanged }: { opportunity: Opport
           </span>
           {opportunity.projectId ? (
             <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {demo.site && (
+                <button type="button" className="btn" disabled={busy} onClick={() => void act(() => api.openWebDemo(opportunity.id))}>
+                  Ver web
+                </button>
+              )}
               <button type="button" className="btn" disabled={busy} onClick={() => void act(async () => setWebAudit(await api.webAudit(opportunity.id)))}>
                 Auditar web
               </button>
@@ -177,6 +200,7 @@ export function CommercialFlow({ opportunity, onChanged }: { opportunity: Opport
             </span>
           )}
         </div>
+        {demo.team && <TeamPanel team={demo.team} />}
         <div className="row">
           <span className="row-main">
             <span className="row-title">Material del negocio</span>

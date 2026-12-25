@@ -397,7 +397,7 @@ export function teamContext(team: TeamRun, phase: Phase, options: { knowsPlan: b
     if (team.plan) parts.push(`Plan acordado:\n${clip(team.plan, 4000)}`);
     const c = options.changes ?? { files: [], diff: '' };
     parts.push(`Archivos cambiados:\n${c.files.slice(0, 60).map((f) => `- ${f.path} (${f.status})`).join('\n')}`, `Cambios exactos:\n${c.diff}`);
-    parts.push(`Pruebas automáticas: ${team.testStatus === 'passed' ? `correctas (${team.testCommand})` : 'no se ejecutaron'}.${team.profile === 'web' && team.testOutput ? `\n${clip(team.testOutput, 3000)}` : ''}`);
+    parts.push(`Pruebas automáticas: ${team.testStatus === 'passed' ? `correctas (${team.testCommand})` : 'no se ejecutaron'}.`);
   }
   if (team.round > 0) parts.push(`Es la revisión posterior a la corrección ${team.round}. Antes se pidió:\n${clip(team.feedback, 3000)}`);
   return parts.join('\n\n');
@@ -417,6 +417,7 @@ export interface TeamMember {
 export interface TeamSummary {
   id: string;
   kind: TeamRun['kind'];
+  profile: TeamRun['profile'];
   size: WorkSize;
   sensitive: boolean;
   status: TeamStatus;
@@ -430,11 +431,13 @@ export interface TeamSummary {
   members: TeamMember[];
 }
 
-export function latestTeam(db: Db, conversationId: string): TeamSummary | null {
+export function latestTeam(db: Db, conversationId: string, profile: TeamRun['profile'] | null = null): TeamSummary | null {
   const r = getRow<TeamRow & { task_status: string | null }>(
     db,
-    'SELECT r.*, t.status AS task_status FROM team_runs r LEFT JOIN tasks t ON t.id = r.task_id WHERE r.conversation_id = ? ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1',
+    'SELECT r.*, t.status AS task_status FROM team_runs r LEFT JOIN tasks t ON t.id = r.task_id WHERE r.conversation_id = ? AND (? IS NULL OR r.profile = ?) ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1',
     conversationId,
+    profile,
+    profile,
   );
   if (!r) return null;
   const t = toTeam(r);
@@ -443,6 +446,7 @@ export function latestTeam(db: Db, conversationId: string): TeamSummary | null {
   return {
     id: t.id,
     kind: t.kind,
+    profile: t.profile,
     size: t.size,
     sensitive: t.sensitive,
     status: cut ? 'stopped' : t.status,

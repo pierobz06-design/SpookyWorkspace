@@ -1,0 +1,74 @@
+/* Revista: el nombre es la portada. Foto panorámica, columnas de texto y productos alternados. */
+:root { --letra: Georgia, "Iowan Old Style", "Noto Serif", serif; }
+body { font-size: 1.09rem; line-height: 1.65; }
+h1, h2 { font-weight: 400; line-height: 1.08; letter-spacing: -.012em; }
+h1 { font-size: clamp(2.1rem, 4.4vw, 3.7rem); }
+h2 { font-size: clamp(1.8rem, 3.2vw, 2.7rem); }
+h3 { font-size: 1.2rem; font-weight: 400; }
+
+.cabecera { padding: 1.4rem var(--margen) 0; }
+.marca { display: block; font-size: clamp(2.9rem, 11.5vw, 11rem); font-weight: 400; line-height: .92; letter-spacing: -.045em; overflow-wrap: anywhere; }
+.marca img { display: none; }
+.cabecera nav { margin-top: 1.4rem; padding: .7rem 0; border-top: 1px solid var(--tinta); font-size: 1rem; }
+.enlace-accion { display: none; }
+.catalogo .marca, .privacidad .marca { font-size: clamp(1.9rem, 4vw, 3rem); }
+
+.portada { display: grid; }
+.portada .fotos { order: -1; }
+.portada figure { position: relative; }
+.portada figure img { width: 100%; height: clamp(20rem, 66vh, 44rem); object-fit: cover; object-position: 50% 24%; }
+.portada figcaption { padding: .5rem var(--margen); color: var(--tinta-2); font-size: .92rem; font-style: italic; }
+.titular { display: grid; gap: 1.2rem; padding: 2rem var(--margen) 0; }
+.titular > p { max-width: 46ch; }
+.boton { border-radius: 2rem; font-weight: 400; }
+
+.inicio .categorias { padding: 3rem var(--margen) 0; font-size: 1.15rem; line-height: 1.9; }
+.inicio .categorias a:not(:last-child)::after { content: ","; }
+.categorias span { display: none; }
+.categorias a { margin-right: .5rem; text-decoration: underline; }
+
+.productos, .servicios, .pasos, .historia { padding: 6rem var(--margen) 0; }
+.intro { display: grid; gap: .8rem; margin-bottom: 2.4rem; }
+.intro p { max-width: 52ch; color: var(--tinta-2); }
+.lista { display: grid; gap: 3rem; }
+.producto img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; object-position: 50% 35%; }
+.ficha { display: grid; gap: .3rem; justify-items: start; padding-top: .8rem; }
+.ficha .precio { font-style: italic; }
+.pedir { font-weight: 400; }
+
+.historia { display: grid; gap: 1.5rem; }
+.texto { display: grid; gap: 1.1rem; }
+.texto p:first-child::first-letter { float: left; padding: .07em .1em 0 0; font-size: 3.5em; line-height: .8; color: var(--acento-texto); }
+.servicios li, .pasos li { padding: 1.3rem 0; border-top: 1px solid var(--linea); }
+
+.contacto { display: grid; gap: 2rem; margin: 7rem var(--margen) 0; padding: 2.5rem 0 4rem; border-top: 1px solid var(--tinta); }
+.contacto .intro { justify-items: start; margin: 0; }
+.datos { display: grid; gap: 1.2rem; }
+.datos dt { font-style: italic; }
+.pie { border-top: 1px solid var(--linea); }
+
+.encabezado { padding: 3rem var(--margen) 0; }
+.encabezado .categorias { margin-top: .8rem; line-height: 1.9; }
+.catalogo main { padding-bottom: 5rem; }
+.todos .lista { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.4rem 1.2rem; }
+
+@media (min-width: 56rem) {
+  .cabecera nav { justify-content: space-between; }
+  .titular { grid-template-columns: 7fr 5fr; column-gap: 5vw; align-items: start; }
+  .titular h1 { grid-row: span 2; }
+  .inicio .lista { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4rem 2.5vw; align-items: end; }
+  .inicio .producto { grid-column: span 4; }
+  .inicio .producto:nth-child(5n + 1) { grid-column: 1 / span 7; }
+  .inicio .producto:nth-child(5n + 1) img { aspect-ratio: 1; }
+  .inicio .producto:nth-child(5n + 2) { grid-column: 9 / span 4; }
+  .inicio [data-cantidad="4"] .producto:nth-child(3), .inicio [data-cantidad="9"] .producto:nth-child(8) { grid-column: 1 / span 5; }
+  .inicio [data-cantidad="4"] .producto:nth-child(4), .inicio [data-cantidad="9"] .producto:nth-child(9) { grid-column: 7 / span 6; }
+  .inicio [data-cantidad="4"] .producto:nth-child(4) img, .inicio [data-cantidad="9"] .producto:nth-child(9) img { aspect-ratio: 1; }
+  .todos .lista { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3.5rem 2.5vw; }
+  .historia { grid-template-columns: 4fr 8fr; column-gap: 5vw; }
+  .texto { display: block; columns: 2; column-gap: 3vw; }
+  .texto p + p { margin-top: 1rem; }
+  .historia img { grid-column: 2; }
+  .servicios li, .pasos li { display: grid; grid-template-columns: 4fr 8fr; column-gap: 5vw; }
+  .contacto { grid-template-columns: 7fr 5fr; column-gap: 5vw; }
+}

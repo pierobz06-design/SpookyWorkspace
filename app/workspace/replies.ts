@@ -84,6 +84,8 @@ const PHASES: readonly Phase[] = ['answer', 'plan', 'apply', 'review', 'fix'];
 
 /** Qué hace la IA en esta etapa, para mostrarlo en el chat. */
 function stageLabel(team: TeamRun, phase: Phase): string {
+  if (team.profile === 'web' && phase === 'plan') return 'Investiga el negocio';
+  if (team.profile === 'web' && phase === 'apply') return 'Elige el diseño y escribe los textos';
   if (phase === 'plan') return 'Planifica';
   if (phase === 'apply') return team.steps.length > 1 ? `Aplica el paso ${team.step + 1} de ${team.steps.length}` : 'Aplica el plan';
   if (phase === 'review') return `Revisa lo que hizo ${team.writers.map((a) => AGENT_INFO[a].name).join(' y ')}`;
@@ -95,9 +97,17 @@ function stageLabel(team: TeamRun, phase: Phase): string {
 export interface WebHooks {
   /** Deja en la carpeta lo que publica la web actual del negocio, antes de investigar. */
   material: (db: Db, project: Project, signal: AbortSignal) => Promise<void>;
-  /** Descarga fotos con licencia libre y devuelve la nota para quien construye. */
-  photos: (project: Project, queries: string[], signal: AbortSignal) => Promise<string>;
-  audit: (project: Project, signal: AbortSignal) => Promise<{ ok: boolean; output: string }>;
+  /** Petición corta de cada etapa: solo lo que esa IA necesita. */
+  prompt: (db: Db, project: Project, team: TeamRun, phase: Phase) => { text: string; images: string[] };
+  /** Guarda lo investigado y, si faltan fotos propias, descarga algunas con licencia libre. */
+  research: (project: Project, notes: string, queries: string[], signal: AbortSignal) => Promise<void>;
+  /** Valida la ficha de diseño, pinta la web y la audita. `text` es lo que se muestra en el chat. */
+  build: (db: Db, project: Project, answer: string, signal: AbortSignal) => Promise<BuildResult>;
+}
+export interface BuildResult {
+  ok: boolean;
+  output: string;
+  text: string;
 }
 const WEB_AUDIT = 'auditoría web de la app';
 
@@ -301,13 +311,15 @@ export class ReplyWorker {
       if (getSetting(this.#db, 'agents.disabled').includes(agent)) return this.#fail(task, null, `${AGENT_INFO[agent].name} está desactivada en Agentes IA.`, false);
 
       const hasFolder = Boolean(project.path && project.folderExists);
-      const access = team?.kind === 'text' && phase === 'fix' ? 'read' : accessFor(project.supervisionMode, phase, hasFolder);
+      // En una web demo ninguna IA toca los archivos: la app pinta la web con la ficha que devuelven.
+      const web = team?.profile === 'web' && phase !== 'answer' && hasFolder ? (this.#web ?? null) : null;
+      const access = web || (team?.kind === 'text' && phase === 'fix') ? 'read' : accessFor(project.supervisionMode, phase, hasFolder);
       const cwd = hasFolder ? project.path! : path.join(this.#attachmentsDir, project.id);
       fs.mkdirSync(cwd, { recursive: true });
 
       // Quien revisa empieza de cero: juicio independiente y sin arrastrar toda la conversación.
       const session =
-        phase === 'review'
+        phase === 'review' || web
           ? undefined
           : getRow<{ session_id: string; updated_at: string }>(this.#db, 'SELECT session_id, updated_at FROM agent_sessions WHERE conversation_id = ? AND agent = ?', payload.conversationId, agent);
       const handoff = team !== null && (phase === 'apply' || phase === 'fix' || phase === 'review');
@@ -324,8 +336,8 @@ export class ReplyWorker {
           );
       // El equipo trabaja sobre el encargo original: sus adjuntos (rúbrica, imágenes) acompañan a cada IA nueva.
       const attachments = messageAttachmentFiles(this.#db, handoff && !session ? team!.messageId : payload.messageId, this.#attachmentsDir);
-      if (team?.profile === 'web' && phase === 'plan' && hasFolder) {
-        await this.#web?.material(this.#db, project, controller.signal);
+      if (web && phase === 'plan') {
+        await web.material(this.#db, project, controller.signal);
         if (controller.signal.aborted) {
           this.#queue.acknowledgeCancel(task.id, this.#owner);
           return;
@@ -333,21 +345,23 @@ export class ReplyWorker {
       }
       // Sesión nueva en un proyecto con carpeta: se actualiza el índice (incremental) y se entrega el mapa (§18).
       let map: string | null = null;
-      if (!session && hasFolder && phase !== 'review') {
+      if (!session && hasFolder && phase !== 'review' && !web) {
         await indexProjectAsync(this.#db, project);
         map = repoMap(this.#db, project.id, project.options.economy || handoff ? 3000 : 6000);
       }
       const snapshotDir = team ? this.#teamDir(team.id) : null;
       const context =
-        team && handoff
+        team && handoff && !web
           ? teamContext(team, phase, {
               knowsPlan: Boolean(session) && (phase === 'fix' ? team.writers.includes(agent) : team.planner === agent),
               ...(phase === 'review' ? (team.kind === 'text' ? { answer: team.plan } : { changes: await collectChanges(snapshotDir!, cwd) }) : {}),
             })
           : null;
       const request = team?.request ?? nightObjective(message.content) ?? message.content;
-      const recent = project.kind === 'research' || (team?.profile === 'web' && phase === 'plan') || needsWeb(request);
-      const prompt = buildPrompt({
+      const recent = project.kind === 'research' || needsWeb(request);
+      const short = web ? web.prompt(this.#db, project, team!, phase) : null;
+      const economy = project.options.economy || (web !== null && (phase === 'plan' || phase === 'review'));
+      const prompt = short?.text ?? buildPrompt({
         agent,
         webToday: recent ? new Date().toLocaleDateString('es-PE', { day: 'numeric', month: 'long', year: 'numeric' }) : null,
         project: { name: project.name, kind: project.kind, instructions: project.instructions, hasFolder },
@@ -392,7 +406,7 @@ export class ReplyWorker {
         payload.conversationId,
         AGENT_INFO[agent].name,
         now,
-        JSON.stringify({ agent, phase, access, runId, replyTo: payload.messageId, ...(route.route ? { route: route.route } : {}), ...(team ? { teamId: team.id } : {}), economy: project.options.economy }),
+        JSON.stringify({ agent, phase, access, runId, replyTo: payload.messageId, ...(route.route ? { route: route.route } : {}), ...(team ? { teamId: team.id } : {}), economy }),
       );
       run(
         this.#db,
@@ -424,14 +438,14 @@ export class ReplyWorker {
           access,
           sessionId: session?.session_id ?? null,
           addDirs: attachmentDirs.filter((d) => d !== cwd),
-          images: attachments.filter((a) => a.mime.startsWith('image/')).map((a) => a.path),
-          economy: project.options.economy,
+          images: short?.images ?? attachments.filter((a) => a.mime.startsWith('image/')).map((a) => a.path),
+          economy,
           webSearch: project.kind === 'research' && agent === 'claude',
         },
         {
-          onText: (text) => (pending = this.#visible(text, phase)),
+          onText: (text) => (pending = web && (phase === 'apply' || phase === 'fix') ? 'Preparando el diseño…' : this.#visible(text, phase)),
           onSession: (id) => {
-            if (phase !== 'review') this.#saveSession(payload.conversationId, currentAgent, id);
+            if (phase !== 'review' && !web) this.#saveSession(payload.conversationId, currentAgent, id);
           },
           onQuota: (windows) => saveQuota(this.#db, currentAgent, windows, 'última respuesta'),
         },
@@ -447,7 +461,7 @@ export class ReplyWorker {
         addEvent(this.#db, project.id, 'agent.touched_user_edits', `${AGENT_INFO[agent].name} modificó archivos que editaste hace poco: revisa tus cambios`, { files: touched.slice(0, 50) });
         audit(this.#db, { actor: AGENT_INFO[agent].name, action: 'agent.touched_user_edits', target: project.id, outcome: 'ok', details: { files: touched.length } });
       }
-      if (result.sessionId && phase !== 'review') this.#saveSession(payload.conversationId, agent, result.sessionId);
+      if (result.sessionId && phase !== 'review' && !web) this.#saveSession(payload.conversationId, agent, result.sessionId);
       const duration = Date.now() - started;
       const usage = [result.inputTokens, result.outputTokens, result.costUsdEstimated, duration];
 
@@ -494,7 +508,8 @@ export class ReplyWorker {
       const verdict = phase === 'review' && team ? parseVerdict(memoryParts.text) : null;
       const photos = team?.profile === 'web' && phase === 'plan' ? extractPhotos(memoryParts.text) : null;
       const planned = parsePlan(photos?.text ?? memoryParts.text);
-      const text = verdict ? verdict.text : planned.plan;
+      const built = web && (phase === 'apply' || phase === 'fix') ? await web.build(this.#db, project, result.text, controller.signal) : null;
+      const text = built ? built.text : verdict ? verdict.text : planned.plan;
       // Aprendizaje supervisado (§21): lo que la IA propone recordar queda pendiente de validación.
       let learned = 0;
       for (const content of memoryParts.proposals) {
@@ -537,7 +552,7 @@ export class ReplyWorker {
         { durationMs: duration, access, ...(route.route ? { route: route.route } : {}) },
       );
       if (team) {
-        const next = await this.#nextStage({ team, project, phase, agent, access, text, steps: planned.steps, proposal, photos: photos?.queries ?? [], verdict: verdict?.result ?? null, replyId, message: message.content, tests, cwd, signal: controller.signal });
+        const next = await this.#nextStage({ team, project, phase, agent, access, text, steps: planned.steps, proposal, photos: photos?.queries ?? [], built, verdict: verdict?.result ?? null, replyId, message: message.content, tests, cwd, signal: controller.signal });
         if (controller.signal.aborted) {
           this.#queue.acknowledgeCancel(task.id, this.#owner);
           return;
@@ -599,6 +614,7 @@ export class ReplyWorker {
     steps: string[];
     proposal: boolean;
     photos: string[];
+    built: BuildResult | null;
     verdict: 'approved' | 'changes' | 'unclear' | 'skipped' | null;
     replyId: string;
     message: string;
@@ -633,10 +649,10 @@ export class ReplyWorker {
     if ((phase === 'answer' || phase === 'plan') && d.access === 'read') {
       if (team.profile === 'web' && project.path) {
         if (!d.text.trim()) return () => stop('La investigación no dejó un plan: vuelve a pedir la web.');
-        const note = this.#web ? await this.#web.photos(project, d.photos, d.signal) : '';
+        await this.#web?.research(project, d.text, d.photos, d.signal);
         return () => {
-          update({ plan: [d.text, note].filter(Boolean).join('\n\n'), planner: agent, steps: d.steps, step: 0, testCommand: WEB_AUDIT });
-          return this.#enqueueStage(team, 'apply', 'working', 'Investigación lista', 'Se construye la web con lo investigado.');
+          update({ plan: d.text, planner: agent, steps: [], step: 0, testCommand: WEB_AUDIT });
+          return this.#enqueueStage(team, 'apply', 'working', 'Investigación lista', 'Se elige la plantilla y se escriben los textos. La app arma la web con los datos del negocio.');
         };
       }
       if (d.proposal && project.path) {
@@ -655,6 +671,13 @@ export class ReplyWorker {
       return () => update({ status: team.plan ? 'awaiting' : 'done' });
     }
 
+    if (d.built) {
+      const { ok, output } = d.built;
+      return () => {
+        update({ writers: [...team.writers.filter((w) => w !== agent), agent], testStatus: ok ? 'passed' : 'failed', testOutput: output });
+        return ok ? review() : fix(output, 'La app encontró problemas en el diseño o en la auditoría de seguridad.');
+      };
+    }
     if (team.kind === 'text') return () => (update({ plan: d.text, writers: [...new Set([...team.writers, agent])] }), review());
 
     // A partir de aquí la IA escribió en el proyecto.
@@ -671,11 +694,7 @@ export class ReplyWorker {
       const saved = detectTests(this.#db, project, false);
       if (saved) update({ testCommand: saved.command, testScript: saved.script });
     }
-    let tests: Awaited<ReturnType<typeof runTests>>;
-    if (team.profile === 'web') {
-      const r = await this.#web?.audit(project, d.signal);
-      tests = r ? { status: r.ok ? 'passed' : 'failed', output: r.output } : { status: 'skipped', output: 'La auditoría no está disponible.' };
-    } else tests = await runTests(team, project, this.#commands, d.signal);
+    const tests = await runTests(team, project, this.#commands, d.signal);
     return () => {
       update({ writers, testStatus: tests.status, testOutput: tests.output });
       if (tests.status === 'failed') return fix(`Las pruebas (${team.testCommand}) fallaron:\n${tests.output}`, 'Las pruebas del proyecto fallaron.');
@@ -719,7 +738,7 @@ export class ReplyWorker {
       idempotencyKey: `chat.team:${messageId}`,
       payload: { title: `Equipo: ${label.toLowerCase()}`, projectId: team.projectId, conversationId: team.conversationId, messageId, agent: 'auto', phase, teamId: team.id },
       priority: 1,
-      resumePolicy: phase === 'review' || team.kind === 'text' ? 'retry' : 'verify',
+      resumePolicy: phase === 'review' || team.kind === 'text' || team.profile === 'web' ? 'retry' : 'verify',
     });
     run(this.#db, 'UPDATE messages SET task_id = ? WHERE id = ?', task.id, messageId);
     return updateTeam(this.#db, team.id, { status, taskId: task.id });
