@@ -15,7 +15,7 @@ import { audit } from '../core/security/audit.ts';
 import { getSetting, setSetting, SETTINGS } from '../core/settings.ts';
 import { isEmergencyStopped, setEmergencyStop } from '../core/system.ts';
 import { PathAccessError } from '../core/security/pathGuard.ts';
-import { validateProjectsRoot } from '../workspace/projects.ts';
+import { ProjectError, validateProjectsRoot } from '../workspace/projects.ts';
 import { WorkspaceRuntime } from '../workspace/runtime.ts';
 import { registerAgentRoutes } from './routes/agents.ts';
 import { defaultCloudDeps, testCloudDeps, type CloudDeps } from '../workspace/cloud.ts';
@@ -215,6 +215,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     if (error instanceof TaskQueueError) return reply.code(409).send({ error: error.message });
     if (error instanceof PathAccessError) return reply.code(403).send({ error: error.message });
     const status = (error as { statusCode?: number }).statusCode ?? 500;
+    // Avisos propios para el usuario: una web que no abre o una IA no disponible no son fallos de la app.
+    if (error instanceof ProjectError) return reply.code(status).send({ error: error.message });
     if (status >= 500) {
       req.log.error(error);
       return reply.code(500).send({ error: 'Error interno. Revisa el registro del servidor.' });

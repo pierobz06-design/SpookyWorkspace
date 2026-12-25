@@ -248,6 +248,7 @@ function CompanySheet({ id, creating, businesses, onClose, onOpenOpp }: { id: st
   const [form, setForm] = useState<Record<string, string>>({});
   const [data, setData] = useState<{ company: Company; opportunities: Opportunity[]; activities: Activity[] } | null>(null);
   const [contact, setContact] = useState<Record<string, string> | null>(null);
+  const [allCompanies, setAllCompanies] = useState<Company[]>([]);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -283,6 +284,20 @@ function CompanySheet({ id, creating, businesses, onClose, onOpenOpp }: { id: st
       setError((e as Error).message);
     }
   };
+
+  const editContact = (p: Contact) =>
+    run(async () => {
+      setAllCompanies((await api.companies()).companies);
+      setContact({ id: p.id, companyId: p.companyId, name: p.name, role: p.role, email: p.email, phone: p.phone, consentStatus: p.consentStatus, consentBasis: p.consentBasis });
+    });
+
+  const saveContact = () =>
+    run(async () => {
+      if (!contact || !data) return;
+      const { id: contactId, ...body } = contact;
+      await api.saveContact(contactId ? body : { ...body, companyId: data.company.id }, contactId);
+      setContact(null);
+    });
 
   const save = () =>
     run(async () => {
@@ -380,6 +395,11 @@ function CompanySheet({ id, creating, businesses, onClose, onOpenOpp }: { id: st
                   </div>
                 </div>
                 {!p.optOut && (
+                  <button type="button" className="btn btn-sm" aria-label={`Editar a ${p.name}`} onClick={() => void editContact(p)}>
+                    Editar
+                  </button>
+                )}
+                {!p.optOut && (
                   <button type="button" className="btn btn-sm" onClick={() => window.confirm(`¿Registrar que ${p.name} pidió no ser contactado?`) && void run(() => api.saveContact({ optOut: true }, p.id))}>
                     Registrar baja
                   </button>
@@ -407,11 +427,22 @@ function CompanySheet({ id, creating, businesses, onClose, onOpenOpp }: { id: st
                 </select>
                 <input className="input" aria-label="Base del consentimiento" placeholder="Cómo y cuándo lo dio" value={contact['consentBasis'] ?? ''} onChange={(e) => setContact({ ...contact, consentBasis: e.target.value })} />
               </div>
+              {contact['id'] && (
+                <div className="field-row" style={{ marginTop: 8 }}>
+                  <select className="select" aria-label="Empresa del contacto" value={contact['companyId']} onChange={(e) => setContact({ ...contact, companyId: e.target.value })}>
+                    {allCompanies.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="toolbar" style={{ marginTop: 8, justifyContent: 'flex-end' }}>
                 <button type="button" className="btn btn-sm" onClick={() => setContact(null)}>
                   Cancelar
                 </button>
-                <button type="button" className="btn btn-sm btn-primary" disabled={(contact['name'] ?? '').trim().length < 2} onClick={() => void run(() => api.saveContact({ ...contact, companyId: data.company.id })).then(() => setContact(null))}>
+                <button type="button" className="btn btn-sm btn-primary" disabled={(contact['name'] ?? '').trim().length < 2} onClick={() => void saveContact()}>
                   Guardar contacto
                 </button>
               </div>

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import { saveBusiness, saveCompany, saveContact, saveOpportunity, listActivities } from '../app/business/crm.ts';
 import { createDemoProject, proposalHtml, saveProposalToProject } from '../app/business/flow.ts';
-import { computeQuote, defaultQuoteInput, deleteQuote, listQuotes, saveQuote, setQuoteStatus, type QuoteInput } from '../app/business/quotes.ts';
+import { computeQuote, defaultQuoteInput, deleteQuote, listQuotes, saveQuote, setQuoteStatus, splitCents, type QuoteInput } from '../app/business/quotes.ts';
 import { getRow } from '../app/core/db/database.ts';
 import { setSetting } from '../app/core/settings.ts';
 import { ProjectError } from '../app/workspace/projects.ts';
@@ -49,6 +49,12 @@ test('motor de precios: costo, contingencia, margen, mínimo, IGV y beneficio en
   const low = computeQuote(input({ offeredCents: 30_000 }));
   assert.equal(low.needsApproval, true);
   assert.equal(low.profitCents, 0);
+});
+
+test('propuesta: las partidas siempre suman el total ofrecido', () => {
+  assert.deepEqual(splitCents(10000, [1, 1, 1]), [3333, 3334, 3333]);
+  assert.deepEqual(splitCents(100, [0, 0]), [50, 50]);
+  for (const total of [1, 99999, 123457]) assert.equal(splitCents(total, [6, 24, 6.5, 0]).reduce((s, n) => s + n, 0), total);
 });
 
 test('validación: sin costo por hora o con partidas vacías no se cotiza', () => {

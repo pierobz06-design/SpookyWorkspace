@@ -412,7 +412,8 @@ export function saveContact(db: Db, input: ContactInput & { id?: string }): Cont
       if (cur) {
         run(
           db,
-          'UPDATE contacts SET name = ?, role = ?, email = ?, phone = ?, consent_status = ?, consent_basis = ?, consent_at = ?, opt_out = ?, notes = ?, updated_at = ? WHERE id = ?',
+          'UPDATE contacts SET company_id = ?, name = ?, role = ?, email = ?, phone = ?, consent_status = ?, consent_basis = ?, consent_at = ?, opt_out = ?, notes = ?, updated_at = ? WHERE id = ?',
+          companyId,
           input.name !== undefined ? clean(input.name, 160) : cur.name,
           input.role !== undefined ? clean(input.role, 120) : cur.role,
           input.email !== undefined ? clean(input.email, 200) : cur.email,
@@ -639,8 +640,11 @@ export function saveOpportunity(db: Db, input: OpportunityInput & { id?: string 
         );
       }
       // Próxima acción con fecha → seguimiento pendiente (aparece en Inicio cuando vence).
-      if (values.next_action && values.next_action_at && (values.next_action !== cur?.nextAction || values.next_action_at !== cur?.nextActionAt)) {
-        run(db, "UPDATE crm_activities SET done_at = ? WHERE opportunity_id = ? AND type = 'follow_up' AND done_at IS NULL", t, id);
+      const scheduled = Boolean(values.next_action && values.next_action_at);
+      const changed = values.next_action !== (cur?.nextAction ?? '') || values.next_action_at !== (cur?.nextActionAt ?? null);
+      // Al cambiarla o quitarla, el seguimiento anterior se cierra.
+      if (changed && (scheduled || (cur?.nextAction && cur.nextActionAt))) run(db, "UPDATE crm_activities SET done_at = ? WHERE opportunity_id = ? AND type = 'follow_up' AND done_at IS NULL", t, id);
+      if (changed && scheduled) {
         run(db, "INSERT INTO crm_activities (company_id, opportunity_id, type, summary, due_at, created_at) VALUES (?, ?, 'follow_up', ?, ?, ?)", companyId, id, values.next_action, values.next_action_at, t);
       }
     });

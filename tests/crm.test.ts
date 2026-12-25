@@ -72,6 +72,9 @@ test('consentimiento: no se puede pasar a "contactado" sin un contacto autorizad
   assert.equal(saveOpportunity(db, { id: o.id, stage: 'contacted' }).stage, 'contacted');
 
   // Baja: retira el consentimiento, queda registrado y bloquea nuevos contactos.
+  const otra = saveCompany(db, { name: 'Otra Empresa' });
+  assert.equal(saveContact(db, { id: p.id, companyId: otra.id }).companyId, otra.id);
+  assert.equal(saveContact(db, { id: p.id, companyId: c.id }).companyId, c.id);
   const off = saveContact(db, { id: p.id, optOut: true });
   assert.equal(off.consentStatus, 'withdrawn');
   assert.equal(off.contactable, false);
@@ -115,6 +118,10 @@ test('seguimientos: la próxima acción con fecha aparece en Inicio y se puede c
   assert.equal(dueFollowUps(db, manana)[0]?.summary, 'Llamar para confirmar');
   completeActivity(db, dueFollowUps(db, manana)[0]!.id);
   assert.equal(dueFollowUps(db, manana).length, 0);
+  saveOpportunity(db, { id: o.id, nextAction: 'Llamar otra vez', nextActionAt: manana.toISOString() });
+  assert.equal(dueFollowUps(db, manana).length, 1);
+  saveOpportunity(db, { id: o.id, nextAction: '', nextActionAt: null });
+  assert.equal(dueFollowUps(db, manana).length, 0, 'al quitar la próxima acción se cierra su seguimiento');
   db.close();
 });
 

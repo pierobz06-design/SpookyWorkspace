@@ -5,7 +5,7 @@ import { run, transaction, type Db } from '../core/db/database.ts';
 import { audit } from '../core/security/audit.ts';
 import { createProject, getProject, projectGuard, ProjectError, type Project } from '../workspace/projects.ts';
 import { getCompany, getOpportunity } from './crm.ts';
-import { getQuote, type Quote } from './quotes.ts';
+import { getQuote, splitCents, type Quote } from './quotes.ts';
 
 /**
  * Primer flujo comercial (§41, §42, §46, §47):
@@ -68,9 +68,9 @@ export function proposalHtml(db: Db, quoteId: string, seller = ''): { html: stri
   const issued = new Date(quote.createdAt);
   const validUntil = new Date(issued.getTime() + q.validDays * 86_400_000);
   const date = (d: Date) => d.toLocaleDateString('es-PE', { day: 'numeric', month: 'long', year: 'numeric' });
-  const totalHours = totals.hours || 1;
+  const amounts = splitCents(totals.offeredCents, q.items.map((i) => i.hours));
   const rows = q.items
-    .map((i) => `<tr><td>${esc(i.description)}</td><td class="n">${money(Math.round((totals.offeredCents * i.hours) / totalHours), cur)}</td></tr>`)
+    .map((i, n) => `<tr><td>${esc(i.description)}</td><td class="n">${money(amounts[n]!, cur)}</td></tr>`)
     .join('');
   const html = `<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><title>Propuesta ${esc(quote.code)} · ${esc(company.name)}</title>

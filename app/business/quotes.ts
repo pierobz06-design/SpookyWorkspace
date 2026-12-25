@@ -91,6 +91,22 @@ export function computeQuote(q: QuoteInput): QuoteTotals {
   };
 }
 
+/** Reparte un total según las horas de cada partida. La suma siempre coincide con el total. */
+export function splitCents(total: number, hours: number[]): number[] {
+  const sum = hours.reduce((s, h) => s + h, 0);
+  const weights = sum > 0 ? hours : hours.map(() => 1);
+  const all = sum > 0 ? sum : hours.length;
+  let acc = 0;
+  let given = 0;
+  return weights.map((w, i) => {
+    acc += w;
+    const upTo = i === weights.length - 1 ? total : Math.round((total * acc) / all);
+    const part = upTo - given;
+    given = upTo;
+    return part;
+  });
+}
+
 export function validateQuote(q: QuoteInput): void {
   if (!q.items.length || q.items.some((i) => !i.description.trim() || !(i.hours >= 0) || i.hours > 5000)) throw new ProjectError(400, 'Cada partida necesita una descripción y horas válidas.');
   if (!(q.hourlyCostCents > 0)) throw new ProjectError(400, 'Indica tu costo interno por hora (lo que te cuesta a ti una hora de trabajo).');

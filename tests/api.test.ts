@@ -153,6 +153,18 @@ test('interfaz: archivos públicos, rutas de la app protegidas y sin salir de la
   db.close();
 });
 
+test('los avisos 502 y 503 llegan con su mensaje', async () => {
+  const { app, db } = setup();
+  const headers = AUTH;
+  const c = (await app.inject({ method: 'POST', url: '/api/companies', headers, payload: { name: 'Empresa', website: 'https://no-existe.invalid' } })).json() as { id: string };
+  const o = (await app.inject({ method: 'POST', url: '/api/opportunities', headers, payload: { companyId: c.id, title: 'Web' } })).json() as { id: string };
+  const r = await app.inject({ method: 'POST', url: `/api/opportunities/${o.id}/messages/ai-draft`, headers, payload: {} });
+  assert.equal(r.statusCode, 503);
+  assert.match(r.json().error, /ayuda de IA no está disponible/);
+  await app.close();
+  db.close();
+});
+
 test('interfaz sin compilar: mensaje claro', async () => {
   const { app, db } = setup();
   const r = await app.inject({ method: 'GET', url: '/', headers: AUTH });
