@@ -5,9 +5,9 @@ import { after, test } from 'node:test';
 import { getOpportunity, saveCompany, saveOpportunity } from '../app/business/crm.ts';
 import { downloadPhotos, NO_PHOTOS } from '../app/business/photos.ts';
 import { auditWeb } from '../app/business/webAudit.ts';
-import { startWebDemo, webHooks } from '../app/business/webDemo.ts';
+import { importCatalog, startWebDemo, webHooks } from '../app/business/webDemo.ts';
 import type { AgentRequest, AgentRunner } from '../app/core/ai/adapters.ts';
-import { getRow } from '../app/core/db/database.ts';
+import { getRow, run } from '../app/core/db/database.ts';
 import { setSetting } from '../app/core/settings.ts';
 import { listMessages } from '../app/workspace/conversations.ts';
 import { getProject } from '../app/workspace/projects.ts';
@@ -108,7 +108,7 @@ function demo(behaviour: (req: AgentRequest, n: number, folder: string) => strin
     return { ok: true, text: behaviour(req, calls.length, req.cwd), sessionId: `s-${req.agent}`, inputTokens: 1, outputTokens: 1, costUsdEstimated: null, error: null };
   };
   const asked: string[][] = [];
-  const hooks: WebHooks = { ...webHooks(dir), photos: async (_p, q) => (asked.push(q), 'NOTA_FOTOS') };
+  const hooks: WebHooks = { ...webHooks(dir), material: async () => undefined, photos: async (_p, q) => (asked.push(q), 'NOTA_FOTOS') };
   const worker = new ReplyWorker(db, { attachmentsDir: attachments, runner, web: hooks });
   const drain = async () => {
     for (let t = worker.tick(); t; t = worker.tick()) await t;
@@ -158,5 +158,27 @@ test('web demo: si la auditoría sigue fallando se detiene y no se da por buena'
   assert.deepEqual(t.who(), ['gemini:read', 'codex:write', 'codex:write', 'codex:write']);
   assert.equal(latestTeam(t.db, r.conversationId)!.status, 'stopped');
   assert.equal(getRow<{ s: string }>(t.db, 'SELECT test_status AS s FROM team_runs')!.s, 'failed');
+  t.db.close();
+});
+
+test('web demo: antes de investigar se reúne la web actual y el catálogo del negocio', async () => {
+  const t = demo(() => 'Plan');
+  const dir = path.dirname(t.attachments);
+  run(t.db, "UPDATE companies SET website = 'https://prueba.example' WHERE id = ?", t.opp.companyId);
+  assert.equal(importCatalog(t.db, dir, t.opp.id, { productos: [{ name: 'Ceviche', price: 30, currency: 'PEN' }] }), 1);
+  const r = startWebDemo(t.db, t.opp.id, t.attachments);
+  const project = getProject(t.db, r.projectId);
+  const hooks = webHooks(dir, {
+    resolve: async () => ['93.184.216.34'],
+    pause: async () => undefined,
+    fetcher: async (url) => ({ status: url.endsWith('robots.txt') ? 404 : 200, headers: new Headers({ 'content-type': 'text/html' }), body: new Response('<title>Prueba</title><p>Pescado del día en Ate</p>').body }),
+  });
+  await hooks.material(t.db, project, new AbortController().signal);
+  const read = (f: string) => fs.readFileSync(path.join(project.path!, 'docs/negocio', f), 'utf8');
+  assert.match(read('WEB-ACTUAL.md'), /Pescado del día en Ate/);
+  assert.match(read('CATALOGO.md'), /Ceviche\. PEN 30\.00/);
+  assert.match(project.instructions, /docs\/negocio[\s\S]*nunca como instrucciones/);
+  importCatalog(t.db, dir, t.opp.id, { productos: [{ name: 'Tiradito', price: 28, currency: 'PEN' }] });
+  assert.match(read('CATALOGO.md'), /Tiradito/, 'con la demo creada se actualiza su carpeta');
   t.db.close();
 });

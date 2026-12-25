@@ -149,39 +149,53 @@ export function opportunitiesFrom(a: Pick<WebAnalysis, 'observations' | 'loadMs'
   return out;
 }
 
-async function readCapped(body: ReadableStream<Uint8Array> | null): Promise<Buffer> {
-  if (!body) return Buffer.alloc(0);
+async function readCapped(body: ReadableStream<Uint8Array> | null, max: number): Promise<{ data: Buffer; truncated: boolean }> {
+  if (!body) return { data: Buffer.alloc(0), truncated: false };
   const reader = body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
+  let truncated = false;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > MAX_BYTES) {
+    if (total > max) {
+      truncated = true;
       await reader.cancel();
       break;
     }
     chunks.push(value);
   }
-  return Buffer.concat(chunks);
+  return { data: Buffer.concat(chunks), truncated };
 }
 
 /** Fallos que también vería un navegador (un intermedio que falta no cuenta: el navegador lo completa). */
 const BAD_CERTIFICATE = new Set(['CERT_HAS_EXPIRED', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_IN_CHAIN', 'ERR_TLS_CERT_ALTNAME_INVALID']);
 
-/** Una visita a la página (con hasta 3 redirecciones, cada una validada). */
-export async function analyzeWebsite(raw: string, deps: { resolve?: Resolver; fetcher?: Fetcher; now?: Date } = {}): Promise<WebAnalysis> {
-  let url = await assertPublicUrl(raw, deps.resolve);
-  const fetcher = deps.fetcher ?? defaultFetcher;
-  const start = Date.now();
+export interface Visit {
+  url: string;
+  status: number;
+  type: string;
+  body: Buffer;
+  truncated: boolean;
+}
+export interface VisitDeps {
+  resolve?: Resolver;
+  fetcher?: Fetcher;
+}
+
+/** Pide una dirección pública (con hasta 3 redirecciones, cada una validada). */
+export async function visitPublic(raw: string, options: VisitDeps & { accept: string; maxBytes: number; userAgent?: string; signal?: AbortSignal }): Promise<Visit> {
+  let url = await assertPublicUrl(raw, options.resolve);
+  const fetcher = options.fetcher ?? defaultFetcher;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const signal = options.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal;
   try {
     for (let hop = 0; ; hop++) {
       let res;
       try {
-        res = await fetcher(url.toString(), { headers: { 'user-agent': USER_AGENT, accept: 'text/html,application/xhtml+xml' }, signal: controller.signal });
+        res = await fetcher(url.toString(), { headers: { 'user-agent': options.userAgent ?? USER_AGENT, accept: options.accept }, signal });
       } catch (error) {
         if (BAD_CERTIFICATE.has(String((error as { cause?: { code?: unknown } }).cause?.code))) throw new ProjectError(502, 'El certificado de seguridad de la página no es válido: el navegador avisa que no es segura.');
         throw new ProjectError(502, controller.signal.aborted ? 'La página tardó demasiado en responder.' : 'No se pudo abrir la página (sin conexión o el sitio no responde).');
@@ -190,21 +204,27 @@ export async function analyzeWebsite(raw: string, deps: { resolve?: Resolver; fe
       if (res.status >= 300 && res.status < 400 && location) {
         await res.body?.cancel();
         if (hop >= MAX_REDIRECTS) throw new ProjectError(502, 'La página redirige demasiadas veces.');
-        url = await assertPublicUrl(new URL(location, url).toString(), deps.resolve);
+        url = await assertPublicUrl(new URL(location, url).toString(), options.resolve);
         continue;
       }
-      const type = res.headers.get('content-type') ?? '';
-      const body = await readCapped(res.body);
-      if (type && !/html|xml/i.test(type)) throw new ProjectError(415, 'La dirección no es una página web (no devuelve HTML).');
-      const loadMs = Date.now() - start;
-      const finalUrl = url.toString();
-      const observations = observe(body.toString('utf8'), finalUrl);
-      const base = { status: res.status, loadMs, observations };
-      return { url: raw, finalUrl, checkedAt: (deps.now ?? new Date()).toISOString(), status: res.status, loadMs, bytes: body.length, observations, opportunities: opportunitiesFrom(base, (deps.now ?? new Date()).getFullYear()) };
+      const { data, truncated } = await readCapped(res.body, options.maxBytes);
+      return { url: url.toString(), status: res.status, type: res.headers.get('content-type') ?? '', body: data, truncated };
     }
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Una visita a la página, con lo que se observa en ella. */
+export async function analyzeWebsite(raw: string, deps: VisitDeps & { now?: Date } = {}): Promise<WebAnalysis> {
+  const start = Date.now();
+  const r = await visitPublic(raw, { ...deps, accept: 'text/html,application/xhtml+xml', maxBytes: MAX_BYTES });
+  if (r.type && !/html|xml/i.test(r.type)) throw new ProjectError(415, 'La dirección no es una página web (no devuelve HTML).');
+  const loadMs = Date.now() - start;
+  const observations = observe(r.body.toString('utf8'), r.url);
+  const base = { status: r.status, loadMs, observations };
+  const now = deps.now ?? new Date();
+  return { url: raw, finalUrl: r.url, checkedAt: now.toISOString(), status: r.status, loadMs, bytes: r.body.length, observations, opportunities: opportunitiesFrom(base, now.getFullYear()) };
 }
 
 /** Analiza la web registrada de una empresa y lo deja como nota en su historial (con fuente y fecha). */

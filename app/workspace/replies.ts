@@ -93,6 +93,8 @@ function stageLabel(team: TeamRun, phase: Phase): string {
 
 /** Lo que la app hace por su cuenta en una demo web. */
 export interface WebHooks {
+  /** Deja en la carpeta lo que publica la web actual del negocio, antes de investigar. */
+  material: (db: Db, project: Project, signal: AbortSignal) => Promise<void>;
   /** Descarga fotos con licencia libre y devuelve la nota para quien construye. */
   photos: (project: Project, queries: string[], signal: AbortSignal) => Promise<string>;
   audit: (project: Project, signal: AbortSignal) => Promise<{ ok: boolean; output: string }>;
@@ -322,6 +324,13 @@ export class ReplyWorker {
           );
       // El equipo trabaja sobre el encargo original: sus adjuntos (rúbrica, imágenes) acompañan a cada IA nueva.
       const attachments = messageAttachmentFiles(this.#db, handoff && !session ? team!.messageId : payload.messageId, this.#attachmentsDir);
+      if (team?.profile === 'web' && phase === 'plan' && hasFolder) {
+        await this.#web?.material(this.#db, project, controller.signal);
+        if (controller.signal.aborted) {
+          this.#queue.acknowledgeCancel(task.id, this.#owner);
+          return;
+        }
+      }
       // Sesión nueva en un proyecto con carpeta: se actualiza el índice (incremental) y se entrega el mapa (§18).
       let map: string | null = null;
       if (!session && hasFolder && phase !== 'review') {
