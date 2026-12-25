@@ -41,7 +41,6 @@ Medidas técnicas reales (§53), no solo instrucciones a las IA. Cada una tiene 
 | **Equipo**: quien revisa trabaja en solo lectura y nunca es quien escribió; los archivos de secretos no se copian ni aparecen en las diferencias | `workspace/team.ts`, `replies.ts` | team |
 | Pruebas automáticas: solo el comando guardado por el usuario o `npm test` anunciado antes de aprobar; no se ejecuta si su script cambió. Los archivos de prueba que escribe una IA sí se ejecutan, con los permisos del usuario | `workspace/team.ts` | team |
 | Secretos, datos y copias fuera de Git | `.gitignore` | — |
-| **IA local** (Ollama, solo en 127.0.0.1): sin herramientas ni archivos; el texto de adjuntos solo se incluye desde las carpetas permitidas | `core/ai/adapters.ts` | localai |
 | **Búsqueda web solo en investigación** (autorizada): Claude puede usar WebSearch (buscador oficial, resultados resumidos) en proyectos de investigación; nunca WebFetch ni consola | `core/ai/adapters.ts`, `replies.ts` | research |
 | **Análisis web** (§42): una visita solo a direcciones públicas; bloquea redes privadas y este PC, revalida redirecciones, 15 s y 2 MB máximo; no guarda datos de contacto | `business/prospect.ts` | prospect |
 | **Turno por proyecto**: una sola IA con permiso de escritura a la vez en cada proyecto; las demás esperan | `workspace/editGuard.ts`, `replies.ts` | editGuard |

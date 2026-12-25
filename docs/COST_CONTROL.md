@@ -8,7 +8,7 @@
 | Codex (ChatGPT Plus → Free) | Incluido en el plan | Igual; en Free hay menos uso y no hay Codex Cloud. |
 | Gemini / Antigravity (AI Pro estudiantes) | Incluido en el plan | CLI oficial `agy -p` (permitido por la sección 6 de sus términos). Cuota visible con `agy usage`. |
 | Dependencias npm | Gratuitas (MIT/Apache/BSD/ISC/MPL) | Nuevas dependencias solo con autorización. |
-| APIs de pago, créditos, dominios, hosting, Firebase Blaze, Ollama | No contratados | Prohibido sin autorización expresa. |
+| APIs de pago, créditos, dominios, hosting, Firebase Blaze | No contratados | Prohibido sin autorización expresa. |
 
 Consumo registrado por ejecución en **Agentes IA** (duración y tokens que informa cada CLI). El "costo" que informa Claude es un **equivalente estimado en API**, no un cobro: con suscripción no se factura aparte.
 

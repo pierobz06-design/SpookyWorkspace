@@ -96,3 +96,6 @@ Solo las **aprobadas** por el usuario son vinculantes.
 | D-089 | 2026-12-24 | El trabajo nocturno sigue con una sola IA, para respetar horario y límite de ejecuciones | §50 | Aplicada; revisable |
 | D-090 | 2026-12-24 | Lo mediano con pruebas nuevas y correctas no pasa por otra revisión: en la comparación real costaba más tiempo y tokens sin mejorar el resultado | §11, §18, D-085 | Aplicada (paso 5 aprobado: si no mejora, reducir) |
 | D-091 | 2026-12-24 | La información reciente la busca Gemini. El límite de D-076 (Claude con búsqueda solo en investigación) se mantiene | §39, §53, D-076 | Aplicada |
+| D-092 | 2026-12-24 | Se quita la IA local (Ollama) de la app y del equipo. Las preguntas sencillas las responde Gemini y, si no está disponible, la más rápida de las otras. Sustituye a D-083, D-087 y la parte de IA local de D-086 | §14 | Aplicada |
+| D-093 | 2026-12-24 | Al abrir la app se recupera todo lo que un cierre dejó a medias: las tareas vuelven a la cola y las respuestas a medias se marcan como interrumpidas | §25, §55 | Aplicada |
+| D-094 | 2026-12-24 | Los estados de una cotización siguen un orden fijo: borrador, aprobada, enviada y aceptada o rechazada. Una enviada o cerrada no vuelve atrás | §47 | Aplicada |
