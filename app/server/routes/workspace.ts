@@ -73,7 +73,7 @@ const openBody = z
 const messageBody = z
   .object({
     content: z.string().max(100_000),
-    agent: z.enum(['auto', 'claude', 'codex', 'gemini', 'local']).optional(),
+    agent: z.enum(['auto', 'claude', 'codex', 'gemini']).optional(),
     attachments: z
       .array(z.object({ name: z.string().min(1).max(255), mime: z.string().max(150), data: z.base64() }).strict())
       .max(10)
@@ -162,9 +162,13 @@ export function registerWorkspaceRoutes(app: FastifyInstance, db: Db, workspace:
   });
 
   app.delete('/api/projects/:id', async (req) => {
-    const { id: projectId } = id.parse(req.params);
+    const { id: projectId, name } = project(req.params);
     const { confirmName } = z.object({ confirmName: z.string().max(120) }).strict().parse(req.body ?? {});
-    workspace.watchers.unwatch(projectId);
+    // Sin la confirmación correcta no se detiene nada.
+    if (confirmName.trim() === name) {
+      workspace.watchers.unwatch(projectId);
+      await workspace.runner.stopProject(projectId);
+    }
     removeProject(db, projectId, confirmName, workspace.attachmentsDir);
     return { removed: true };
   });
@@ -219,7 +223,7 @@ export function registerWorkspaceRoutes(app: FastifyInstance, db: Db, workspace:
     return saveAcademic(db, project(req.params).id, Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined)));
   });
   app.post('/api/projects/:id/academic/deliveries', async (req, reply) => {
-    const body = z.object({ title: z.string().trim().min(1).max(200), dueDate: z.string().regex(/^d{4}-d{2}-d{2}$/) }).strict().parse(req.body ?? {});
+    const body = z.object({ title: z.string().trim().min(1).max(200), dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).strict().parse(req.body ?? {});
     return reply.code(201).send(addDelivery(db, project(req.params).id, body));
   });
   app.patch('/api/deliveries/:id', async (req) => {

@@ -1,7 +1,7 @@
 import { StatusDot } from '../../components/ui';
 import type { TeamSummary } from '../../lib/api';
 
-const NAMES = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', local: 'IA local' } as const;
+const NAMES = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' } as const;
 const SIZES = { small: 'Tarea pequeña', medium: 'Tarea mediana', large: 'Tarea grande' } as const;
 const STATUS: Record<TeamSummary['status'], string> = {
   planning: 'preparando el trabajo',

@@ -356,6 +356,8 @@ export function removeProject(db: Db, id: string, confirmName: string, attachmen
       new Date().toISOString(),
       id,
     );
+    // Una respuesta en curso se detiene en su próxima comprobación.
+    run(db, "UPDATE tasks SET cancel_requested = 1 WHERE json_extract(payload, '$.projectId') = ? AND status = 'running'", id);
     run(db, "DELETE FROM search_index WHERE entity_type = 'message' AND entity_id LIKE ?", `${id}:%`);
     run(db, 'DELETE FROM repo_fts WHERE project_id = ?', id);
     removeEntity(db, 'project', id);

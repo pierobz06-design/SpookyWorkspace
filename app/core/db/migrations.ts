@@ -709,6 +709,38 @@ ALTER TABLE agent_runs ADD COLUMN role TEXT;
 CREATE INDEX idx_agent_runs_team ON agent_runs(team_id);
 `,
   },
+  {
+    version: 18,
+    name: 'sin_ia_local',
+    // Lo que estaba pendiente para la IA local pasa a Gemini y se quitan sus ajustes y registros.
+    sql: `
+UPDATE settings SET value = '"gemini"' WHERE key = 'agents.default' AND value = '"local"';
+UPDATE settings SET value = (SELECT json_group_array(j.value) FROM json_each(settings.value) AS j WHERE j.value <> 'local')
+ WHERE key = 'agents.disabled' AND json_type(value) = 'array';
+DELETE FROM settings WHERE key = 'agents.localModel';
+
+UPDATE messages SET meta = json_set(meta, '$.agent', 'gemini')
+ WHERE json_extract(meta, '$.agent') = 'local' AND task_id IN (SELECT id FROM tasks WHERE status IN ('pending', 'running', 'needs_review'));
+UPDATE messages SET meta = json_remove(meta, '$.agent') WHERE json_extract(meta, '$.agent') = 'local';
+UPDATE tasks SET payload = json_set(payload, '$.agent', 'gemini')
+ WHERE status IN ('pending', 'running', 'needs_review') AND json_extract(payload, '$.agent') = 'local';
+UPDATE tasks SET payload = json_set(payload, '$.failoverFrom', json((SELECT json_group_array(j.value) FROM json_each(tasks.payload, '$.failoverFrom') AS j WHERE j.value <> 'local')))
+ WHERE status IN ('pending', 'running', 'needs_review') AND json_type(payload, '$.failoverFrom') = 'array';
+
+DELETE FROM agent_sessions WHERE agent = 'local';
+DELETE FROM agent_quota WHERE agent = 'local';
+DELETE FROM agent_health WHERE agent = 'local';
+DELETE FROM agent_runs WHERE agent = 'local';
+`,
+  },
+  {
+    version: 19,
+    name: 'cobro_por_cotizacion',
+    sql: `
+ALTER TABLE fin_entries ADD COLUMN quote_id TEXT;
+CREATE UNIQUE INDEX idx_fin_quote ON fin_entries(quote_id) WHERE quote_id IS NOT NULL;
+`,
+  },
 ];
 
 export class MigrationError extends Error {

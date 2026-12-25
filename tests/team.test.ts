@@ -75,7 +75,7 @@ test('tamaño y riesgo: solo se usa el equipo completo cuando compensa', () => {
   assert.equal(assessWork('Investiga el clima', 'general', false).size, 'small');
 });
 
-test('información reciente: la busca Gemini en Internet, y si falta, Codex; nunca la IA local', async () => {
+test('información reciente: la busca Gemini en Internet, y si falta, Codex', async () => {
   for (const t of ['¿Cuál es la última versión de React?', 'Busca en internet el precio actual del cobre', '¿Qué noticias hay de Perú?', '¿Cuál es el tipo de cambio?']) assert.equal(needsWeb(t), true, t);
   for (const t of ['¿Qué hace la función actual?', 'Resume los últimos cambios', '¿Cuánto es 2+2?', 'Abre la página web del proyecto']) assert.equal(needsWeb(t), false, t);
   const t = setup('conversation', () => ({ text: 'ok' }));
@@ -104,15 +104,6 @@ test('lo mediano con pruebas nuevas y correctas no gasta otra revisión; lo gran
   assert.equal(needsReview(run({ sensitive: true }), false, ['a.test.js']), true);
   assert.equal(needsReview(run({}), true, ['a.test.js']), true, 'el usuario puede exigirla siempre');
   assert.equal(assessWork('Crea acceso.js: la clave se guarda con scrypt', 'software', true).sensitive, true);
-});
-
-test('la IA local queda fuera de código, planes y revisiones', () => {
-  const { db } = setup('supervised', () => ({}));
-  setSetting(db, 'agents.disabled', ['claude', 'codex', 'gemini']);
-  assert.equal(chooseAgent(db, { content: 'Corrige el error del menú', projectKind: 'software', hasFolder: true }), null);
-  for (const role of ['plan', 'execute', 'review', 'review_strict'] as const) assert.equal(chooseForRole(db, role), null);
-  assert.equal(chooseAgent(db, { content: 'Hola', projectKind: 'general', hasFolder: false })?.agent, 'local');
-  db.close();
 });
 
 test('marcas de plan y veredicto', () => {

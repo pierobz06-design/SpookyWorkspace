@@ -16,10 +16,9 @@ export type AgentChoice = AgentId | 'auto';
 export { classifyRequest };
 
 const PREFERENCES: Record<RequestKind, AgentId[]> = {
-  // La IA local no ve archivos: queda fuera del código y va al final en lo demás.
   code: ['codex', 'claude', 'gemini'],
-  research: ['gemini', 'claude', 'codex', 'local'],
-  question: ['claude', 'gemini', 'codex', 'local'],
+  research: ['gemini', 'claude', 'codex'],
+  question: ['gemini', 'claude', 'codex'],
 };
 
 /** Información reciente: Gemini busca en vivo y fue la más exacta; Codex usa una copia guardada; Claude solo busca en proyectos de investigación. */
@@ -142,7 +141,7 @@ function medianDurations(db: Db): Partial<Record<AgentId, number>> {
   return out;
 }
 
-/** Papel de cada IA en el equipo. Ninguno admite la IA local. */
+/** Papel de cada IA en el equipo. */
 export type TeamRole = 'plan' | 'execute' | 'review' | 'review_strict';
 
 const ROLE_PREFERENCES: Record<TeamRole, AgentId[]> = {
@@ -180,9 +179,10 @@ export function chooseAgent(
   let order = preferences.filter((a) => avail[a].ok && !(input.exclude ?? []).includes(a));
   if (!order.length) return null;
   let reason = `Elegida automáticamente para ${recent ? 'buscar información reciente' : KIND_LABEL[kind]}`;
-  if (kind === 'question' && !recent) {
+  // Las preguntas son de Gemini; si no está disponible, responde la más rápida de las demás.
+  if (kind === 'question' && !recent && order[0] !== preferences[0]) {
     const med = medianDurations(db);
-    const measured = order.filter((a) => a !== 'local' && med[a] !== undefined);
+    const measured = order.filter((a) => med[a] !== undefined);
     if (measured.length >= 2) {
       order = [...measured.sort((a, b) => med[a]! - med[b]!), ...order.filter((a) => !measured.includes(a))];
       reason = 'Elegida automáticamente por ser la más rápida en tus respuestas recientes';

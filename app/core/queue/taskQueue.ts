@@ -329,12 +329,12 @@ export class TaskQueue {
 
   /**
    * Recupera tareas cuyo trabajador desapareció (cierre, corte, reinicio de Windows).
-   * Se llama al arrancar y periódicamente.
+   * Al arrancar no queda ningún trabajador vivo: con `all` se recuperan aunque no haya caducado su arrendamiento.
    */
-  recoverExpired(): { requeued: string[]; needsReview: string[] } {
+  recoverExpired(options: { all?: boolean } = {}): { requeued: string[]; needsReview: string[] } {
     return transaction(this.#db, () => {
       const now = this.#iso();
-      const expired = getRows<TaskRow>(this.#db, `SELECT * FROM tasks WHERE status = 'running' AND lease_expires_at <= ?`, now);
+      const expired = getRows<TaskRow>(this.#db, `SELECT * FROM tasks WHERE status = 'running' AND (? = 1 OR lease_expires_at <= ?)`, options.all ? 1 : 0, now);
       const requeued: string[] = [];
       const needsReview: string[] = [];
       for (const row of expired) {

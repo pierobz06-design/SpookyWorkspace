@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { after, test } from 'node:test';
+import { getRow, openDatabase, run } from '../app/core/db/database.ts';
+import { migrate } from '../app/core/db/migrations.ts';
+import { TaskQueue } from '../app/core/queue/taskQueue.ts';
 import { recentAudit } from '../app/core/security/audit.ts';
 import { buildApp, SESSION_COOKIE, TOKEN_HEADER } from '../app/server/app.ts';
 import { readRuntime, runtimeFile, writeRuntime } from '../app/server/runtime.ts';
 import { AlreadyRunningError, startServer } from '../app/server/start.ts';
+import { createConversation } from '../app/workspace/conversations.ts';
+import { writerBusy } from '../app/workspace/editGuard.ts';
+import { createProject } from '../app/workspace/projects.ts';
 import { cleanupTemp, makeTempDir, makeTestDb, testConfig } from './helpers.ts';
 
 after(cleanupTemp);
@@ -140,4 +146,32 @@ test('un archivo de ejecución huérfano (cierre brusco) no impide arrancar', as
   writeRuntime(config.dataDir, { pid: 999_999, port: 1, token: 'x', startedAt: '', version: '' });
   const server = await startServer(config);
   await server.stop();
+});
+
+test('tras un corte: se recuperan las tareas y se cierran respuestas y ejecuciones a medias', async () => {
+  const dir = makeTempDir('corte');
+  const config = testConfig(dir);
+  fs.mkdirSync(config.dataDir, { recursive: true });
+  const db = openDatabase(config.dbPath);
+  migrate(db);
+  const q = new TaskQueue(db);
+  const task = q.enqueue({ kind: 'chat.reply', payload: null, idempotencyKey: 'k' }).task;
+  q.lease('anterior', 120_000);
+  const p = createProject(db, { name: 'Web', kind: 'software', createFolder: false });
+  const conv = createConversation(db, p.id);
+  run(db, "INSERT INTO messages (id, conversation_id, role, content, created_at, status) VALUES ('m', ?, 'assistant', 'Iba por', '2026-12-01', 'streaming')", conv.id);
+  run(db, "INSERT INTO agent_runs (id, project_id, agent, access, status, started_at) VALUES ('r', ?, 'claude', 'write', 'running', '2026-12-01')", p.id);
+  db.close();
+  // El pid está vivo (es el proceso padre), pero nadie escucha en ese puerto.
+  writeRuntime(config.dataDir, { pid: process.ppid, port: 1, token: 'x', startedAt: '', version: '' });
+  const server = await startServer(config);
+  try {
+    assert.equal(new TaskQueue(server.db).get(task.id)?.status, 'pending');
+    assert.equal(writerBusy(server.db, p.id), false);
+    const m = getRow<{ status: string; content: string }>(server.db, "SELECT status, content FROM messages WHERE id = 'm'")!;
+    assert.equal(m.status, 'cancelled');
+    assert.match(m.content, /^Iba por\n\n— Respuesta interrumpida/);
+  } finally {
+    await server.stop();
+  }
 });

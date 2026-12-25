@@ -5,9 +5,12 @@ import { after, test } from 'node:test';
 import { TaskQueue } from '../app/core/queue/taskQueue.ts';
 import { indexEntity } from '../app/core/search.ts';
 import { recentAudit } from '../app/core/security/audit.ts';
+import { setSetting } from '../app/core/settings.ts';
 import { setEmergencyStop } from '../app/core/system.ts';
 import { buildApp, TOKEN_HEADER } from '../app/server/app.ts';
 import { shouldIdleShutdown } from '../app/server/start.ts';
+import { createProject } from '../app/workspace/projects.ts';
+import { WorkspaceRuntime } from '../app/workspace/runtime.ts';
 import { cleanupTemp, makeTempDir, makeTestDb, testConfig } from './helpers.ts';
 
 after(cleanupTemp);
@@ -222,4 +225,34 @@ test('cierre por inactividad: solo sin uso y nunca con tareas en curso', () => {
   assert.equal(shouldIdleShutdown({ ...base, nowMs: 29 * 60_000 }), false);
   assert.equal(shouldIdleShutdown({ ...base, runningTasks: 1 }), false);
   assert.equal(shouldIdleShutdown({ ...base, idleMinutes: 0 }), false);
+});
+
+test('entregas académicas: la API acepta fechas reales y rechaza otros formatos', async () => {
+  const { app, db } = setup();
+  const p = createProject(db, { name: 'Tesis', kind: 'academic', createFolder: false });
+  const post = (dueDate: string) => app.inject({ method: 'POST', url: `/api/projects/${p.id}/academic/deliveries`, headers: AUTH, payload: { title: 'Avance 1', dueDate } });
+  assert.equal((await post('2026-12-30')).statusCode, 201);
+  assert.equal((await post('30/12/2026')).statusCode, 400);
+  await app.close();
+  db.close();
+});
+
+test('quitar un proyecto: sin el nombre correcto no se detiene nada; con él se detienen sus comandos', async () => {
+  const dir = makeTempDir('quitar');
+  const { db } = makeTestDb(dir);
+  setSetting(db, 'projects.defaultRoot', path.join(dir, 'Proyectos'));
+  const config = testConfig(dir);
+  const workspace = new WorkspaceRuntime(db, config);
+  const app = buildApp({ config, db, token: TOKEN, workspace, webDir: path.join(dir, 'sin-web') });
+  const p = createProject(db, { name: 'Web', kind: 'software', createFolder: true });
+  workspace.runner.start(p.id, { command: 'ping -n 60 127.0.0.1' });
+  const remove = (confirmName: string) => app.inject({ method: 'DELETE', url: `/api/projects/${p.id}`, headers: AUTH, payload: { confirmName } });
+  assert.equal((await remove('Otro')).statusCode, 400);
+  assert.equal(workspace.runner.activeCount, 1);
+  assert.equal((await remove('Web')).statusCode, 200);
+  for (let i = 0; i < 100 && workspace.runner.activeCount; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.equal(workspace.runner.activeCount, 0);
+  await app.close();
+  await workspace.dispose();
+  db.close();
 });

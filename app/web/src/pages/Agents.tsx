@@ -6,7 +6,7 @@ import { formatDateTime, timeAgo } from '../lib/format';
 import { onLinkClick } from '../lib/router';
 import { NightWork } from './agents/NightWork';
 
-const NAMES: Record<AgentId, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', local: 'IA local' };
+const NAMES: Record<AgentId, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' };
 const GROUPS: Record<TeamStats['group'], string> = { small: 'Tareas pequeñas', medium: 'Tareas medianas', large: 'Tareas grandes', direct: 'Una sola IA, sin equipo' };
 
 function teamText(s: TeamStats): string {

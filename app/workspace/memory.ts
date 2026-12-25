@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getRow, getRows, run, transaction, type Db } from '../core/db/database.ts';
+import { AGENT_IDS } from '../core/ai/agents.ts';
 import { toFtsQuery } from '../core/search.ts';
 import { audit } from '../core/security/audit.ts';
 import { ProjectError } from './projects.ts';
@@ -465,7 +466,7 @@ export interface AgentStats {
 
 /** Estadísticas reales por IA (sin puntuaciones inventadas: solo recuentos y medianas). */
 export function agentStats(db: Db): AgentStats[] {
-  return (['claude', 'codex', 'gemini', 'local'] as const).map((agent) => {
+  return AGENT_IDS.map((agent) => {
     const counts = getRow<{ runs: number; ok: number; failed: number; writes: number }>(
       db,
       `SELECT count(*) AS runs, sum(status = 'succeeded') AS ok, sum(status = 'failed') AS failed, sum(access = 'write') AS writes

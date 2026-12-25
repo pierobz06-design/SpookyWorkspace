@@ -10,13 +10,13 @@ import { audit } from '../core/security/audit.ts';
 import { getSetting } from '../core/settings.ts';
 import type { AgentRunner } from '../core/ai/adapters.ts';
 import { agentStatuses } from '../core/ai/agents.ts';
-import { ReplyWorker } from '../workspace/replies.ts';
+import { closeInterrupted, ReplyWorker } from '../workspace/replies.ts';
 import { autonomyTick } from '../workspace/autonomy.ts';
 import { checkPendingCloudRuns } from '../workspace/cloud.ts';
 import { maybeAutoMaintain } from '../core/optimize.ts';
 import { WorkspaceRuntime } from '../workspace/runtime.ts';
 import { buildApp } from './app.ts';
-import { activeInstance, removeRuntime, writeRuntime, type RuntimeInfo } from './runtime.ts';
+import { activeInstance, isResponding, removeRuntime, writeRuntime, type RuntimeInfo } from './runtime.ts';
 
 export interface RunningServer {
   app: FastifyInstance;
@@ -64,7 +64,7 @@ export async function startServer(config: AppConfig, options: StartOptions = {})
   ensureDirectories(config);
 
   const existing = activeInstance(config.dataDir);
-  if (existing) throw new AlreadyRunningError(existing);
+  if (existing && (await isResponding(existing))) throw new AlreadyRunningError(existing);
 
   const dbExisted = fs.existsSync(config.dbPath);
   const db = openDatabase(config.dbPath);
@@ -79,7 +79,6 @@ export async function startServer(config: AppConfig, options: StartOptions = {})
   }
 
   const queue = new TaskQueue(db);
-  const recovered = queue.recoverExpired();
   const token = randomBytes(32).toString('base64url');
   const startedAt = new Date();
   let lastActivityMs = Date.now();
@@ -106,6 +105,9 @@ export async function startServer(config: AppConfig, options: StartOptions = {})
     throw error;
   }
 
+  // Con el puerto ya ocupado por este proceso, nadie más puede estar trabajando en estas tareas.
+  const recovered = queue.recoverExpired({ all: true });
+  closeInterrupted(db);
   workspace.syncWatchers();
   // Respuestas de IA. En pruebas solo se activa con un ejecutor simulado: nunca se gasta cuota real.
   const replies =

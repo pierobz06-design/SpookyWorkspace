@@ -28,7 +28,7 @@ function readAsBase64(file: File): Promise<string> {
   });
 }
 
-const AGENT_NAMES: Record<AgentChoice, string> = { auto: 'Auto', claude: 'Claude', codex: 'Codex', gemini: 'Gemini', local: 'Local' };
+const AGENT_NAMES: Record<AgentChoice, string> = { auto: 'Auto', claude: 'Claude', codex: 'Codex', gemini: 'Gemini' };
 
 function replyLabel(m: Message): string {
   const s = m.reply?.status;
@@ -65,8 +65,11 @@ export default function ChatTab({ project, initialConversation }: { project: Pro
     setCurrent((c) => (c && r.conversations.some((x) => x.id === c) ? c : (r.conversations[0]?.id ?? null)));
   }, [project.id]);
 
+  // Una respuesta lenta de otra conversación no debe pisar la que se está viendo.
+  const shown = useRef<string | null>(null);
   const loadMessages = useCallback(async (id: string) => {
     const r = await api.messages(id);
+    if (shown.current !== id) return;
     setMessages(r.messages);
     setTeam(r.team);
   }, []);
@@ -86,6 +89,7 @@ export default function ChatTab({ project, initialConversation }: { project: Pro
   const live = messages.some((m) => m.status === 'streaming' || m.reply?.status === 'pending' || m.reply?.status === 'running');
 
   useEffect(() => {
+    shown.current = current;
     if (!current) {
       setMessages([]);
       setTeam(null);
@@ -148,6 +152,7 @@ export default function ChatTab({ project, initialConversation }: { project: Pro
       let id = current;
       if (!id) {
         id = (await api.createConversation(project.id)).id;
+        shown.current = id;
         setCurrent(id);
       }
       await api.sendMessage(id, text, files.map(({ name, mime, data }) => ({ name, mime, data })), chosen);
@@ -349,7 +354,7 @@ export default function ChatTab({ project, initialConversation }: { project: Pro
           <div className="composer-bar">
             <div className="segmented segmented-sm" role="radiogroup" aria-label="IA que responde">
               {/* Se muestra al instante; la disponibilidad real se aplica cuando llega el estado. */}
-              {(['auto', 'claude', 'codex', 'gemini', 'local'] as const).map((id) => {
+              {(['auto', 'claude', 'codex', 'gemini'] as const).map((id) => {
                 const a = id === 'auto' ? undefined : agents?.find((x) => x.id === id);
                 const available = id === 'auto' ? !noneAvailable : a ? a.available : true;
                 const title = id === 'auto' ? 'Reparte el trabajo entre las IA según la petición y su disponibilidad' : a ? (a.available ? `${a.name} (${a.tool})` : `${a.name}: ${a.unavailableReason ?? 'no disponible'}`) : AGENT_NAMES[id];

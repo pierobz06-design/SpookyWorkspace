@@ -234,6 +234,12 @@ export class CommandRunner {
     });
   }
 
+  /** Detiene lo que esté en marcha en un proyecto. */
+  async stopProject(projectId: string): Promise<void> {
+    const ids = getRows<{ id: string }>(this.#db, "SELECT id FROM command_runs WHERE project_id = ? AND status = 'running'", projectId);
+    await Promise.all(ids.map((r) => this.stop(r.id)));
+  }
+
   async dispose(): Promise<void> {
     await Promise.all([...this.#active.keys()].map((id) => this.stop(id)));
     const deadline = Date.now() + 3000;

@@ -371,16 +371,41 @@ test('selección automática según el tipo de petición y el rendimiento medido
   assert.equal(classifyRequest('¿Qué hora es en Tokio?', 'general', false), 'question');
   assert.equal(chooseAgent(db, { content: 'Corrige el error del formulario', projectKind: 'software', hasFolder: true })?.agent, 'codex');
   assert.equal(chooseAgent(db, { content: 'Compara tres proveedores de hosting', projectKind: 'general', hasFolder: false })?.agent, 'gemini');
-  // Con mediciones reales, en preguntas gana la más rápida.
+  // Las preguntas sencillas son de Gemini; si no está, de la más rápida según las mediciones.
   const runs = (agent: string, ms: number) =>
     db.exec(`INSERT INTO agent_runs (id, agent, access, status, duration_ms, started_at) VALUES ${[1, 2, 3].map((i) => `('${agent}-${i}', '${agent}', 'read', 'succeeded', ${ms}, '2026-12-01T0${i}:00:00Z')`).join(',')}`);
   runs('claude', 15000);
   runs('codex', 4000);
-  const q = chooseAgent(db, { content: '¿Cuánto es 2+2?', projectKind: 'general', hasFolder: false });
+  const ask = () => chooseAgent(db, { content: '¿Cuánto es 2+2?', projectKind: 'general', hasFolder: false });
+  assert.equal(ask()?.agent, 'gemini');
+  setSetting(db, 'agents.disabled', ['gemini']);
+  const q = ask();
   assert.equal(q?.agent, 'codex');
   assert.match(q!.reason, /más rápida/);
-  setSetting(db, 'agents.disabled', ['claude', 'codex', 'gemini', 'local']);
+  setSetting(db, 'agents.disabled', ['claude', 'codex', 'gemini']);
   assert.equal(chooseAgent(db, { content: 'x', projectKind: 'general', hasFolder: false }), null);
+  db.close();
+});
+
+test('al cerrar la app, la respuesta en curso queda pendiente; si la canceló el usuario, no', async () => {
+  const { db, conv, attachments } = setup('conversation');
+  const { runner } = fakeRunner((_req, signal) => new Promise((resolve) => signal.addEventListener('abort', () => resolve({ ok: false, error: { kind: 'cancelled', message: 'Detenida.' } }))));
+  const status = (id: string) => getRow<{ status: string }>(db, 'SELECT status FROM tasks WHERE id = ?', id)?.status;
+  const worker = new ReplyWorker(db, { attachmentsDir: attachments, runner });
+  const sent = postUserMessage(db, conv.id, { content: 'hola', agent: 'claude' }, attachments);
+  const running = worker.tick();
+  await new Promise((r) => setTimeout(r, 50));
+  await worker.stop();
+  await running;
+  assert.equal(status(sent.reply!.taskId), 'pending');
+
+  const second = new ReplyWorker(db, { attachmentsDir: attachments, runner });
+  const again = second.tick();
+  await new Promise((r) => setTimeout(r, 50));
+  new TaskQueue(db).requestCancel(sent.reply!.taskId);
+  await second.stop();
+  await again;
+  assert.equal(status(sent.reply!.taskId), 'cancelled');
   db.close();
 });
 
@@ -427,7 +452,7 @@ test('relevo limitado: si ninguna IA puede, la tarea termina con un mensaje clar
 
 test('sin IA disponible la tarea espera (no falla) y se conserva', async () => {
   const { db, conv, attachments } = setup('conversation');
-  setSetting(db, 'agents.disabled', ['claude', 'codex', 'gemini', 'local']);
+  setSetting(db, 'agents.disabled', ['claude', 'codex', 'gemini']);
   const { runner, calls } = fakeRunner(async () => ({ text: 'x' }));
   const worker = new ReplyWorker(db, { attachmentsDir: attachments, runner });
   const sent = postUserMessage(db, conv.id, { content: 'hola', agent: 'auto' }, attachments);

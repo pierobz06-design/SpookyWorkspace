@@ -96,7 +96,6 @@ interface Assignment {
   content: string;
   phase: Phase;
   team: TeamRun | null;
-  night: boolean;
 }
 
 export interface ReplyWorkerOptions {
@@ -145,7 +144,13 @@ export class ReplyWorker {
   start(): void {
     if (this.#timer) return;
     this.#cleanSnapshots();
-    this.#timer = setInterval(() => void this.tick(), TICK_MS);
+    this.#timer = setInterval(() => {
+      try {
+        this.tick()?.catch((error: unknown) => console.error('Error al procesar una respuesta:', error));
+      } catch (error) {
+        console.error('Error al tomar una tarea:', error);
+      }
+    }, TICK_MS);
     this.#timer.unref();
   }
 
@@ -178,7 +183,7 @@ export class ReplyWorker {
   /** Elige con las reglas del papel (equipo o revisión) o, si no lo hay, según la petición. */
   #pick(a: Assignment, exclude: AgentId[]): { agent: AgentId; reason: string } | null {
     const role: TeamRole | null = a.team ? roleFor(a.team, a.phase) : a.phase === 'review' ? 'review' : a.phase === 'apply' ? 'execute' : null;
-    const blocked: AgentId[] = [...exclude, ...(a.payload.reviewOf ? [a.payload.reviewOf] : []), ...(a.team && a.phase === 'review' ? a.team.writers : []), ...(a.night ? (['local'] as const) : [])];
+    const blocked: AgentId[] = [...exclude, ...(a.payload.reviewOf ? [a.payload.reviewOf] : []), ...(a.team && a.phase === 'review' ? a.team.writers : [])];
     if (role) {
       const agent = chooseForRole(this.#db, role, { exclude: blocked, prefer: a.team ? preferredAgent(a.team, a.phase) : null });
       return agent ? { agent, reason: a.team ? stageLabel(a.team, a.phase) : 'Elegida automáticamente para esta etapa' } : null;
@@ -186,7 +191,7 @@ export class ReplyWorker {
     const prefer = a.team ? preferredAgent(a.team, a.phase) : null;
     if (prefer && !blocked.includes(prefer) && availability(this.#db)[prefer].ok) return { agent: prefer, reason: stageLabel(a.team!, a.phase) };
     const hasFolder = Boolean(a.project.path && a.project.folderExists);
-    const decision = chooseAgent(this.#db, { content: nightObjective(a.content) ?? a.content, projectKind: a.project.kind, hasFolder, exclude: a.team ? [...blocked, 'local'] : blocked });
+    const decision = chooseAgent(this.#db, { content: nightObjective(a.content) ?? a.content, projectKind: a.project.kind, hasFolder, exclude: blocked });
     return decision ? { agent: decision.agent, reason: a.team && a.phase !== 'answer' ? stageLabel(a.team, a.phase) : decision.reason } : null;
   }
 
@@ -265,8 +270,7 @@ export class ReplyWorker {
 
       let team = this.#teamFor(task, payload, project, message);
       if (team && phase === 'answer' && needsPlan(team)) phase = 'plan';
-      const night = nightObjective(message.content) !== null;
-      const route = this.#resolveAgent({ payload, project, content: message.content, phase, team, night });
+      const route = this.#resolveAgent({ payload, project, content: message.content, phase, team });
       if (!route) {
         // §10: si no hay IA disponible, la tarea se conserva y espera condiciones válidas.
         this.#queue.defer(task.id, this.#owner, new Date(Date.now() + NO_AGENT_RETRY_MS), 'Ninguna IA disponible ahora; se reintentará en 10 minutos.');
@@ -275,8 +279,7 @@ export class ReplyWorker {
       agent = route.agent;
       if (getSetting(this.#db, 'agents.disabled').includes(agent)) return this.#fail(task, null, `${AGENT_INFO[agent].name} está desactivada en Agentes IA.`, false);
 
-      // La IA local (Ollama) no tiene herramientas: nunca escribe ni ve la carpeta (§14).
-      const hasFolder = Boolean(project.path && project.folderExists) && agent !== 'local';
+      const hasFolder = Boolean(project.path && project.folderExists);
       const access = team?.kind === 'text' && phase === 'fix' ? 'read' : accessFor(project.supervisionMode, phase, hasFolder);
       const cwd = hasFolder ? project.path! : path.join(this.#attachmentsDir, project.id);
       fs.mkdirSync(cwd, { recursive: true });
@@ -318,7 +321,7 @@ export class ReplyWorker {
       const recent = project.kind === 'research' || needsWeb(request);
       const prompt = buildPrompt({
         agent,
-        webToday: recent && agent !== 'local' ? new Date().toLocaleDateString('es-PE', { day: 'numeric', month: 'long', year: 'numeric' }) : null,
+        webToday: recent ? new Date().toLocaleDateString('es-PE', { day: 'numeric', month: 'long', year: 'numeric' }) : null,
         project: { name: project.name, kind: project.kind, instructions: project.instructions, hasFolder },
         cwd,
         mode: project.supervisionMode,
@@ -394,7 +397,6 @@ export class ReplyWorker {
           images: attachments.filter((a) => a.mime.startsWith('image/')).map((a) => a.path),
           economy: project.options.economy,
           webSearch: project.kind === 'research' && agent === 'claude',
-          ...(agent === 'local' ? { model: getSetting(this.#db, 'agents.localModel') } : {}),
         },
         {
           onText: (text) => (pending = this.#visible(text, phase)),
@@ -404,8 +406,7 @@ export class ReplyWorker {
           onQuota: (windows) => saveQuota(this.#db, currentAgent, windows, 'última respuesta'),
         },
         controller.signal,
-      );
-      clearInterval(streamTimer);
+      ).finally(() => clearInterval(streamTimer));
       pending = null;
       const touched = userEdits.size ? touchedUserEdits(cwd, userEdits) : [];
       const noteTouched = () => {
@@ -437,14 +438,16 @@ export class ReplyWorker {
           run(this.#db, "UPDATE messages SET content = ?, status = 'cancelled' WHERE id = ?", `${result.text ? `${extractProposal(result.text).text}\n\n— ` : ''}${result.error?.message ?? 'Detenida.'}`, replyId);
           noteTouched();
           try {
-            this.#queue.acknowledgeCancel(task.id, this.#owner);
+            // Al cerrar la app sin que el usuario la cancelara, la tarea sigue pendiente para la próxima vez.
+            if (this.#stopping && !this.#queue.get(task.id)?.cancelRequested && !getSetting(this.#db, 'system.emergencyStop')) this.#queue.defer(task.id, this.#owner, new Date(), 'Interrumpida al cerrar la aplicación; continuará al abrirla.');
+            else this.#queue.acknowledgeCancel(task.id, this.#owner);
           } catch (e) {
             if (!(e instanceof LeaseLostError)) throw e;
           }
           return;
         }
         const pause = recordFailure(this.#db, agent, kind);
-        if (this.#tryFailover(task, { payload, project, content: message.content, phase, team, night }, agent, kind, replyId, result.error?.message ?? '', pause?.reason ?? null)) return;
+        if (this.#tryFailover(task, { payload, project, content: message.content, phase, team }, agent, kind, replyId, result.error?.message ?? '', pause?.reason ?? null)) return;
         const partial = result.text ? `${extractProposal(result.text).text}\n\n— ` : '';
         run(this.#db, "UPDATE messages SET content = ?, status = 'error' WHERE id = ?", `${partial}${result.error?.message ?? 'Error desconocido.'}`, replyId);
         noteTouched();
@@ -768,6 +771,15 @@ export class ReplyWorker {
     const deadline = Date.now() + 5000;
     while (this.#active.size && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
   }
+}
+
+/** Cierra lo que quedó a medias por un corte. Se llama al arrancar, antes de atender tareas. */
+export function closeInterrupted(db: Db): void {
+  const now = new Date().toISOString();
+  transaction(db, () => {
+    run(db, "UPDATE agent_runs SET status = 'cancelled', error_kind = 'cancelled', error = 'Interrumpida por el cierre de la aplicación', ended_at = ? WHERE status = 'running'", now);
+    run(db, "UPDATE messages SET status = 'cancelled', content = CASE WHEN content = '' THEN '' ELSE content || char(10, 10) END || '— Respuesta interrumpida por el cierre de la aplicación.' WHERE status = 'streaming'");
+  });
 }
 
 /** Uso reciente de los agentes (para la página Agentes IA). */

@@ -45,6 +45,19 @@ export function activeInstance(dataDir: string): RuntimeInfo | null {
   return null;
 }
 
+/**
+ * Tras un corte, Windows puede dar el mismo pid a otro programa: si nadie escucha en el puerto, no
+ * es una instancia nuestra. Ante la duda (tarda en contestar) se considera viva.
+ */
+export async function isResponding(info: RuntimeInfo): Promise<boolean> {
+  try {
+    const res = await fetch(`http://127.0.0.1:${info.port}/api/health`, { signal: AbortSignal.timeout(3000) });
+    return res.ok && ((await res.json()) as { status?: string }).status === 'ok';
+  } catch (error) {
+    return (error as Error).name === 'TimeoutError';
+  }
+}
+
 export function writeRuntime(dataDir: string, info: RuntimeInfo): void {
   const file = runtimeFile(dataDir);
   const temp = `${file}.${process.pid}.tmp`;
